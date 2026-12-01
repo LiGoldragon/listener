@@ -15,8 +15,8 @@ pub struct Memory {
     storage: Mutex<Storage>,
 }
 struct Storage {
-    database: memory::Memory,
-    table: memory::Table<&'static str, state::Record>,
+    database: matrix::Matrix,
+    table: matrix::Table<&'static str, state::Record>,
     record_key: String,
 }
 impl OpeningMemory for MemoryDefinition {
@@ -24,11 +24,11 @@ impl OpeningMemory for MemoryDefinition {
         configuration.validate()?;
         let fresh = !self.path.exists();
         // The version is the record layout's identity, not a running preference.
-        let schema = memory::Schema {
-            version: memory::SchemaVersion::new(1),
+        let schema = matrix::Schema {
+            version: matrix::SchemaVersion::new(1),
         };
-        let database = memory::Memory::open_with_schema(&self.path, &schema)?;
-        let table = memory::Table::new(self.table_name);
+        let database = matrix::Matrix::open_with_schema(&self.path, &schema)?;
+        let table = matrix::Table::new(self.table_name);
         let prior =
             database.read(|transaction| table.get(transaction, self.record_key.as_str()))?;
         if prior.is_none() {

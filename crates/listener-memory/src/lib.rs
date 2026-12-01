@@ -15,7 +15,7 @@ pub use store::{Memory, MemoryDefinition};
 
 #[derive(Debug)]
 pub enum Error {
-    Storage(memory::Error),
+    Storage(matrix::Error),
     Poisoned,
     MissingRecord,
     MissingIdentity,
@@ -25,8 +25,8 @@ pub enum Error {
     InvalidConfiguration,
     UnknownBackend(listener_library::BackendName),
 }
-impl From<memory::Error> for Error {
-    fn from(error: memory::Error) -> Self {
+impl From<matrix::Error> for Error {
+    fn from(error: matrix::Error) -> Self {
         Self::Storage(error)
     }
 }
