@@ -8,12 +8,13 @@ use std::{
 };
 
 use listener::{
-    CaptureRetentionAge, CaptureRetentionByteLimit, CaptureRetentionPolicy, CaptureStore,
-    CompactAudioArtifact, LiveOpusWebmEncoder, OpusWebmEncoder, RecordingAudioFormat,
+    AudioCaptureStart, CaptureRetentionAge, CaptureRetentionByteLimit, CaptureRetentionPolicy,
+    CaptureStore, CompactAudioArtifact, LiveOpusWebmEncoder, OpusWebmEncoder, RecordingAudioFormat,
     RecordingInputSource, RecordingLog, RecordingLogDurability, RecordingLogHeader,
-    RecordingLogWriter, RecordingStartTime, TerminalCaptureState, capture::CaptureWriter,
+    RecordingLogWriter, RecordingStartTime, TerminalCaptureState,
+    capture::{AudioCaptureCommand, CaptureWriter},
 };
-use signal_listener::CaptureSession;
+use signal_listener::{CaptureSession, InputSource};
 use tempfile::TempDir;
 
 #[derive(Clone)]
@@ -93,6 +94,51 @@ fn capture_store_prepare_uses_owner_only_directory_permissions() {
         directory_mode, 0o700,
         "capture store directory must be owner-only"
     );
+}
+
+fn start_with_missing_program(store: &CaptureStore, session: &CaptureSession) -> listener::Error {
+    let missing = store.directory().join("absent-capture-program");
+    let command = AudioCaptureCommand::new(missing.to_str().unwrap(), Vec::new());
+    let start = AudioCaptureStart::new(
+        session.clone(),
+        store.artifact_for_session(session),
+        InputSource::SystemDefault,
+        recording_status_publisher().0,
+    );
+    match command.spawn(start) {
+        Ok(_) => panic!("an absent program must not start a capture"),
+        Err(error) => error,
+    }
+}
+
+#[test]
+fn failed_input_process_spawn_does_not_leave_a_phantom_recording() {
+    let fixture = CaptureWriterFixture::new();
+    let store = CaptureStore::new(fixture.directory.path().join("captures"));
+    let session = CaptureSession::new(91);
+    assert!(matches!(
+        start_with_missing_program(&store, &session),
+        listener::Error::AudioBackendUnavailable { .. }
+    ));
+    assert!(store.known_sessions().unwrap().is_empty());
+    assert!(!Path::new(store.artifact_for_session(&session).path().as_str()).exists());
+}
+
+#[test]
+fn failed_start_does_not_remove_an_existing_recoverable_recording() {
+    let fixture = CaptureWriterFixture::new();
+    let store = CaptureStore::new(fixture.directory.path().join("captures"));
+    let session = CaptureSession::new(91);
+    let artifact = store.artifact_for_session(&session);
+    let path = Path::new(artifact.path().as_str());
+    let mut writer = RecordingLogWriter::create(path, fixture.header()).unwrap();
+    writer.append_record(&[1, 0, 2, 0]).unwrap();
+    drop(writer);
+    let original = fs::read(path).unwrap();
+
+    assert!(start_with_missing_program(&store, &session).is_recording_log_already_exists());
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert_eq!(store.known_sessions().unwrap(), [session]);
 }
 
 #[test]

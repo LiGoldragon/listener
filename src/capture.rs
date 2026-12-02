@@ -1154,8 +1154,18 @@ impl AudioCaptureCommand {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|error| Error::AudioBackendUnavailable {
-                message: format!("failed to start {}: {error}", self.program),
+            .map_err(|error| {
+                // create() exclusively created this session's log. No capture
+                // process or writer thread has started, so it contains no audio.
+                let message = format!("failed to start {}: {error}", self.program);
+                let message = match fs::remove_file(&artifact_path) {
+                    Ok(()) => message,
+                    Err(cleanup) => format!(
+                        "{message}; failed to remove unused recording log {}: {cleanup}",
+                        artifact_path.display()
+                    ),
+                };
+                Error::AudioBackendUnavailable { message }
             })?;
         request
             .latency_instrumentation()
