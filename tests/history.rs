@@ -147,41 +147,28 @@ fn retention_keeps_the_exact_expiry_boundary_then_hard_deletes() {
         directory.path().join("history.jsonl"),
         retention,
     );
-    let recorded_at = HistoryTimestamp::now().expect("current timestamp");
-    let recorded = TranscriptHistoryEntry::new(
-        recorded_at,
-        CaptureSession::new(1),
-        TranscriptText::new("boundary-entry"),
-    );
+    // Use the same synthetic clock for both decisions. read_recent and append
+    // evaluate real time and could otherwise expire a one-second fixture.
+    let line = b"{\"unix_millis\":1000,\"session\":1,\"text\":\"boundary-entry\"}\n";
+    fs::write(store.path(), line).expect("seed history at the fixture timestamp");
 
-    store.append(&recorded).expect("append entry");
     store
-        .compact_at(HistoryTimestamp::from_unix_milliseconds(
-            recorded_at.unix_milliseconds() + 1_000,
-        ))
+        .compact_at(HistoryTimestamp::from_unix_milliseconds(2_000))
         .expect("compact at expiry boundary");
     assert_eq!(
-        store
-            .read_recent(HistoryLimit::new(1))
-            .expect("read boundary entry")
-            .len(),
-        1,
+        fs::read(store.path()).expect("read compacted file"),
+        line,
         "a record exactly at the retention boundary remains"
     );
 
     store
-        .compact_at(HistoryTimestamp::from_unix_milliseconds(
-            recorded_at.unix_milliseconds() + 1_001,
-        ))
+        .compact_at(HistoryTimestamp::from_unix_milliseconds(2_001))
         .expect("compact after expiry boundary");
-    assert!(
-        store
-            .read_recent(HistoryLimit::new(1))
-            .expect("read expired history")
-            .is_empty(),
-        "expired records are hard-deleted rather than moved aside"
+    assert_eq!(
+        fs::metadata(store.path()).expect("compacted file").len(),
+        0,
+        "expired records are hard-deleted"
     );
-    assert_eq!(fs::metadata(store.path()).expect("compacted file").len(), 0);
 }
 
 #[test]
@@ -346,4 +333,88 @@ fn concurrent_appends_serialize_without_lost_records() {
         .read_recent(HistoryLimit::new(10))
         .expect("read serialized history");
     assert_eq!(entries.len(), 2);
+}
+
+#[test]
+fn compaction_skips_a_damaged_line_without_losing_healthy_records_after_it() {
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("history.jsonl");
+    let history = store(&path);
+    history.append(&entry(1, "before")).unwrap();
+    let before = fs::read(&path).unwrap();
+    history.append(&entry(2, "after")).unwrap();
+    let healthy = fs::read(&path).unwrap();
+    let mut mixed = before.clone();
+    mixed.extend_from_slice(b"\xff\n");
+    mixed.extend_from_slice(&healthy[before.len()..]);
+    fs::write(&path, mixed).unwrap();
+
+    let recent = history.read_recent(HistoryLimit::new(2)).unwrap();
+    assert_eq!(recent, [entry(2, "after"), entry(1, "before")]);
+    assert_eq!(fs::read(&path).unwrap(), healthy);
+}
+
+#[test]
+fn an_expired_append_cannot_evict_a_kept_entry() {
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("history.jsonl");
+    let current =
+        TranscriptHistoryEntry::recorded_now(CaptureSession::new(1), TranscriptText::new("kept"))
+            .unwrap();
+    store(&path).append(&current).unwrap();
+    let healthy = fs::read(&path).unwrap();
+    let history = TranscriptHistoryStore::new_with_retention(
+        &path,
+        HistoryRetentionPolicy::new(
+            HistoryRetentionAge::from_days(1).unwrap(),
+            HistoryByteLimit::new(healthy.len() as u64),
+        ),
+    );
+    let expired = TranscriptHistoryEntry::new(
+        HistoryTimestamp::from_unix_milliseconds(0),
+        CaptureSession::new(2),
+        TranscriptText::new("expired"),
+    );
+
+    history.append(&expired).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), healthy);
+    assert_eq!(
+        history.read_recent(HistoryLimit::new(2)).unwrap(),
+        [current]
+    );
+}
+
+#[test]
+fn a_large_history_record_survives_at_the_configured_byte_boundary() {
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("history.jsonl");
+    let text = "x".repeat(16 * 1024 * 1024 + 1);
+    let record = entry(3, &text);
+    let policy = |bytes| {
+        HistoryRetentionPolicy::new(
+            long_lived_policy().maximum_age(),
+            HistoryByteLimit::new(bytes),
+        )
+    };
+    let history = TranscriptHistoryStore::new_with_retention(&path, policy(20 * 1024 * 1024));
+    history.append(&record).unwrap();
+    let encoded_bytes = fs::metadata(&path).unwrap().len();
+    assert!(encoded_bytes > text.len() as u64);
+    let exact = TranscriptHistoryStore::new_with_retention(&path, policy(encoded_bytes));
+    let recent = exact.read_recent(HistoryLimit::new(1)).unwrap();
+    assert_eq!(
+        recent.len(),
+        1,
+        "a record at the configured limit must survive"
+    );
+    assert_eq!(recent[0].transcript_text().as_str().len(), text.len());
+    assert!(recent[0] == record);
+    let smaller = TranscriptHistoryStore::new_with_retention(&path, policy(encoded_bytes - 1));
+    assert!(
+        smaller
+            .read_recent(HistoryLimit::new(1))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::metadata(&path).unwrap().len(), 0);
 }

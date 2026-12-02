@@ -28,7 +28,6 @@ const DEFAULT_HISTORY_RETENTION_DAYS: u64 = 90;
 const DEFAULT_HISTORY_MAXIMUM_BYTES: u64 = 16 * 1024 * 1024;
 const MILLISECONDS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
 const HISTORY_READ_BUFFER_BYTES: usize = 8 * 1024;
-const HISTORY_MAXIMUM_LINE_BUFFER_BYTES: usize = 16 * 1024 * 1024;
 static HISTORY_TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// A cap on how many of the most recent transcripts a read returns.
@@ -332,7 +331,7 @@ impl TranscriptHistoryStore {
         self.cleanup_interrupted_rewrites()?;
         let now = HistoryTimestamp::now()?;
         let (mut retained, mut retained_bytes) = self.retained_entries(now)?;
-        self.retain_entry(&mut retained, &mut retained_bytes, entry.clone())?;
+        self.retain_entry(&mut retained, &mut retained_bytes, entry.clone(), now)?;
         self.replace_with(&retained)
     }
 
@@ -383,7 +382,14 @@ impl TranscriptHistoryStore {
         retained: &mut VecDeque<RetainedHistoryEntry>,
         retained_bytes: &mut u64,
         entry: TranscriptHistoryEntry,
+        evaluated_at: HistoryTimestamp,
     ) -> Result<()> {
+        if entry
+            .recorded_at()
+            .is_expired_at(evaluated_at, self.retention)
+        {
+            return Ok(());
+        }
         let retained_entry = RetainedHistoryEntry::from_entry(entry)?;
         if retained_entry.byte_length() > self.retention.maximum_bytes().bytes() {
             return Ok(());
@@ -418,13 +424,7 @@ impl TranscriptHistoryStore {
             let Ok(entry) = TranscriptHistoryEntry::from_json_line(&line) else {
                 continue;
             };
-            if entry
-                .recorded_at()
-                .is_expired_at(evaluated_at, self.retention)
-            {
-                continue;
-            }
-            self.retain_entry(&mut retained, &mut retained_bytes, entry)?;
+            self.retain_entry(&mut retained, &mut retained_bytes, entry, evaluated_at)?;
         }
         Ok((retained, retained_bytes))
     }
@@ -517,9 +517,7 @@ impl TranscriptHistoryStore {
     }
 
     fn maximum_line_bytes(&self) -> usize {
-        usize::try_from(self.retention.maximum_bytes().bytes())
-            .unwrap_or(usize::MAX)
-            .min(HISTORY_MAXIMUM_LINE_BUFFER_BYTES)
+        usize::try_from(self.retention.maximum_bytes().bytes()).unwrap_or(usize::MAX)
     }
 
     fn sync_parent_directory(&self) -> Result<()> {
@@ -595,8 +593,10 @@ impl HistoryLineReader {
             }
             let byte = self.buffer[self.buffered_position];
             self.buffered_position += 1;
-            if let Some(line) = self.state.accept(byte, self.maximum_line_bytes) {
-                return Ok(String::from_utf8(line).ok());
+            if let Some(line) = self.state.accept(byte, self.maximum_line_bytes)
+                && let Ok(line) = String::from_utf8(line)
+            {
+                return Ok(Some(line));
             }
         }
     }
