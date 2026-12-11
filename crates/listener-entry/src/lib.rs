@@ -1,6 +1,9 @@
 //! Listener's process adapters: text at ingress, service and desktop at egress.
 #![forbid(unsafe_code)]
 mod desktop;
+mod excerpt;
+mod live;
+mod opus;
 mod transcription;
 
 use listener_emission::{Copying_Data, Emission, Notifying_Data, Outcome, Pasting_Data};
@@ -23,7 +26,7 @@ impl Named for Listener {
 use desktop::{Delivering, NotifyingDesktop};
 use nexus::{TransmissionError, WireValue};
 use signal::{ByteViewable, FrameBody, FrameCapacity, Signal, Signalizable};
-use transcription::Transcribing;
+use transcription::{Listening, Transcribing, TranscribingSpan};
 
 /// The accepted translator trait lives in a different crate from Emission.
 /// This adapter delegates every wire operation to that one declared type.
@@ -47,10 +50,22 @@ impl Emittable for ListenerEmission {
     type Outcome = Outcome;
     async fn emit(self) -> Outcome {
         match self.0 {
-            Emission::Transcribe(request) => {
-                Outcome::Transcription(request.transcribe().await.map_or_else(
-                    listener_emission::Transcription_Data::Failure,
-                    listener_emission::Transcription_Data::Heard,
+            Emission::Listen(request) => Outcome::Listening(
+                request
+                    .listen()
+                    .await
+                    .unwrap_or_else(listener_emission::Listening_Data::Failure),
+            ),
+            Emission::Transcribe(request) => Outcome::Transcription(
+                request
+                    .transcribe()
+                    .await
+                    .unwrap_or_else(listener_emission::Transcription_Data::Failure),
+            ),
+            Emission::TranscribeSpan(request) => {
+                Outcome::SpanTranscription(request.transcribe_span().await.map_or_else(
+                    listener_emission::SpanTranscription_Data::Failure,
+                    listener_emission::SpanTranscription_Data::Heard,
                 ))
             }
             Emission::Paste(request) => Outcome::Pasting(
@@ -86,10 +101,10 @@ impl Translating for Listener {
     type Outcome = Outcome;
 
     fn describe() -> String {
-        include_str!("../ethos/ordinary.ethos").to_owned()
+        ordinary::ETHOS.to_owned()
     }
     fn describe_meta() -> String {
-        include_str!("../ethos/meta.ethos").to_owned()
+        meta::ETHOS.to_owned()
     }
     fn output_mode(output: &Self::Output) -> OutputMode {
         match output {

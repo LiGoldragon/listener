@@ -30,16 +30,21 @@ struct NativeCapture {
     serial: i32,
 }
 unsafe extern "C" {
-    fn listener_record(settings: *const NativeCapture, control: i32, audio: i32) -> i32;
+    fn listener_record(
+        settings: *const NativeCapture,
+        control: i32,
+        audio: i32,
+        live: *mut i32,
+    ) -> i32;
     fn listener_recover_audio(audio: i32) -> i32;
 }
 
 pub(crate) trait NativeRecording {
-    fn record(self, control: &std::os::unix::net::UnixStream, file: &File) -> End;
+    fn record(self, control: &std::os::unix::net::UnixStream, file: &File, live: &mut i32) -> End;
 }
 impl NativeRecording for Capture {
-    fn record(self, control: &std::os::unix::net::UnixStream, file: &File) -> End {
-        let result = self.prepare(control, file);
+    fn record(self, control: &std::os::unix::net::UnixStream, file: &File, live: &mut i32) -> End {
+        let result = self.prepare(control, file, live);
         match result {
             Ok(0) => End::Stopped,
             Ok(1) | Err(Refusal::NoMicrophone) => End::MicrophoneLost,
@@ -50,14 +55,19 @@ impl NativeRecording for Capture {
 }
 
 trait PreparingRecording {
-    fn prepare(self, control: &std::os::unix::net::UnixStream, file: &File)
-    -> Result<i32, Refusal>;
+    fn prepare(
+        self,
+        control: &std::os::unix::net::UnixStream,
+        file: &File,
+        live: &mut i32,
+    ) -> Result<i32, Refusal>;
 }
 impl PreparingRecording for Capture {
     fn prepare(
         self,
         control: &std::os::unix::net::UnixStream,
         file: &File,
+        live: &mut i32,
     ) -> Result<i32, Refusal> {
         let setting = self.recording_settings;
         let server = match setting.pulse_server {
@@ -152,7 +162,7 @@ impl PreparingRecording for Capture {
             ),
         };
         // The worker owns both descriptors and the C strings until the call returns.
-        Ok(unsafe { listener_record(&native, control.as_raw_fd(), file.as_raw_fd()) })
+        Ok(unsafe { listener_record(&native, control.as_raw_fd(), file.as_raw_fd(), live) })
     }
 }
 

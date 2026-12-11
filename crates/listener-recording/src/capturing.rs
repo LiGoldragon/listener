@@ -2,16 +2,26 @@ use crate::{
     Capture,
     native::{NativeRecording, NativeRecovery},
 };
-use listener_library::AudioLocation;
-use listener_place::AudioLocating;
+use listener_library::{AudioLocation, LiveLocation};
+use listener_place::{AudioLocating, LiveLocating};
 use std::{
     fs::{DirBuilder, File, OpenOptions},
+    os::fd::AsRawFd,
     os::unix::{
-        fs::{DirBuilderExt, OpenOptionsExt},
+        fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
         net::UnixStream as ControlStream,
     },
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
-use tokio::{io::AsyncReadExt, net::UnixStream, sync::watch};
+use tokio::{
+    io::AsyncReadExt,
+    net::UnixStream,
+    sync::{oneshot, watch},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
@@ -49,6 +59,69 @@ impl PreparingAudio for AudioLocation {
     }
 }
 
+fn fresh(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+fn start_live(location: &LiveLocation) -> std::io::Result<File> {
+    let directory = Path::new(&location.directory.0);
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)?;
+    let metadata = directory.symlink_metadata()?;
+    if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    fresh(&location.pcm_path())
+}
+pub trait ErasingLive {
+    fn erase(&self) -> std::io::Result<()>;
+}
+impl ErasingLive for LiveLocation {
+    fn erase(&self) -> std::io::Result<()> {
+        for path in [self.end_path(), self.pcm_path()] {
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                result => result?,
+            }
+        }
+        Ok(())
+    }
+}
+pub trait RemovingLiveStreams {
+    fn remove(self) -> Vec<LiveLocation>;
+}
+impl RemovingLiveStreams for crate::EraseLive {
+    fn remove(self) -> Vec<LiveLocation> {
+        self.0
+            .into_iter()
+            .filter(|location| location.erase().is_ok())
+            .collect()
+    }
+}
+
+// A timed-out begin drops its control endpoint. The last participant
+// unlinks the refused job only after the native writer has stopped.
+struct NewFiles {
+    audio: PathBuf,
+    live: Option<LiveLocation>,
+    kept: AtomicBool,
+}
+impl Drop for NewFiles {
+    fn drop(&mut self) {
+        if !self.kept.load(Ordering::Acquire) {
+            let _ = std::fs::remove_file(&self.audio);
+            if let Some(live) = &self.live {
+                let _ = live.erase();
+            }
+        }
+    }
+}
+
 pub trait StartingRecording {
     fn begin(self) -> impl std::future::Future<Output = Result<Recording, Refusal>> + Send;
 }
@@ -59,33 +132,48 @@ impl StartingRecording for Capture {
             .set_nonblocking(true)
             .map_err(|_| Refusal::Unwritable)?;
         let mut control = UnixStream::from_std(control).map_err(|_| Refusal::Unwritable)?;
-        let file = self
-            .audio_location
-            .fresh_file()
-            .map_err(|_| Refusal::Unwritable)?;
-        let path = self.audio_location.audio_path();
+        let (prepared, preparation) = oneshot::channel();
         let (ended, mut end) = watch::channel(None);
-        let spawned = std::thread::Builder::new().spawn(move || {
-            let result = self.record(&worker, &file);
-            drop(file);
-            ended.send_replace(Some(result));
-        });
-        let startup = match spawned {
-            Ok(_) => match control.read_u8().await {
-                Ok(0) => Ok(()),
-                Ok(1) => Err(Refusal::NoMicrophone),
-                Ok(_) => Err(Refusal::Unwritable),
-                Err(_) => match *end.borrow_and_update() {
-                    Some(End::MicrophoneLost) => Err(Refusal::NoMicrophone),
-                    _ => Err(Refusal::Unwritable),
-                },
-            },
-            Err(_) => Err(Refusal::Unwritable),
-        };
-        if let Err(refusal) = startup {
-            let _ = std::fs::remove_file(path);
-            return Err(refusal);
+        std::thread::Builder::new()
+            .spawn(move || {
+                let Ok(file) = self.audio_location.fresh_file() else {
+                    return;
+                };
+                let live = self.live_location_option.as_ref().and_then(|location| {
+                    start_live(location)
+                        .ok()
+                        .map(|file| (location.clone(), file))
+                });
+                let files = Arc::new(NewFiles {
+                    audio: self.audio_location.audio_path(),
+                    live: live.as_ref().map(|(location, _)| location.clone()),
+                    kept: AtomicBool::new(false),
+                });
+                if prepared.send(files.clone()).is_err() {
+                    return;
+                }
+                let mut live_fd = live.as_ref().map_or(-1, |(_, f)| f.as_raw_fd());
+                let result = self.record(&worker, &file, &mut live_fd);
+                if let Some((location, pcm)) = live {
+                    drop(pcm);
+                    if live_fd >= 0 {
+                        let _ = fresh(&location.end_path());
+                    }
+                }
+                drop(file);
+                ended.send_replace(Some(result));
+            })
+            .map_err(|_| Refusal::Unwritable)?;
+        let files = preparation.await.map_err(|_| Refusal::Unwritable)?;
+        match control.read_u8().await {
+            Ok(0) => (),
+            Ok(1) => return Err(Refusal::NoMicrophone),
+            Err(_) if *end.borrow_and_update() == Some(End::MicrophoneLost) => {
+                return Err(Refusal::NoMicrophone);
+            }
+            _ => return Err(Refusal::Unwritable),
         }
+        files.kept.store(true, Ordering::Release);
         Ok(Recording { control, end })
     }
 }

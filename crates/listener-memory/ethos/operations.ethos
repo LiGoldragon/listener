@@ -1,5 +1,6 @@
 Library
-[ :listener_library:JobId :listener_library:AudioLocation :listener_library:Options
+[ :listener_library:JobId :listener_library:AudioLocation :listener_library:LiveLocation :listener_library:Options
+  :listener_library:Segmenting :listener_library:Stall :listener_library:Reopenings
   :listener_library:Hearing :listener_library:Handing :listener_library:Configuration
   :listener_library:Moment :listener_library:Text :listener_library:JobState
   :listener_library:Past :listener_library:Ready :listener_library:Backend
@@ -7,18 +8,18 @@ Library
   :meta_signal_listener:Set :listener_library:UnknownBackend
   :signal_listener:NoSuchJob :signal_listener:NoAudio :signal_listener:JobChange ]
 [ Input.[ Turn.Options Drop Interrupt.JobId Requeue.JobId Tries.JobId
-    Record.{ JobId Hearing } Finish.{ JobId Handing } Prune
+    Record.{ JobId Hearing } ForgetLive.JobId Finish.{ JobId Handing } Prune
     Forget.Vector<AudioLocation> Last Find.JobId Pending Recollect Apply.Set Settings
     Import.{ Moment Text } Recover AbortStart.JobId Advance ]
-  Output.[ Turning Dropping Interrupting Requeueing
-    Trial.{ Vector<Backend> Vector<Term> } Next Pruned.Vector<AudioLocation>
+  Output.[ Turning Dropping Interrupting LiveForgotten Requeueing
+    Trial.{ Vector<Backend> Vector<Term> Option<LiveLocation> Segmenting Stall Reopenings } Next Pruned.Vector<AudioLocation>
     Forgotten Lasting Finding Standing.Vector<JobState> Recollected.Vector<Past>
     Applying Configuration Imported.JobId Recovered.Recovery StartAborted.JobId ]
   Execution.{ Input Moment Option<JobId> }
   Changes.{ Vector<JobChange> Option<Set> }
   Committed.{ Output Changes }
   Recovery.{ Hear.Vector<JobId> Next }
-  Turning.[ Fresh.{ Kilobits Source AudioLocation RecordingSettings } Running.JobId NoBackend UnknownBackend ]
+  Turning.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings } Running.JobId NoBackend UnknownBackend ]
   Dropping.[ Dropped.JobId NothingRecording ]
   Interrupting.[ Interrupted.JobId NothingRecording ]
   Requeueing.[ Requeued.JobId NoSuchJob NoAudio InProgress.JobState ]

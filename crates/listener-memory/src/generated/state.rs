@@ -33,6 +33,7 @@ pub struct Job {
     pub try_vector: std::vec::Vec<listener_library::Try>,
     pub handing_option: std::option::Option<listener_library::Handing>,
     pub audio: Audio,
+    pub live_location_option: std::option::Option<listener_library::LiveLocation>,
     pub recording_settings: listener_library::RecordingSettings,
     pub imported_text: ImportedText,
 }

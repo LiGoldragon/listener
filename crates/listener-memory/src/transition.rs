@@ -66,6 +66,14 @@ impl ValidatingConfiguration for Configuration {
             Channels::Stereo => 2,
         };
         let bad = !self.audio_directory.0.0.is_configuration_path()
+            || !self.live_directory.0.0.is_configuration_path()
+            || self.segmenting.quiet.0.0 >= 0
+            || self.segmenting.pause.0.0 <= 0
+            || self.segmenting.pause.0.0 >= self.segmenting.longest.0.0.saturating_mul(1000)
+            || self.reopenings.0 < 0
+            || self.start_deadline.0.0 <= 0
+            || self.desktop_deadline.0.0 <= 0
+            || self.stall.0.0 <= 0
             || !self.paste_program.0.0.is_configuration_path()
             || !self.copy_program.0.0.is_configuration_path()
             || !self.secret_program.0.0.is_configuration_path()
@@ -75,10 +83,14 @@ impl ValidatingConfiguration for Configuration {
             || self.budget.0.reading_depth.0 <= 0
             || self.kilobits.0 <= 0
             || self.history_length.0 < 0
-            || self
-                .backend_vector
-                .iter()
-                .any(|backend| backend.timeout.0.0 <= 0)
+            || self.backend_vector.iter().any(|backend| {
+                backend.timeout.0.0 <= 0
+                    || backend.protocol.streaming().is_some_and(|stream| {
+                        stream.sample_rate.0 <= 0
+                            || stream.chunk.0.0 <= 0
+                            || stream.shortest.0.0 < 0
+                    })
+            })
             || self
                 .backend_vector
                 .iter()
@@ -144,6 +156,12 @@ impl ApplyingConfiguration for Configuration {
             Set::AudioDirectory(directory) => {
                 self.audio_directory = AudioDirectory(directory.clone())
             }
+            Set::LiveDirectory(value) => self.live_directory = LiveDirectory(value.clone()),
+            Set::Segmenting(value) => self.segmenting = value.clone(),
+            Set::Stall(value) => self.stall = *value,
+            Set::Reopenings(value) => self.reopenings = *value,
+            Set::StartDeadline(value) => self.start_deadline = *value,
+            Set::DesktopDeadline(value) => self.desktop_deadline = *value,
             Set::Budget(budget) => self.budget = Budget(budget.clone()),
             Set::RecordingSettings(settings) => self.recording_settings = settings.clone(),
         }
@@ -234,6 +252,18 @@ impl Transitioning for Record {
                     directory: self.configuration.audio_directory.0.clone(),
                     job_id: id.clone(),
                 };
+                let live = self
+                    .configuration
+                    .backend_vector
+                    .iter()
+                    .any(|backend| {
+                        backends.contains(&backend.backend_name)
+                            && backend.protocol.streaming().is_some()
+                    })
+                    .then(|| LiveLocation {
+                        directory: self.configuration.live_directory.0.clone(),
+                        job_id: id.clone(),
+                    });
                 self.job_vector.push(Job {
                     job_id: id,
                     moment: execution.moment,
@@ -247,6 +277,7 @@ impl Transitioning for Record {
                     try_vector: Vec::new(),
                     handing_option: None,
                     audio: Audio::Kept(location.directory.clone()),
+                    live_location_option: live.clone(),
                     recording_settings: self.configuration.recording_settings.clone(),
                     imported_text: ImportedText(None),
                 });
@@ -254,6 +285,7 @@ impl Transitioning for Record {
                     kilobits: self.configuration.kilobits,
                     source: self.configuration.source.clone(),
                     audio_location: location,
+                    live_location_option: live,
                     recording_settings: self.configuration.recording_settings.clone(),
                 })))
             }
@@ -322,6 +354,10 @@ impl Transitioning for Record {
                 }
                 Ok(Output::Trial(Trial_Data {
                     backend_vector: backends,
+                    segmenting: self.configuration.segmenting.clone(),
+                    live_location_option: job.live_location_option.clone(),
+                    stall: self.configuration.stall,
+                    reopenings: self.configuration.reopenings,
                     term_vector: self.configuration.term_vector.clone(),
                 }))
             }
@@ -383,6 +419,12 @@ impl Transitioning for Record {
                     !job.terminal() || job.text().is_some() || matches!(job.audio, Audio::Kept(_))
                 });
                 Ok(Output::Pruned(locations))
+            }
+            Input::ForgetLive(id) => {
+                if let Some(job) = self.job_vector.iter_mut().find(|job| &job.job_id == id) {
+                    job.live_location_option = None;
+                }
+                Ok(Output::LiveForgotten)
             }
             Input::Forget(locations) => {
                 for job in &mut self.job_vector {
@@ -477,6 +519,7 @@ impl Transitioning for Record {
                     try_vector: Vec::new(),
                     handing_option: Some(Handing::Kept),
                     audio: Audio::Erased,
+                    live_location_option: None,
                     recording_settings: self.configuration.recording_settings.clone(),
                     imported_text: ImportedText(Some(import.text.clone())),
                 });
@@ -503,7 +546,13 @@ impl Transitioning for Record {
                 let index = self
                     .job_vector
                     .iter()
-                    .position(|job| &job.job_id == id && job.state == State::Recording)
+                    .position(|job| {
+                        &job.job_id == id
+                            && matches!(
+                                job.state,
+                                State::Recording | State::Transcribing | State::Cancelled
+                            )
+                    })
                     .ok_or_else(|| Error::WrongState(id.clone()))?;
                 self.job_vector.remove(index);
                 Ok(Output::StartAborted(id.clone()))

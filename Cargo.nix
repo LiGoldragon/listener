@@ -709,6 +709,19 @@ rec {
         ];
 
       };
+      "byteorder" = rec {
+        crateName = "byteorder";
+        version = "1.5.1";
+        edition = "2021";
+        sha256 = "05n8g7cr2y6x9cv0q4vidixq841wwzgrgj4dmz3lgxdrqfm0gyrl";
+        authors = [
+          "Andrew Gallant <jamslam@gmail.com>"
+        ];
+        features = {
+          "default" = [ "std" ];
+        };
+        resolvedDefaultFeatures = [ "default" "std" ];
+      };
       "bytes" = rec {
         crateName = "bytes";
         version = "1.12.1";
@@ -865,6 +878,18 @@ rec {
           "rand_core" = [ "dep:rand_core" ];
         };
         resolvedDefaultFeatures = [ "std" ];
+      };
+      "data-encoding" = rec {
+        crateName = "data-encoding";
+        version = "2.11.1";
+        edition = "2018";
+        sha256 = "01hzn6jwv19320gvk85vvvay5ljhx12srvicz292fvpl3mas90s5";
+        libName = "data_encoding";
+        features = {
+          "default" = [ "std" ];
+          "std" = [ "alloc" ];
+        };
+        resolvedDefaultFeatures = [ "alloc" "default" "std" ];
       };
       "datom-codec" = rec {
         crateName = "datom-codec";
@@ -1067,7 +1092,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.61.2";
+            packageId = "windows-sys 0.52.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_System_Diagnostics_Debug" ];
           }
@@ -1710,7 +1735,7 @@ rec {
         features = {
           "default" = [ "std" ];
         };
-        resolvedDefaultFeatures = [ "std" ];
+        resolvedDefaultFeatures = [ "default" "std" ];
       };
       "httparse" = rec {
         crateName = "httparse";
@@ -1723,6 +1748,7 @@ rec {
         features = {
           "default" = [ "std" ];
         };
+        resolvedDefaultFeatures = [ "default" "std" ];
       };
       "indexmap" = rec {
         crateName = "indexmap";
@@ -1828,7 +1854,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "0.1.0";
+        version = "1.1.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1863,7 +1889,7 @@ rec {
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.0.0";
+        version = "1.1.0";
         edition = "2024";
         crateBin = [
           {
@@ -1899,6 +1925,12 @@ rec {
             packageId = "datom-codec";
           }
           {
+            name = "futures-util";
+            packageId = "futures-util";
+            usesDefaultFeatures = false;
+            features = [ "sink" "std" ];
+          }
+          {
             name = "listener-emission";
             packageId = "listener-emission";
           }
@@ -1912,6 +1944,10 @@ rec {
             name = "listener-place";
             packageId = "listener-place";
             features = [ "datom" ];
+          }
+          {
+            name = "listener-recording";
+            packageId = "listener-recording";
           }
           {
             name = "meta-signal-listener";
@@ -1929,6 +1965,10 @@ rec {
             packageId = "nexus-client";
           }
           {
+            name = "ogg";
+            packageId = "ogg";
+          }
+          {
             name = "protos";
             packageId = "protos";
           }
@@ -1942,6 +1982,12 @@ rec {
             name = "rustix";
             packageId = "rustix";
             features = [ "event" "fs" "net" "process" "rand" "time" ];
+          }
+          {
+            name = "rustls";
+            packageId = "rustls";
+            usesDefaultFeatures = false;
+            features = [ "ring" "std" "tls12" ];
           }
           {
             name = "serde_json";
@@ -1966,6 +2012,18 @@ rec {
             features = [ "io-util" "macros" "net" "process" "rt" "rt-multi-thread" "signal" "sync" "time" "tracing" ];
           }
           {
+            name = "tokio-rustls";
+            packageId = "tokio-rustls";
+            usesDefaultFeatures = false;
+            features = [ "ring" "tls12" ];
+          }
+          {
+            name = "tokio-tungstenite";
+            packageId = "tokio-tungstenite";
+            usesDefaultFeatures = false;
+            features = [ "connect" "rustls-tls-webpki-roots" ];
+          }
+          {
             name = "translator";
             packageId = "translator";
             usesDefaultFeatures = false;
@@ -1982,6 +2040,10 @@ rec {
             features = [ "rustls" ];
           }
           {
+            name = "webpki-roots";
+            packageId = "webpki-roots 0.26.11";
+          }
+          {
             name = "zbus";
             packageId = "zbus";
             usesDefaultFeatures = false;
@@ -1992,13 +2054,13 @@ rec {
       };
       "listener-library" = rec {
         crateName = "listener-library";
-        version = "0.1.0";
+        version = "0.2.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/listener-library";
-          rev = "9233d4df04a95f0ddeadcea6133bc9593ff4b541";
-          sha256 = "0dzhm1fs4vyinv9zsalnv6rnn7d51y73dvq9x4iq0f8xjxbidgg6";
+          rev = "4b267c0d55dcced27faa0d16daefaee004f71541";
+          sha256 = "1j8bmv1d4fqymd4akjm713bbp472fcq002z2df3f7jxgqlpg2wsr";
         };
         libName = "listener_library";
         dependencies = [
@@ -2065,7 +2127,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "0.1.0";
+        version = "1.1.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2096,6 +2158,15 @@ rec {
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
           }
           {
+            name = "serde";
+            packageId = "serde";
+            features = [ "derive" ];
+          }
+          {
+            name = "serde_json";
+            packageId = "serde_json";
+          }
+          {
             name = "signal-listener";
             packageId = "signal-listener";
             usesDefaultFeatures = false;
@@ -2118,7 +2189,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.0.0";
+        version = "1.1.0";
         edition = "2024";
         crateBin = [
           {
@@ -2201,7 +2272,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.0.0";
+        version = "1.1.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2246,7 +2317,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "0.1.0";
+        version = "1.1.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -2382,20 +2453,20 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 2.0.21";
           }
         ];
 
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "1.0.0";
+        version = "1.0.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "95f5bb95dce3beff77464165b023966706cc7b38";
-          sha256 = "102cj1q5h436hlcir4jyb79snh84yd5iv9yyxibirdcj4jj996ss";
+          rev = "dc23f20ac541e07c2f506a0315e5f884f6bdae70";
+          sha256 = "0xg53902w932wzjb8wf4kdh4gm2cxx17zmhnab0yl5rg3c3y68g8";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -2562,7 +2633,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 2.0.21";
           }
           {
             name = "tokio";
@@ -2733,6 +2804,30 @@ rec {
           "zerocopy" = [ "fs" "uio" ];
         };
         resolvedDefaultFeatures = [ "inotify" ];
+      };
+      "ogg" = rec {
+        crateName = "ogg";
+        version = "0.9.2";
+        edition = "2021";
+        sha256 = "0azf3npw93y62fj7ha5lmppjcvlsrly7mc4gmynfllj0ip6qvazx";
+        authors = [
+          "est31 <MTest31@outlook.com>"
+        ];
+        dependencies = [
+          {
+            name = "byteorder";
+            packageId = "byteorder";
+          }
+        ];
+        features = {
+          "async" = [ "futures-core" "futures-io" "tokio" "tokio-util" "bytes" "pin-project" ];
+          "bytes" = [ "dep:bytes" ];
+          "futures-core" = [ "dep:futures-core" ];
+          "futures-io" = [ "dep:futures-io" ];
+          "pin-project" = [ "dep:pin-project" ];
+          "tokio" = [ "dep:tokio" ];
+          "tokio-util" = [ "dep:tokio-util" ];
+        };
       };
       "once_cell" = rec {
         crateName = "once_cell";
@@ -3541,7 +3636,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.61.2";
+            packageId = "windows-sys 0.52.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_Networking_WinSock" ];
           }
@@ -3976,7 +4071,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 2.0.21";
           }
         ];
         buildDependencies = [
@@ -4014,13 +4109,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "1.0.0";
+        version = "1.0.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "df61083c75e7e622c29fe75290a9114ad29dfe03";
-          sha256 = "1pvga6x38cij66qv9aqr0b5q5wrj34ml82dvmzdiak6xdq3fmr73";
+          rev = "9b96679eb229c48863a212a232d5a738a2216b99";
+          sha256 = "1bwrfbn10ka9bc20iyjjq02c7ga4zivspbrq0xm0ll5irdnyvzj5";
         };
         libName = "signal_listener";
         dependencies = [
@@ -4236,7 +4331,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.61.2";
+            packageId = "windows-sys 0.52.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Storage_FileSystem" "Win32_Foundation" ];
           }
@@ -4247,7 +4342,23 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "getrandom" ];
       };
-      "thiserror" = rec {
+      "thiserror 1.0.69" = rec {
+        crateName = "thiserror";
+        version = "1.0.69";
+        edition = "2021";
+        sha256 = "0lizjay08agcr5hs9yfzzj6axs53a2rgx070a1dsi3jpkcrzbamn";
+        authors = [
+          "David Tolnay <dtolnay@gmail.com>"
+        ];
+        dependencies = [
+          {
+            name = "thiserror-impl";
+            packageId = "thiserror-impl 1.0.69";
+          }
+        ];
+
+      };
+      "thiserror 2.0.21" = rec {
         crateName = "thiserror";
         version = "2.0.21";
         edition = "2021";
@@ -4258,7 +4369,7 @@ rec {
         dependencies = [
           {
             name = "thiserror-impl";
-            packageId = "thiserror-impl";
+            packageId = "thiserror-impl 2.0.21";
           }
         ];
         features = {
@@ -4266,7 +4377,33 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "std" ];
       };
-      "thiserror-impl" = rec {
+      "thiserror-impl 1.0.69" = rec {
+        crateName = "thiserror-impl";
+        version = "1.0.69";
+        edition = "2021";
+        sha256 = "1h84fmn2nai41cxbhk6pqf46bxqq1b344v8yz089w1chzi76rvjg";
+        procMacro = true;
+        libName = "thiserror_impl";
+        authors = [
+          "David Tolnay <dtolnay@gmail.com>"
+        ];
+        dependencies = [
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+          }
+          {
+            name = "syn";
+            packageId = "syn 2.0.119";
+          }
+        ];
+
+      };
+      "thiserror-impl 2.0.21" = rec {
         crateName = "thiserror-impl";
         version = "2.0.21";
         edition = "2021";
@@ -4485,6 +4622,127 @@ rec {
         ];
 
       };
+      "tokio-rustls" = rec {
+        crateName = "tokio-rustls";
+        version = "0.26.6";
+        edition = "2021";
+        sha256 = "1nq5s413p6hkwrgjrpag1gi2mnjajpbszqhmhbpnkmfdq9w2dk69";
+        libName = "tokio_rustls";
+        dependencies = [
+          {
+            name = "rustls";
+            packageId = "rustls";
+            usesDefaultFeatures = false;
+            features = [ "std" ];
+          }
+          {
+            name = "tokio";
+            packageId = "tokio";
+          }
+        ];
+        devDependencies = [
+          {
+            name = "tokio";
+            packageId = "tokio";
+            features = [ "full" ];
+          }
+        ];
+        features = {
+          "aws-lc-rs" = [ "aws_lc_rs" ];
+          "aws_lc_rs" = [ "rustls/aws_lc_rs" ];
+          "brotli" = [ "rustls/brotli" ];
+          "default" = [ "logging" "tls12" "aws_lc_rs" ];
+          "fips" = [ "rustls/fips" ];
+          "logging" = [ "rustls/logging" ];
+          "ring" = [ "rustls/ring" ];
+          "tls12" = [ "rustls/tls12" ];
+          "zlib" = [ "rustls/zlib" ];
+        };
+        resolvedDefaultFeatures = [ "ring" "tls12" ];
+      };
+      "tokio-tungstenite" = rec {
+        crateName = "tokio-tungstenite";
+        version = "0.24.0";
+        edition = "2018";
+        sha256 = "1nfw1i6yy120a14h1xagd4f31k3g1mz4rdxpvgh77jcd4i7ggigd";
+        libName = "tokio_tungstenite";
+        authors = [
+          "Daniel Abramov <dabramov@snapview.de>"
+          "Alexey Galakhov <agalakhov@snapview.de>"
+        ];
+        dependencies = [
+          {
+            name = "futures-util";
+            packageId = "futures-util";
+            usesDefaultFeatures = false;
+            features = [ "sink" "std" ];
+          }
+          {
+            name = "log";
+            packageId = "log";
+          }
+          {
+            name = "rustls";
+            packageId = "rustls";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "rustls-pki-types";
+            packageId = "rustls-pki-types";
+            optional = true;
+          }
+          {
+            name = "tokio";
+            packageId = "tokio";
+            usesDefaultFeatures = false;
+            features = [ "io-util" ];
+          }
+          {
+            name = "tokio-rustls";
+            packageId = "tokio-rustls";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "tungstenite";
+            packageId = "tungstenite";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "webpki-roots";
+            packageId = "webpki-roots 0.26.11";
+            optional = true;
+          }
+        ];
+        devDependencies = [
+          {
+            name = "tokio";
+            packageId = "tokio";
+            usesDefaultFeatures = false;
+            features = [ "io-std" "macros" "net" "rt-multi-thread" "time" ];
+          }
+        ];
+        features = {
+          "__rustls-tls" = [ "rustls" "rustls-pki-types" "tokio-rustls" "stream" "tungstenite/__rustls-tls" "handshake" ];
+          "connect" = [ "stream" "tokio/net" "handshake" ];
+          "default" = [ "connect" "handshake" ];
+          "handshake" = [ "tungstenite/handshake" ];
+          "native-tls" = [ "native-tls-crate" "tokio-native-tls" "stream" "tungstenite/native-tls" "handshake" ];
+          "native-tls-crate" = [ "dep:native-tls-crate" ];
+          "native-tls-vendored" = [ "native-tls" "native-tls-crate/vendored" "tungstenite/native-tls-vendored" ];
+          "rustls" = [ "dep:rustls" ];
+          "rustls-native-certs" = [ "dep:rustls-native-certs" ];
+          "rustls-pki-types" = [ "dep:rustls-pki-types" ];
+          "rustls-tls-native-roots" = [ "__rustls-tls" "rustls-native-certs" ];
+          "rustls-tls-webpki-roots" = [ "__rustls-tls" "webpki-roots" ];
+          "tokio-native-tls" = [ "dep:tokio-native-tls" ];
+          "tokio-rustls" = [ "dep:tokio-rustls" ];
+          "url" = [ "tungstenite/url" ];
+          "webpki-roots" = [ "dep:webpki-roots" ];
+        };
+        resolvedDefaultFeatures = [ "__rustls-tls" "connect" "handshake" "rustls" "rustls-pki-types" "rustls-tls-webpki-roots" "stream" "tokio-rustls" "webpki-roots" ];
+      };
       "toml_datetime" = rec {
         crateName = "toml_datetime";
         version = "1.1.1+spec-1.1.0";
@@ -4659,8 +4917,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "cb4f6f4e5b3ef07f41d749e669dda58a6bcbf585";
-          sha256 = "16krsg14s13lqz9yj7h623fgap9zy2x8c58wl6kvr9vpkxzzp6pz";
+          rev = "20de3021418b1e0760dfdc0037a1940e42c8277a";
+          sha256 = "1dprnsasffd8rk4dplqmqp3cdy901bys7kfmflps37prpgngh3dc";
         };
         dependencies = [
           {
@@ -4694,13 +4952,13 @@ rec {
       };
       "translator-runtime" = rec {
         crateName = "translator-runtime";
-        version = "0.1.0";
+        version = "0.1.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "cb4f6f4e5b3ef07f41d749e669dda58a6bcbf585";
-          sha256 = "16krsg14s13lqz9yj7h623fgap9zy2x8c58wl6kvr9vpkxzzp6pz";
+          rev = "20de3021418b1e0760dfdc0037a1940e42c8277a";
+          sha256 = "1dprnsasffd8rk4dplqmqp3cdy901bys7kfmflps37prpgngh3dc";
         };
         libName = "translator_runtime";
         dependencies = [
@@ -4781,6 +5039,100 @@ rec {
           }
         ];
 
+      };
+      "tungstenite" = rec {
+        crateName = "tungstenite";
+        version = "0.24.0";
+        edition = "2018";
+        sha256 = "12nsxnxazk4nisgsqpywi6za0hsbc2rd15r1scb5pag7dqvbir8q";
+        authors = [
+          "Alexey Galakhov"
+          "Daniel Abramov"
+        ];
+        dependencies = [
+          {
+            name = "byteorder";
+            packageId = "byteorder";
+          }
+          {
+            name = "bytes";
+            packageId = "bytes";
+          }
+          {
+            name = "data-encoding";
+            packageId = "data-encoding";
+            optional = true;
+          }
+          {
+            name = "http";
+            packageId = "http";
+            optional = true;
+          }
+          {
+            name = "httparse";
+            packageId = "httparse";
+            optional = true;
+          }
+          {
+            name = "log";
+            packageId = "log";
+          }
+          {
+            name = "rand";
+            packageId = "rand";
+          }
+          {
+            name = "rustls";
+            packageId = "rustls";
+            optional = true;
+            usesDefaultFeatures = false;
+            features = [ "std" ];
+          }
+          {
+            name = "rustls-pki-types";
+            packageId = "rustls-pki-types";
+            optional = true;
+          }
+          {
+            name = "sha1";
+            packageId = "sha1";
+            optional = true;
+          }
+          {
+            name = "thiserror";
+            packageId = "thiserror 1.0.69";
+          }
+          {
+            name = "utf-8";
+            packageId = "utf-8";
+          }
+        ];
+        devDependencies = [
+          {
+            name = "rand";
+            packageId = "rand";
+          }
+        ];
+        features = {
+          "__rustls-tls" = [ "rustls" "rustls-pki-types" ];
+          "data-encoding" = [ "dep:data-encoding" ];
+          "default" = [ "handshake" ];
+          "handshake" = [ "data-encoding" "http" "httparse" "sha1" ];
+          "http" = [ "dep:http" ];
+          "httparse" = [ "dep:httparse" ];
+          "native-tls" = [ "native-tls-crate" ];
+          "native-tls-crate" = [ "dep:native-tls-crate" ];
+          "native-tls-vendored" = [ "native-tls" "native-tls-crate/vendored" ];
+          "rustls" = [ "dep:rustls" ];
+          "rustls-native-certs" = [ "dep:rustls-native-certs" ];
+          "rustls-pki-types" = [ "dep:rustls-pki-types" ];
+          "rustls-tls-native-roots" = [ "__rustls-tls" "rustls-native-certs" ];
+          "rustls-tls-webpki-roots" = [ "__rustls-tls" "webpki-roots" ];
+          "sha1" = [ "dep:sha1" ];
+          "url" = [ "dep:url" ];
+          "webpki-roots" = [ "dep:webpki-roots" ];
+        };
+        resolvedDefaultFeatures = [ "__rustls-tls" "data-encoding" "handshake" "http" "httparse" "rustls" "rustls-pki-types" "sha1" ];
       };
       "typenum" = rec {
         crateName = "typenum";
@@ -4891,7 +5243,7 @@ rec {
           }
           {
             name = "webpki-roots";
-            packageId = "webpki-roots";
+            packageId = "webpki-roots 1.0.12";
             optional = true;
             usesDefaultFeatures = false;
           }
@@ -4963,6 +5315,17 @@ rec {
           "default" = [ "client" "server" ];
         };
         resolvedDefaultFeatures = [ "client" ];
+      };
+      "utf-8" = rec {
+        crateName = "utf-8";
+        version = "0.7.6";
+        edition = "2015";
+        sha256 = "1a9ns3fvgird0snjkd3wbdhwd3zdpc2h5gpyybrfr6ra5pkqxk09";
+        libName = "utf8";
+        authors = [
+          "Simon Sapin <simon.sapin@exyr.org>"
+        ];
+
       };
       "utf8-zero" = rec {
         crateName = "utf8-zero";
@@ -5194,7 +5557,22 @@ rec {
         ];
 
       };
-      "webpki-roots" = rec {
+      "webpki-roots 0.26.11" = rec {
+        crateName = "webpki-roots";
+        version = "0.26.11";
+        edition = "2021";
+        sha256 = "1agpayg5zzf7m1a01q30jahlgmn5nwggbabdhq0in008pf5c66sj";
+        libName = "webpki_roots";
+        dependencies = [
+          {
+            name = "webpki-roots";
+            packageId = "webpki-roots 1.0.12";
+            rename = "parent";
+          }
+        ];
+
+      };
+      "webpki-roots 1.0.12" = rec {
         crateName = "webpki-roots";
         version = "1.0.12";
         edition = "2021";
@@ -5464,7 +5842,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_System" "Win32_System_Memory" "Win32_System_Threading" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_Memory" "Win32_System_Threading" "default" ];
       };
       "windows-sys 0.59.0" = rec {
         crateName = "windows-sys";
@@ -5985,7 +6363,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Wdk" "Wdk_Foundation" "Wdk_Storage" "Wdk_Storage_FileSystem" "Wdk_System" "Wdk_System_IO" "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Console" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_IO" "Win32_System_LibraryLoader" "Win32_System_Pipes" "Win32_System_SystemServices" "Win32_System_Threading" "Win32_System_WindowsProgramming" "default" ];
+        resolvedDefaultFeatures = [ "Wdk" "Wdk_Foundation" "Wdk_Storage" "Wdk_Storage_FileSystem" "Wdk_System" "Wdk_System_IO" "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Console" "Win32_System_IO" "Win32_System_LibraryLoader" "Win32_System_Pipes" "Win32_System_SystemServices" "Win32_System_Threading" "Win32_System_WindowsProgramming" "default" ];
       };
       "windows-targets" = rec {
         crateName = "windows-targets";

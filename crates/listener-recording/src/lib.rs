@@ -9,5 +9,10 @@ mod capturing;
 mod native;
 
 pub use capturing::{
-    ControllingRecording, End, Recording, Refusal, RestoringAudio, StartingRecording,
+    ControllingRecording, End, ErasingLive, Recording, Refusal, RemovingLiveStreams,
+    RestoringAudio, StartingRecording,
 };
+
+#[allow(unsafe_code)]
+mod decoding;
+pub use decoding::OpusDecoder;

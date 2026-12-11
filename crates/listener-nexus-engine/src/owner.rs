@@ -1,27 +1,37 @@
 //! One owner serializes the durable transitions and their live publication.
 //! Hearing and desktop effects return to it as events; they hold no store lock.
 use crate::{
-    effects::{Effects, HandingText, HandingWork, HearingJob, HearingWork, Notifying},
+    effects::{
+        AudioEnd, Effects, HandingText, HandingWork, HearingJob, HearingWork, Notifying, duration,
+    },
     journal::{ConfigurationChange, Journal, PublishingListener},
 };
 use listener_emission::{InterruptionCause, Notice, RecordingInterrupted_Data};
-use listener_library::{AudioLocation, Handing, Hearing, JobId, Moment, Options, Ready};
+use listener_library::{
+    AudioLocation, Handing, Hearing, JobId, LiveFormat, LiveLocation, Moment, Options, Ready,
+};
 use listener_memory::{
     ExecutingMemory, InspectingMemory, Memory, operations as memory, state::Audio,
 };
-use listener_place::{AudioLocating, random_bytes};
+use listener_place::{AudioLocating, ListingLive, random_bytes};
 use listener_recording::{
-    Capture, ControllingRecording, End, Recording, Refusal, RestoringAudio, StartingRecording,
+    Capture, ControllingRecording, End, EraseLive, ErasingLive, Refusal, RemovingLiveStreams,
+    RestoringAudio, StartingRecording,
 };
 use meta_signal_listener as meta;
 use nexus::Capacity;
 use signal_listener as ordinary;
 use std::{
+    collections::HashMap,
     fs, io,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::{
+    sync::{mpsc, oneshot, watch},
+    task::AbortHandle,
+    time::timeout,
+};
 
 pub enum Event {
     Ordinary(ordinary::Input, oneshot::Sender<Reply>),
@@ -29,13 +39,16 @@ pub enum Event {
     Replied(Deferred),
     Heard(JobId, Hearing),
     Handed(JobId, Handing),
+    Started(JobId, ToggleReply, Result<(), Refusal>),
     CaptureEnded(JobId, End),
+    BeginHearing(JobId),
 }
 
 pub enum Deferred {
     Nothing,
     Prune,
     Hear(JobId),
+    BeginHearing(JobId),
     Advance,
 }
 
@@ -63,16 +76,37 @@ impl From<meta::Output> for MetaReply {
         }
     }
 }
-struct ActiveCapture {
-    id: JobId,
-    recording: Recording,
+pub struct ToggleReply {
+    output: fn(ordinary::Toggling) -> ordinary::Output,
+    answer: oneshot::Sender<Reply>,
+}
+enum Purpose {
+    Transcribe,
+    Cancelled,
+}
+struct CaptureTask {
+    stop: Option<oneshot::Sender<()>>,
+    whole: watch::Sender<bool>,
+    hearing: Option<AbortHandle>,
+    /// The recording began, but the durable work needed to start its hearing
+    /// could not be prepared. It becomes Failed once its audio is whole.
+    hearing_unprepared: bool,
+    purpose: Purpose,
+    live: Option<LiveLocation>,
+}
+impl CaptureTask {
+    fn stop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+    }
 }
 pub struct Owner {
     memory: Memory,
     journal: Journal,
     events: mpsc::UnboundedSender<Event>,
     effects: Arc<Effects>,
-    capture: Option<ActiveCapture>,
+    recordings: HashMap<JobId, CaptureTask>,
 }
 
 trait Committing {
@@ -154,33 +188,75 @@ impl Running for Owner {
                 journal,
                 events,
                 effects: Arc::new(effects),
-                capture: None,
+                recordings: HashMap::new(),
             },
             recovery,
         ))
     }
 
     async fn run(mut self, recovery: memory::Recovery, mut inbox: mpsc::UnboundedReceiver<Event>) {
+        // Recover has retired every old recorder. Memory remembers the private
+        // directory per job even if configuration changed before the crash.
+        if let Ok(record) = self.memory.inspect() {
+            let mut abandoned = record
+                .configuration
+                .live_directory
+                .live_locations()
+                .unwrap_or_default();
+            abandoned.extend(
+                record
+                    .job_vector
+                    .into_iter()
+                    .filter_map(|job| job.live_location_option),
+            );
+            let mut seen = std::collections::HashSet::new();
+            abandoned.retain(|location| seen.insert(location.clone()));
+            for erased in EraseLive(abandoned).remove() {
+                let _ = self.commit(memory::Input::ForgetLive(erased.job_id));
+            }
+        }
         for job_id in recovery.hear.0 {
             if let Some(location) = self.audio(&job_id) {
-                location.recover_audio();
+                let (completed, end) = watch::channel(false);
+                tokio::task::spawn_blocking(move || {
+                    location.recover_audio();
+                    completed.send_replace(true);
+                });
+                if self.hear(job_id.clone(), None, AudioEnd(end)).is_err() {
+                    self.exhaust_unprepared(job_id);
+                }
+            } else {
+                self.exhaust_unprepared(job_id);
             }
-            self.hear(job_id);
         }
         self.deliver(recovery.next);
 
         while let Some(event) = inbox.recv().await {
             match event {
                 Event::Ordinary(input, answer) => {
-                    if matches!(
-                        input,
-                        ordinary::Input::Recall | ordinary::Input::RecallJob(_)
-                    ) {
-                        self.recall(input, answer);
-                    } else {
-                        let response = self.ordinary(input).await;
-                        if let Err(unsent) = answer.send(response) {
-                            self.after(unsent.after);
+                    use ordinary::{Input, Output};
+                    match input {
+                        Input::Toggle => self.turn(
+                            Options {
+                                delivery_option: None,
+                                backend_name_vector_option: None,
+                            },
+                            ToggleReply {
+                                output: Output::Toggled,
+                                answer,
+                            },
+                        ),
+                        Input::ToggleCustom(options) => self.turn(
+                            options,
+                            ToggleReply {
+                                output: Output::CustomToggled,
+                                answer,
+                            },
+                        ),
+                        Input::Recall | Input::RecallJob(_) => self.recall(input, answer),
+                        _ => {
+                            let response = self.ordinary(input);
+                            self.reply(answer, response);
                         }
                     }
                 }
@@ -191,7 +267,37 @@ impl Running for Owner {
                     }
                 }
                 Event::Replied(after) => self.after(after),
+                Event::BeginHearing(id) => {
+                    let work = self.recordings.get(&id).and_then(|capture| {
+                        matches!(capture.purpose, Purpose::Transcribe)
+                            .then(|| (capture.live.clone(), AudioEnd(capture.whole.subscribe())))
+                    });
+                    if let Some((live, end)) = work {
+                        match self.hear(id.clone(), live, end) {
+                            Ok(task) => {
+                                if let Some(capture) = self.recordings.get_mut(&id) {
+                                    capture.hearing = Some(task);
+                                }
+                            }
+                            Err(()) => {
+                                if let Some(capture) = self.recordings.get_mut(&id) {
+                                    capture.hearing_unprepared = true;
+                                }
+                            }
+                        }
+                    }
+                    self.after(Deferred::Prune);
+                }
                 Event::Heard(job_id, hearing) => {
+                    if let Ok(record) = self.memory.inspect()
+                        && let Some(live) = record
+                            .job_vector
+                            .iter()
+                            .find(|job| job.job_id == job_id)
+                            .and_then(|job| job.live_location_option.as_ref())
+                    {
+                        self.erase_live(live);
+                    }
                     self.next(self.commit(memory::Input::Record(memory::Record_Data {
                         job_id,
                         hearing,
@@ -203,21 +309,65 @@ impl Running for Owner {
                         handing,
                     })));
                 }
+                Event::Started(id, reply, started) => match started {
+                    Err(reason) => {
+                        self.recordings.remove(&id);
+                        let _ = self.commit(memory::Input::AbortStart(id));
+                        let refusal = match reason {
+                            Refusal::NoMicrophone => ordinary::Refused_Data::NoMicrophone,
+                            Refusal::Unwritable => ordinary::Refused_Data::Unwritable,
+                        };
+                        self.reply(
+                            reply.answer,
+                            Reply {
+                                answer: ordinary::Answer::Once(ordinary::Output::Refused(refusal)),
+                                after: Deferred::Advance,
+                            },
+                        );
+                    }
+                    Ok(()) => {
+                        // The press is answered as soon as capture is known to
+                        // have begun. Preparing the independent hearing walk
+                        // must not add Matrix reads or writes to that latency.
+                        self.reply(
+                            reply.answer,
+                            Reply {
+                                answer: ordinary::Answer::Once((reply.output)(
+                                    ordinary::Toggling::Began(id.clone()),
+                                )),
+                                after: Deferred::BeginHearing(id),
+                            },
+                        );
+                    }
+                },
                 Event::CaptureEnded(id, end) => {
-                    if self
-                        .capture
-                        .as_ref()
-                        .is_some_and(|capture| capture.id == id)
-                    {
-                        self.capture = None;
-                        if matches!(
-                            self.commit(memory::Input::Interrupt(id.clone())),
-                            Ok(memory::Output::Interrupting(
-                                memory::Interrupting::Interrupted(_)
-                            ))
-                        ) {
-                            self.interrupted(id.clone(), end);
-                            self.hear(id);
+                    if let Some(capture) = self.recordings.remove(&id) {
+                        capture.whole.send_replace(true);
+                        match capture.purpose {
+                            Purpose::Transcribe => {
+                                let _ = self.commit(memory::Input::Interrupt(id.clone()));
+                                let unprepared = capture.hearing_unprepared
+                                    || (capture.hearing.is_none()
+                                        && self
+                                            .hear(
+                                                id.clone(),
+                                                capture.live.clone(),
+                                                AudioEnd(capture.whole.subscribe()),
+                                            )
+                                            .is_err());
+                                if unprepared {
+                                    if let Some(live) = &capture.live {
+                                        self.erase_live(live);
+                                    }
+                                    self.exhaust_unprepared(id.clone());
+                                }
+                                self.interrupted(id, end);
+                            }
+                            Purpose::Cancelled => {
+                                if let Some(live) = capture.live {
+                                    self.erase_live(&live);
+                                }
+                            }
                         }
                     }
                 }
@@ -230,7 +380,12 @@ trait Dispatching {
     fn after(&self, action: Deferred);
     fn next(&self, output: Result<memory::Output, listener_memory::Error>);
     fn audio(&self, id: &JobId) -> Option<AudioLocation>;
-    fn hear(&self, id: JobId);
+    fn hear(&self, id: JobId, live: Option<LiveLocation>, end: AudioEnd)
+    -> Result<AbortHandle, ()>;
+    fn exhaust_unprepared(&self, id: JobId);
+    fn replay(&self, id: JobId);
+    fn erase_live(&self, live: &LiveLocation);
+    fn reply(&self, answer: oneshot::Sender<Reply>, reply: Reply);
     fn deliver(&self, next: memory::Next);
     fn hand_work(&self, ready: Ready) -> HandingWork;
     fn interrupted(&self, id: JobId, end: End);
@@ -241,7 +396,10 @@ impl Dispatching for Owner {
         match action {
             Deferred::Nothing => {}
             Deferred::Advance => self.next(self.commit(memory::Input::Advance)),
-            Deferred::Hear(job_id) => self.hear(job_id),
+            Deferred::Hear(job_id) => self.replay(job_id),
+            Deferred::BeginHearing(job_id) => {
+                let _ = self.events.send(Event::BeginHearing(job_id));
+            }
             Deferred::Prune => {
                 if let Ok(memory::Output::Pruned(locations)) = self.commit(memory::Input::Prune) {
                     let erased = locations
@@ -274,25 +432,86 @@ impl Dispatching for Owner {
                 _ => None,
             })
     }
-    fn hear(&self, id: JobId) {
-        let Ok(memory::Output::Trial(trial)) = self.commit(memory::Input::Tries(id.clone())) else {
-            return;
+    fn reply(&self, answer: oneshot::Sender<Reply>, reply: Reply) {
+        if let Err(unsent) = answer.send(reply) {
+            self.after(unsent.after);
+        }
+    }
+    fn erase_live(&self, live: &LiveLocation) {
+        if live.erase().is_ok() {
+            let _ = self.commit(memory::Input::ForgetLive(live.job_id.clone()));
+        }
+    }
+    fn replay(&self, id: JobId) {
+        let end = self
+            .recordings
+            .get(&id)
+            .map_or_else(|| watch::channel(true).1, |r| r.whole.subscribe());
+        if self.hear(id.clone(), None, AudioEnd(end)).is_err() {
+            self.exhaust_unprepared(id);
+        }
+    }
+    fn hear(
+        &self,
+        id: JobId,
+        live: Option<LiveLocation>,
+        end: AudioEnd,
+    ) -> Result<AbortHandle, ()> {
+        let Ok(memory::Output::Trial(mut trial)) = self.commit(memory::Input::Tries(id.clone()))
+        else {
+            return Err(());
         };
-        let Some(location) = self.audio(&id) else {
-            return;
+        // Only a fresh recording has a live writer. Even stale artifacts from
+        // an interrupted cleanup never become the input of Retranscribe.
+        trial.live_location_option = live;
+        let record = self.memory.inspect().map_err(|_| ())?;
+        let job = record
+            .job_vector
+            .iter()
+            .find(|job| job.job_id == id)
+            .ok_or(())?;
+        let location = match &job.audio {
+            Audio::Kept(directory) => AudioLocation {
+                directory: directory.clone(),
+                job_id: id.clone(),
+            },
+            Audio::Erased => return Err(()),
         };
+        let format = LiveFormat {
+            sample_rate: job.recording_settings.sample_rate,
+            channels: job.recording_settings.channels.clone(),
+        };
+        let setting = record.configuration;
         let work = HearingWork {
-            program: self.journal.settings().secret_program.0,
+            program: setting.secret_program.0,
+            desktop_deadline: setting.desktop_deadline,
             location,
-            backends: trial.backend_vector,
-            terms: trial.term_vector,
+            trial,
+            end,
+            format,
         };
         let effects = self.effects.clone();
         let events = self.events.clone();
-        tokio::spawn(async move {
+        Ok(tokio::spawn(async move {
             let hearing = effects.hear(work).await;
             let _ = events.send(Event::Heard(id, hearing));
-        });
+        })
+        .abort_handle())
+    }
+    fn exhaust_unprepared(&self, id: JobId) {
+        if let Ok(memory::Output::Next(next)) =
+            self.commit(memory::Input::Record(memory::Record_Data {
+                job_id: id.clone(),
+                hearing: Hearing::Exhausted(Vec::new()),
+            }))
+        {
+            self.deliver(next);
+            let effects = self.effects.clone();
+            let deadline = self.journal.settings().desktop_deadline;
+            tokio::spawn(async move {
+                effects.notify(Notice::Exhausted(id), deadline).await;
+            });
+        }
     }
     fn deliver(&self, next: memory::Next) {
         if let memory::Next::Deliverable(ready) = next {
@@ -310,6 +529,7 @@ impl Dispatching for Owner {
         let setting = self.journal.settings();
         HandingWork {
             ready,
+            deadline: setting.desktop_deadline,
             paste_program: setting.paste_program.0,
             copy_program: setting.copy_program.0,
         }
@@ -323,51 +543,51 @@ impl Dispatching for Owner {
             End::Gap => InterruptionCause::Gap,
         };
         let effects = self.effects.clone();
+        let deadline = self.journal.settings().desktop_deadline;
         tokio::spawn(async move {
             effects
-                .notify(Notice::RecordingInterrupted(RecordingInterrupted_Data {
-                    job_id: id,
-                    interruption_cause,
-                }))
+                .notify(
+                    Notice::RecordingInterrupted(RecordingInterrupted_Data {
+                        job_id: id,
+                        interruption_cause,
+                    }),
+                    deadline,
+                )
                 .await;
         });
     }
 }
 
 trait Answering {
-    async fn ordinary(&mut self, input: ordinary::Input) -> Reply;
+    fn ordinary(&mut self, input: ordinary::Input) -> Reply;
     fn meta(&self, input: meta::Input) -> MetaReply;
     fn recall(&self, input: ordinary::Input, answer: oneshot::Sender<Reply>);
-    async fn turn(
-        &mut self,
-        options: Options,
-        toggled: fn(ordinary::Toggling) -> ordinary::Output,
-    ) -> Reply;
+    fn turn(&mut self, options: Options, reply: ToggleReply);
 }
 impl Answering for Owner {
-    async fn ordinary(&mut self, input: ordinary::Input) -> Reply {
+    fn ordinary(&mut self, input: ordinary::Input) -> Reply {
         use ordinary::{Input, Output, Refused_Data as Refusal};
         match input {
-            Input::Toggle => {
-                self.turn(
-                    Options {
-                        delivery_option: None,
-                        backend_name_vector_option: None,
-                    },
-                    Output::Toggled,
-                )
-                .await
-            }
-            Input::ToggleCustom(options) => self.turn(options, Output::CustomToggled).await,
+            Input::Toggle | Input::ToggleCustom(_) => unreachable!(),
             Input::Cancel => {
-                if let Some(active) = self.capture.take() {
-                    let _ = active.recording.stop().await;
-                }
                 match self.commit(memory::Input::Drop) {
-                    Ok(memory::Output::Dropping(memory::Dropping::Dropped(id))) => Reply {
-                        answer: ordinary::Answer::Once(Output::Cancelled(id)),
-                        after: Deferred::Advance,
-                    },
+                    Ok(memory::Output::Dropping(memory::Dropping::Dropped(id))) => {
+                        if let Some(capture) = self.recordings.get_mut(&id) {
+                            capture.purpose = Purpose::Cancelled;
+                            if let Some(task) = capture.hearing.take() {
+                                task.abort();
+                            }
+                            capture.stop();
+                            // The writer can still be closing. CaptureEnded completes cleanup.
+                            if let Some(live) = &capture.live {
+                                let _ = live.erase();
+                            }
+                        }
+                        Reply {
+                            answer: ordinary::Answer::Once(Output::Cancelled(id)),
+                            after: Deferred::Advance,
+                        }
+                    }
                     Ok(memory::Output::Dropping(memory::Dropping::NothingRecording)) => {
                         Output::Refused(Refusal::NothingRecording).into()
                     }
@@ -474,64 +694,67 @@ impl Answering for Owner {
             }
         }
     }
-    async fn turn(
-        &mut self,
-        options: Options,
-        toggled: fn(ordinary::Toggling) -> ordinary::Output,
-    ) -> Reply {
+    fn turn(&mut self, options: Options, reply: ToggleReply) {
         use ordinary::{Output, Refused_Data, Toggling};
-        match self.commit(memory::Input::Turn(options)) {
+        let response = match self.commit(memory::Input::Turn(options)) {
             Ok(memory::Output::Turning(memory::Turning::Fresh(fresh))) => {
                 let id = fresh.audio_location.job_id.clone();
+                let (stop, stopping) = oneshot::channel();
+                let (whole, _) = watch::channel(false);
+                self.recordings.insert(
+                    id.clone(),
+                    CaptureTask {
+                        stop: Some(stop),
+                        whole,
+                        hearing: None,
+                        hearing_unprepared: false,
+                        purpose: Purpose::Transcribe,
+                        live: fresh.live_location_option.clone(),
+                    },
+                );
                 let request = Capture {
                     audio_location: fresh.audio_location,
+                    live_location_option: fresh.live_location_option,
                     kilobits: fresh.kilobits,
                     source: fresh.source,
                     recording_settings: fresh.recording_settings,
                 };
-                match request.begin().await {
-                    Ok(recording) => {
-                        let mut outcome = recording.ending();
-                        let events = self.events.clone();
-                        let watching = id.clone();
-                        tokio::spawn(async move {
-                            if let Ok(end) = outcome.wait_for(Option::is_some).await
-                                && let Some(end) = *end
+                let deadline = duration(self.journal.settings().start_deadline.0);
+                let events = self.events.clone();
+                tokio::spawn(async move {
+                    match timeout(deadline, request.begin())
+                        .await
+                        .unwrap_or(Err(Refusal::NoMicrophone))
+                    {
+                        Ok(recording) => {
+                            if events
+                                .send(Event::Started(id.clone(), reply, Ok(())))
+                                .is_err()
                             {
-                                let _ = events.send(Event::CaptureEnded(watching, end));
+                                return;
                             }
-                        });
-                        self.capture = Some(ActiveCapture {
-                            id: id.clone(),
-                            recording,
-                        });
-                        Reply {
-                            answer: ordinary::Answer::Once(toggled(Toggling::Began(id))),
-                            after: Deferred::Prune,
+                            let mut ending = recording.ending();
+                            let end = tokio::select! {
+                                _ = stopping => recording.stop().await,
+                                end = async {
+                                    ending.wait_for(Option::is_some).await.ok()
+                                        .and_then(|end| *end).unwrap_or(End::Unwritable)
+                                } => end,
+                            };
+                            let _ = events.send(Event::CaptureEnded(id, end));
+                        }
+                        Err(reason) => {
+                            let _ = events.send(Event::Started(id, reply, Err(reason)));
                         }
                     }
-                    Err(refusal) => {
-                        let _ = self.commit(memory::Input::AbortStart(id));
-                        let refusal = match refusal {
-                            Refusal::NoMicrophone => Refused_Data::NoMicrophone,
-                            Refusal::Unwritable => Refused_Data::Unwritable,
-                        };
-                        Reply {
-                            answer: ordinary::Answer::Once(Output::Refused(refusal)),
-                            after: Deferred::Advance,
-                        }
-                    }
-                }
+                });
+                return;
             }
             Ok(memory::Output::Turning(memory::Turning::Running(id))) => {
-                if let Some(active) = self.capture.take() {
-                    let end = active.recording.stop().await;
-                    self.interrupted(id.clone(), end);
+                if let Some(task) = self.recordings.get_mut(&id) {
+                    task.stop();
                 }
-                Reply {
-                    answer: ordinary::Answer::Once(toggled(Toggling::Ended(id.clone()))),
-                    after: Deferred::Hear(id),
-                }
+                (reply.output)(Toggling::Ended(id)).into()
             }
             Ok(memory::Output::Turning(memory::Turning::NoBackend)) => {
                 Output::Refused(Refused_Data::NoBackend).into()
@@ -540,6 +763,7 @@ impl Answering for Owner {
                 Output::Refused(Refused_Data::UnknownBackend(name)).into()
             }
             _ => Output::Refused(Refused_Data::Unwritable).into(),
-        }
+        };
+        self.reply(reply.answer, response);
     }
 }

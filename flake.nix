@@ -19,22 +19,5 @@
         };
       };
     in
-    workspace // {
-      packages = builtins.mapAttrs (system: packages:
-        let
-          inherit (base.lib.contexts.${system}) pkgs;
-          realtime = import ./translator/openai-realtime-transcription.nix { inherit pkgs; };
-        in
-        packages // {
-          listener-openai-realtime-transcription = realtime;
-          default = pkgs.symlinkJoin {
-            name = "listener-desktop";
-            paths = [ packages.default realtime ];
-            postBuild = ''
-              rm "$out/bin/listener-translator"
-              cp -L "${packages.default}/bin/listener-translator" "$out/bin/"
-            '';
-          };
-        }) workspace.packages;
-    };
+    workspace;
 }

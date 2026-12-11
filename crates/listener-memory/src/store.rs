@@ -12,6 +12,8 @@ use std::{
     sync::Mutex,
 };
 
+mod migration;
+
 /// Component-owned database identity; no process paths or table names are inferred.
 pub struct MemoryDefinition {
     pub path: PathBuf,
@@ -27,7 +29,7 @@ struct Storage {
     record_key: String,
 }
 const SCHEMA: memory::Schema = memory::Schema {
-    version: memory::SchemaVersion::new(1),
+    version: memory::SchemaVersion::new(2),
 };
 
 struct StagedMemory {
@@ -112,7 +114,37 @@ impl OpeningMemory for MemoryDefinition {
             Err(error) if error.kind() == ErrorKind::NotFound => return Err(Error::MissingStore),
             Err(error) => return Err(error.into()),
         }
-        let database = memory::Memory::open_with_schema(&self.path, &SCHEMA)?;
+        let parent = self
+            .path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .ok_or(Error::StoreNotRegular)?;
+        let name = self.path.file_name().ok_or(Error::StoreNotRegular)?;
+
+        // The kernel's open is write-capable even when it ultimately reports a
+        // schema mismatch. Probe a private copy first, so an unknown schema or
+        // malformed record is refused without touching the authoritative file.
+        let probe_directory = tempfile::tempdir_in(parent)?;
+        let probe_path = probe_directory.path().join(name);
+        fs::copy(&self.path, &probe_path)?;
+        let database = match memory::Memory::open_with_schema(&probe_path, &SCHEMA) {
+            Ok(probe) => {
+                let table = memory::Table::<&str, state::Record>::new(self.table_name);
+                probe
+                    .read(|transaction| table.get(transaction, self.record_key.as_str()))?
+                    .ok_or(Error::MissingRecord)?;
+                drop(probe);
+                memory::Memory::open_with_schema(&self.path, &SCHEMA)?
+            }
+            Err(memory::Error::SchemaVersionMismatch { expected, found })
+                if expected == SCHEMA.version && found == migration::PREVIOUS_SCHEMA.version =>
+            {
+                drop(probe_directory);
+                migration::upgrade(&self.path, self.table_name, self.record_key.as_str())?;
+                memory::Memory::open_with_schema(&self.path, &SCHEMA)?
+            }
+            Err(error) => return Err(error.into()),
+        };
         let table = memory::Table::<&str, state::Record>::new(self.table_name);
         database
             .read(|transaction| table.get(transaction, self.record_key.as_str()))?

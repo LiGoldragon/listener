@@ -1,37 +1,13 @@
 # Agent Instructions - Listener
 
-## Repo Role
+Listener version 1 is a speech-to-text runtime: the Nexus (`listener-nexus`) owns recording, job state and scheduling; the Translator (`listener-translator`) owns text, credentials, network and desktop calls; `listener` and `listener-meta` are thin clients. `README.md` shows how to run it, `ARCHITECTURE.md` how it is built.
 
-Listener is the speech-to-text component runtime. It owns the `listener` CLI,
-owner-side `meta-listener` CLI, and supervised `listener-daemon`. The ordinary
-wire vocabulary lives in `signal-listener`; owner/meta configuration lives in
-`meta-signal-listener`.
+## Rules
 
-## Current Phase
-
-This repo is a scaffold for the first Listener vertical slice:
-
-- default input capture;
-- continuous durable disk write while capture is active;
-- batch transcription when capture stops;
-- text delivery to the system clipboard as the first configured output.
-
-The scaffold does not implement audio capture, transcription, or clipboard
-mutation. Keep later safeguards out until an implementation slice accepts them:
-redundant multi-track capture, Bluetooth disconnect guards, RMS/silence alarms,
-heartbeat/watchdog, alerts, and typing into windows.
-
-## Local Rules
-
-- Use Jujutsu for version control.
-- Use Nix for build and test entry points.
-- Keep the CLI thin: it talks to the daemon through `signal-listener`.
-- Keep meta traffic on `meta-signal-listener`.
-- Do not extend the forked Whisrs inside this repo; harvest from it later only
-  through explicit library seams.
-
-## Protos estate status
-
-Stack: correct-new destination
-Status: active component, current checkout legacy-wired
-This checkout is not proof of correct-new adoption.
+- Use Jujutsu for version control and Nix for build and test entry points.
+- Contracts are in `listener-library`, `signal-listener` and `meta-signal-listener`; keep none of them here.
+- Edit `ethos/*.ethos`, not generated Rust. `build.rs` checks that the committed generation matches.
+- Tests go in `listener-tests`, which runs against a private PipeWire graph reached through its private Pulse-compatible socket and never a real microphone.
+- Write no configuration value in code: a rate, chunk, deadline, address, model or name is a field of `Configuration`.
+- Keep the clients thin: they send one datom and print the reply.
+- Run heavy builds and tests on Prometheus: `ssh prometheus.goldragon.criome '...'`.

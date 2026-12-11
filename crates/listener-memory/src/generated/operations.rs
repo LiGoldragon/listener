@@ -35,6 +35,7 @@ pub enum Input {
     Requeue(listener_library::JobId),
     Tries(listener_library::JobId),
     Record(Record_Data),
+    ForgetLive(listener_library::JobId),
     Finish(Finish_Data),
     Prune,
     Forget(std::vec::Vec<listener_library::AudioLocation>),
@@ -55,6 +56,10 @@ pub enum Input {
 pub struct Trial_Data {
     pub backend_vector: std::vec::Vec<listener_library::Backend>,
     pub term_vector: std::vec::Vec<listener_library::Term>,
+    pub live_location_option: std::option::Option<listener_library::LiveLocation>,
+    pub segmenting: listener_library::Segmenting,
+    pub stall: listener_library::Stall,
+    pub reopenings: listener_library::Reopenings,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -63,6 +68,7 @@ pub enum Output {
     Turning(Turning),
     Dropping(Dropping),
     Interrupting(Interrupting),
+    LiveForgotten,
     Requeueing(Requeueing),
     Trial(Trial_Data),
     Next(Next),
@@ -118,6 +124,7 @@ pub struct Fresh_Data {
     pub kilobits: listener_library::Kilobits,
     pub source: listener_library::Source,
     pub audio_location: listener_library::AudioLocation,
+    pub live_location_option: std::option::Option<listener_library::LiveLocation>,
     pub recording_settings: listener_library::RecordingSettings,
 }
 #[rustfmt::skip]

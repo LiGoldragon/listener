@@ -2,9 +2,13 @@ use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
-use listener_emission::{Transcribe_Data, Transcription_Data_Heard_Data as Heard};
+use listener_emission::{
+    Listen_Data, Listening_Data, Listening_Data_Heard_Data as ListeningHeard,
+    SpanTranscription_Data_Heard_Data as SpanHeard, Transcribe_Data, TranscribeSpan_Data,
+    Transcription_Data, Transcription_Data_Heard_Data as Heard,
+};
 use listener_library::{Backend, Failure, Protocol, ProviderId, Text};
-use listener_place::{AudioLocating, random_bytes};
+use listener_place::{AudioLocating, LiveLocating, random_bytes};
 use serde_json::{Value, json};
 use std::{io::Write, net::IpAddr, process::Stdio, time::Duration};
 use tokio::{
@@ -25,6 +29,7 @@ enum BackendFailure {
     Network,
     Status(u16),
     Malformed,
+    Live(String),
 }
 impl From<BackendFailure> for Failure {
     fn from(failure: BackendFailure) -> Self {
@@ -44,6 +49,7 @@ impl From<BackendFailure> for Failure {
                 "The transcription service did not return a whole text in its expected format."
                     .into()
             }
+            BackendFailure::Live(message) => message,
         })
     }
 }
@@ -57,43 +63,34 @@ impl From<ureq::Error> for BackendFailure {
 }
 
 struct Credential(String);
-trait ReadingCredential {
-    async fn key(&self) -> Result<Credential, BackendFailure>;
-}
-impl ReadingCredential for Transcribe_Data {
-    async fn key(&self) -> Result<Credential, BackendFailure> {
-        let result = Command::new(&self.program.0)
-            .arg(&self.backend.secret_entry.0)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .output()
-            .await
-            .map_err(|_| BackendFailure::Key)?;
-        if !result.status.success() {
-            return Err(BackendFailure::Key);
-        }
-        let key = String::from_utf8(result.stdout).map_err(|_| BackendFailure::Key)?;
-        let key = key.trim_end_matches(['\n', '\r']);
-        if key.is_empty() || !key.bytes().all(|byte| byte.is_ascii_graphic()) {
-            return Err(BackendFailure::Key);
-        }
-        Ok(Credential(key.to_owned()))
+async fn credential(
+    program: &listener_library::Program,
+    backend: &Backend,
+) -> Result<Credential, BackendFailure> {
+    let result = Command::new(&program.0)
+        .arg(&backend.secret_entry.0)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|_| BackendFailure::Key)?;
+    if !result.status.success() {
+        return Err(BackendFailure::Key);
     }
+    let key = String::from_utf8(result.stdout).map_err(|_| BackendFailure::Key)?;
+    let key = key.trim_end_matches(['\n', '\r']);
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(BackendFailure::Key);
+    }
+    Ok(Credential(key.to_owned()))
 }
 
 pub trait Transcribing {
-    async fn transcribe(self) -> Result<Heard, Failure>;
+    async fn transcribe(self) -> Result<Transcription_Data, Failure>;
 }
 impl Transcribing for Transcribe_Data {
-    async fn transcribe(self) -> Result<Heard, Failure> {
-        let protocol = match self.backend.protocol {
-            Protocol::OpenAiRealtimeTranscription => {
-                return self.realtime().await.map_err(Into::into);
-            }
-            Protocol::OpenAiTranscription => BatchProtocol::OpenAi,
-            Protocol::Gemini => BatchProtocol::Gemini,
-        };
+    async fn transcribe(self) -> Result<Transcription_Data, Failure> {
         let duration = u64::try_from(self.backend.timeout.0.0)
             .ok()
             .filter(|seconds| *seconds > 0)
@@ -102,23 +99,77 @@ impl Transcribing for Transcribe_Data {
         let deadline = Instant::now()
             .checked_add(duration)
             .ok_or(BackendFailure::Timeout)?;
-        let key = timeout_at(deadline, self.key())
+        let protocol = match self.backend.protocol.clone() {
+            Protocol::OpenAiRealtimeTranscription(streaming) => {
+                return timeout_at(deadline, async move {
+                    let key = credential(&self.program, &self.backend).await?;
+                    let replay = crate::opus::open(self.audio_location.audio_path())
+                        .await
+                        .map_err(|_| BackendFailure::Audio)?;
+                    let configuration = crate::live::Configuration {
+                        backend: self.backend,
+                        streaming,
+                        terms: self.term_vector,
+                        start: self.sample_position_option,
+                        segmenting: self.segmenting,
+                        reopenings: usize::try_from(self.reopenings.0)
+                            .map_err(|_| BackendFailure::Malformed)?,
+                    };
+                    match crate::live::run(
+                        crate::live::Source::Replay(replay),
+                        configuration,
+                        key.0,
+                    )
+                    .await
+                    .map_err(|e| BackendFailure::Live(e.to_string()))?
+                    {
+                        crate::live::Hearing::Whole(heard) => {
+                            Ok(Transcription_Data::Heard(Heard {
+                                text: Text(heard.text),
+                                provider_id_option: heard.provider_id.map(ProviderId),
+                            }))
+                        }
+                        crate::live::Hearing::Partial(incomplete) => {
+                            Ok(Transcription_Data::Partial(incomplete))
+                        }
+                    }
+                })
+                .await
+                .map_err(|_| BackendFailure::Timeout)?;
+            }
+            Protocol::OpenAiTranscription => BatchProtocol::OpenAi,
+            Protocol::Gemini => BatchProtocol::Gemini,
+        };
+        let key = timeout_at(deadline, credential(&self.program, &self.backend))
             .await
             .map_err(|_| BackendFailure::Timeout)??;
         let path = self.audio_location.audio_path();
+        let (audio, media) = match self.sample_position_option {
+            Some(position) => {
+                match timeout_at(deadline, crate::excerpt::remaining_wave(path, position))
+                    .await
+                    .map_err(|_| BackendFailure::Timeout)?
+                    .map_err(|_| BackendFailure::Audio)?
+                {
+                    Some(wave) => (wave, Media::Wave),
+                    None => {
+                        return Ok(Transcription_Data::Heard(Heard {
+                            text: Text(String::new()),
+                            provider_id_option: None,
+                        }));
+                    }
+                }
+            }
+            None => (
+                timeout_at(deadline, tokio::fs::read(path))
+                    .await
+                    .map_err(|_| BackendFailure::Timeout)?
+                    .map_err(|_| BackendFailure::Audio)?,
+                Media::Ogg,
+            ),
+        };
+        let prompt = prompt(&self.backend, &self.term_vector);
         let backend = self.backend;
-        let mut prompt = backend.instruction.0.clone();
-        if !self.term_vector.is_empty() {
-            prompt.push_str("\nTerms: ");
-            prompt.push_str(
-                &self
-                    .term_vector
-                    .iter()
-                    .map(|term| term.0.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
-        }
         let work = Exchange {
             protocol,
             backend,
@@ -126,73 +177,210 @@ impl Transcribing for Transcribe_Data {
             prompt,
         };
         let result = tokio::task::spawn_blocking(move || {
-            let audio = std::fs::read(path).map_err(|_| BackendFailure::Audio)?;
             let remaining = deadline
                 .checked_duration_since(Instant::now())
                 .ok_or(BackendFailure::Timeout)?;
-            work.exchange(audio, remaining)
+            work.exchange(audio, media, remaining)
         });
         let heard = timeout_at(deadline, result)
             .await
             .map_err(|_| BackendFailure::Timeout)?
             .map_err(|_| BackendFailure::Network)??;
-        Ok(heard)
+        Ok(Transcription_Data::Heard(heard))
     }
 }
 
-trait RealtimeTranscribing {
-    async fn realtime(self) -> Result<Heard, BackendFailure>;
+pub trait Listening {
+    async fn listen(self) -> Result<Listening_Data, Failure>;
 }
-
-impl RealtimeTranscribing for Transcribe_Data {
-    async fn realtime(self) -> Result<Heard, BackendFailure> {
-        let helper = std::env::current_exe()
-            .map_err(|_| BackendFailure::Network)?
-            .with_file_name("listener-openai-realtime-transcription");
-        let result = Command::new(helper)
-            .args([
-                "--endpoint",
-                &self.backend.service_address.0,
-                "--model",
-                &self.backend.model_name.0,
-                "--secret-program",
-                &self.program.0,
-                "--secret-entry",
-                &self.backend.secret_entry.0,
-                "--timeout",
-                &self.backend.timeout.0.0.to_string(),
-                "--audio",
-            ])
-            .arg(self.audio_location.audio_path())
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .output()
+impl Listening for Listen_Data {
+    async fn listen(self) -> Result<Listening_Data, Failure> {
+        let listener_library::Protocol::OpenAiRealtimeTranscription(streaming) =
+            self.backend.protocol.clone()
+        else {
+            return Err(Failure(
+                "The backend does not support live transcription.".into(),
+            ));
+        };
+        let key = credential(&self.program, &self.backend)
             .await
-            .map_err(|_| BackendFailure::Network)?;
-        if !result.status.success() {
-            return Err(BackendFailure::Network);
-        }
-        let value: Value =
-            serde_json::from_slice(&result.stdout).map_err(|_| BackendFailure::Malformed)?;
-        let text = value
-            .get("transcript")
-            .and_then(Value::as_str)
-            .ok_or(BackendFailure::Malformed)?;
-        let id = value
-            .get("item_id")
-            .and_then(Value::as_str)
-            .ok_or(BackendFailure::Malformed)?;
-        Ok(Heard {
-            text: Text(text.to_owned()),
-            provider_id_option: Some(ProviderId(id.to_owned())),
+            .map_err(Failure::from)?;
+        let source = crate::live::Source::Growing {
+            pcm: self.live_location.pcm_path(),
+            end: self.live_location.end_path(),
+            read_bytes: live_read_bytes(&self.live_format, &streaming)
+                .map_err(|_| Failure("The streaming format is invalid.".into()))?,
+            format: self.live_format,
+            stall: Duration::from_secs(
+                u64::try_from(self.stall.0.0)
+                    .map_err(|_| Failure("The stall interval is invalid.".into()))?,
+            ),
+        };
+        let configuration = crate::live::Configuration {
+            backend: self.backend,
+            streaming,
+            terms: self.term_vector,
+            start: self.sample_position_option,
+            segmenting: self.segmenting,
+            reopenings: usize::try_from(self.reopenings.0)
+                .map_err(|_| Failure("The reopening count is invalid.".into()))?,
+        };
+        let hearing = crate::live::run(source, configuration, key.0)
+            .await
+            .map_err(|e| Failure(e.to_string()))?;
+        Ok(match hearing {
+            crate::live::Hearing::Whole(heard) => Listening_Data::Heard(ListeningHeard {
+                text: Text(heard.text),
+                provider_id_option: heard.provider_id.map(ProviderId),
+            }),
+            crate::live::Hearing::Partial(incomplete) => Listening_Data::Partial(incomplete),
         })
     }
+}
+
+pub trait TranscribingSpan {
+    async fn transcribe_span(self) -> Result<SpanHeard, Failure>;
+}
+impl TranscribingSpan for TranscribeSpan_Data {
+    async fn transcribe_span(self) -> Result<SpanHeard, Failure> {
+        let duration = u64::try_from(self.backend.timeout.0.0)
+            .ok()
+            .filter(|seconds| *seconds > 0)
+            .map(Duration::from_secs)
+            .ok_or(BackendFailure::Timeout)?;
+        let deadline = Instant::now()
+            .checked_add(duration)
+            .ok_or(BackendFailure::Timeout)?;
+        let output_rate = match &self.backend.protocol {
+            Protocol::OpenAiRealtimeTranscription(streaming) => streaming.sample_rate,
+            Protocol::OpenAiTranscription | Protocol::Gemini => self.sample_span.sample_rate,
+        };
+        let key = timeout_at(deadline, credential(&self.program, &self.backend))
+            .await
+            .map_err(|_| BackendFailure::Timeout)??;
+        let samples = timeout_at(
+            deadline,
+            crate::excerpt::pcm16(self.span_source, self.sample_span, output_rate),
+        )
+        .await
+        .map_err(|_| BackendFailure::Timeout)?
+        .map_err(|_| BackendFailure::Audio)?;
+        match self.backend.protocol.clone() {
+            Protocol::OpenAiRealtimeTranscription(streaming) => {
+                let heard = timeout_at(
+                    deadline,
+                    crate::live::transcribe_span(
+                        samples,
+                        self.backend,
+                        streaming,
+                        self.term_vector,
+                        usize::try_from(self.reopenings.0)
+                            .map_err(|_| BackendFailure::Malformed)?,
+                        key.0,
+                    ),
+                )
+                .await
+                .map_err(|_| BackendFailure::Timeout)?
+                .map_err(|error| BackendFailure::Live(error.to_string()))?;
+                Ok(SpanHeard {
+                    text: Text(heard.text),
+                    provider_id_option: heard.provider_id.map(ProviderId),
+                })
+            }
+            protocol @ (Protocol::OpenAiTranscription | Protocol::Gemini) => {
+                let batch = match protocol {
+                    Protocol::OpenAiTranscription => BatchProtocol::OpenAi,
+                    Protocol::Gemini => BatchProtocol::Gemini,
+                    Protocol::OpenAiRealtimeTranscription(_) => unreachable!(),
+                };
+                let prompt = prompt(&self.backend, &self.term_vector);
+                let work = Exchange {
+                    protocol: batch,
+                    backend: self.backend,
+                    key,
+                    prompt,
+                };
+                let wave = crate::excerpt::wave(&samples, output_rate)
+                    .map_err(|_| BackendFailure::Audio)?;
+                let result = tokio::task::spawn_blocking(move || {
+                    let remaining = deadline
+                        .checked_duration_since(Instant::now())
+                        .ok_or(BackendFailure::Timeout)?;
+                    work.exchange(wave, Media::Wave, remaining)
+                });
+                let heard = timeout_at(deadline, result)
+                    .await
+                    .map_err(|_| BackendFailure::Timeout)?
+                    .map_err(|_| BackendFailure::Network)??;
+                Ok(SpanHeard {
+                    text: heard.text,
+                    provider_id_option: heard.provider_id_option,
+                })
+            }
+        }
+    }
+}
+
+fn live_read_bytes(
+    format: &listener_library::LiveFormat,
+    streaming: &listener_library::Streaming,
+) -> Result<usize, ()> {
+    let input = u128::try_from(format.sample_rate.0).map_err(|_| ())?;
+    let output = u128::try_from(streaming.sample_rate.0).map_err(|_| ())?;
+    let milliseconds = u128::try_from(streaming.chunk.0.0).map_err(|_| ())?;
+    if input == 0 || output == 0 || milliseconds == 0 {
+        return Err(());
+    }
+    let output_samples = output.checked_mul(milliseconds).ok_or(())?.div_ceil(1000);
+    let input_frames = output_samples
+        .checked_mul(input)
+        .ok_or(())?
+        .div_ceil(output);
+    let channels = match format.channels {
+        listener_library::Channels::Mono => 1u128,
+        listener_library::Channels::Stereo => 2,
+    };
+    usize::try_from(
+        input_frames
+            .checked_mul(channels)
+            .and_then(|v| v.checked_mul(4))
+            .ok_or(())?,
+    )
+    .map_err(|_| ())
 }
 
 enum BatchProtocol {
     OpenAi,
     Gemini,
+}
+
+#[derive(Clone, Copy)]
+enum Media {
+    Ogg,
+    Wave,
+}
+impl Media {
+    fn file(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Ogg => ("recording.ogg", "audio/ogg"),
+            Self::Wave => ("span.wav", "audio/wav"),
+        }
+    }
+}
+
+fn prompt(backend: &Backend, terms: &[listener_library::Term]) -> String {
+    let mut prompt = backend.instruction.0.clone();
+    if !terms.is_empty() {
+        prompt.push_str("\nTerms: ");
+        prompt.push_str(
+            &terms
+                .iter()
+                .map(|term| term.0.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+    }
+    prompt
 }
 
 struct Exchange {
@@ -203,14 +391,35 @@ struct Exchange {
 }
 
 trait Exchanging {
-    fn exchange(self, audio: Vec<u8>, remaining: Duration) -> Result<Heard, BackendFailure>;
+    fn exchange(
+        self,
+        audio: Vec<u8>,
+        media: Media,
+        remaining: Duration,
+    ) -> Result<Heard, BackendFailure>;
     fn endpoint(&self) -> Result<String, BackendFailure>;
-    fn open_ai(&self, agent: &Agent, endpoint: &str, audio: &[u8])
-    -> Result<Heard, BackendFailure>;
-    fn gemini(&self, agent: &Agent, endpoint: &str, audio: &[u8]) -> Result<Heard, BackendFailure>;
+    fn open_ai(
+        &self,
+        agent: &Agent,
+        endpoint: &str,
+        audio: &[u8],
+        media: Media,
+    ) -> Result<Heard, BackendFailure>;
+    fn gemini(
+        &self,
+        agent: &Agent,
+        endpoint: &str,
+        audio: &[u8],
+        media: Media,
+    ) -> Result<Heard, BackendFailure>;
 }
 impl Exchanging for Exchange {
-    fn exchange(self, audio: Vec<u8>, remaining: Duration) -> Result<Heard, BackendFailure> {
+    fn exchange(
+        self,
+        audio: Vec<u8>,
+        media: Media,
+        remaining: Duration,
+    ) -> Result<Heard, BackendFailure> {
         let endpoint = self.endpoint()?;
         let agent = Agent::new_with_config(
             Agent::config_builder()
@@ -221,8 +430,8 @@ impl Exchanging for Exchange {
                 .build(),
         );
         match self.protocol {
-            BatchProtocol::OpenAi => self.open_ai(&agent, &endpoint, &audio),
-            BatchProtocol::Gemini => self.gemini(&agent, &endpoint, &audio),
+            BatchProtocol::OpenAi => self.open_ai(&agent, &endpoint, &audio, media),
+            BatchProtocol::Gemini => self.gemini(&agent, &endpoint, &audio, media),
         }
     }
     fn endpoint(&self) -> Result<String, BackendFailure> {
@@ -265,6 +474,7 @@ impl Exchanging for Exchange {
         agent: &Agent,
         endpoint: &str,
         audio: &[u8],
+        media: Media,
     ) -> Result<Heard, BackendFailure> {
         let boundary =
             URL_SAFE_NO_PAD.encode(random_bytes::<24>().map_err(|_| BackendFailure::Network)?);
@@ -280,7 +490,8 @@ impl Exchanging for Exchange {
                     .map_err(|_| BackendFailure::Network)?;
             }
         }
-        write!(body, "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.ogg\"\r\nContent-Type: audio/ogg\r\n\r\n")
+        let (file_name, mime) = media.file();
+        write!(body, "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\nContent-Type: {mime}\r\n\r\n")
             .map_err(|_| BackendFailure::Network)?;
         body.extend_from_slice(audio);
         write!(body, "\r\n--{boundary}--\r\n").map_err(|_| BackendFailure::Network)?;
@@ -307,16 +518,23 @@ impl Exchanging for Exchange {
             provider_id_option: id.map(ProviderId),
         })
     }
-    fn gemini(&self, agent: &Agent, endpoint: &str, audio: &[u8]) -> Result<Heard, BackendFailure> {
+    fn gemini(
+        &self,
+        agent: &Agent,
+        endpoint: &str,
+        audio: &[u8],
+        media: Media,
+    ) -> Result<Heard, BackendFailure> {
         let language = &self.backend.language.0;
         let prompt = if language.is_empty() {
             self.prompt.clone()
         } else {
             format!("{}\nLanguage: {language}", self.prompt)
         };
+        let (_, mime) = media.file();
         let body = json!({ "contents": [{ "role": "user", "parts": [
             { "text": prompt },
-            { "inlineData": { "mimeType": "audio/ogg", "data": STANDARD.encode(audio) } }
+            { "inlineData": { "mimeType": mime, "data": STANDARD.encode(audio) } }
         ] }] })
         .to_string();
         let response = agent

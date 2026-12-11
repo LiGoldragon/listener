@@ -1,10 +1,13 @@
-/* Pulse owns microphone events. This worker owns their queue and one Ogg Opus file. */
+/* Pulse owns microphone events. This worker owns their queue, one Ogg Opus file,
+ * and, when asked, the job's live stream. Disk writes and syncs are handed to
+ * one writer thread per file, so the Pulse mainloop never waits on storage. */
 #define _POSIX_C_SOURCE 200809L
 #include "recording.h"
 #include <errno.h>
 #include <limits.h>
 #include <ogg/ogg.h>
 #include <opus.h>
+#include <pthread.h>
 #include <pulse/pulseaudio.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -13,10 +16,34 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* One file's ordered writer. Sync requests made while a sync is in progress
+ * coalesce; all bytes handed before the request are durable when it completes. */
+typedef struct {
+    int fd;
+    bool started;
+    pthread_t thread;
+    pthread_mutex_t lock;
+    pthread_cond_t handed_in;
+    unsigned char *bytes;
+    size_t length;
+    size_t capacity;
+    unsigned char *spare;
+    size_t spare_capacity;
+    bool sync_wanted;
+    bool closing;
+    bool failed;
+    uint64_t handed;
+    uint64_t written;
+    uint64_t durable;
+    pa_mainloop *woken;
+} spool;
+
 typedef struct {
     const listener_capture *setting;
     int control;
-    int audio;
+    spool audio;
+    spool live;
+    bool live_failed;
     pa_mainloop *loop;
     pa_context *context;
     pa_stream *stream;
@@ -26,6 +53,8 @@ typedef struct {
     bool ogg_initialized;
     bool stopped;
     bool ready;
+    bool began;
+    uint64_t headers_end;
     int failure;
     int lookahead;
     float *queue;
@@ -57,14 +86,126 @@ static void little(unsigned char *target, uint32_t value, unsigned bytes) {
     }
 }
 
+static void *spooling(void *data) {
+    spool *file = data;
+    pthread_mutex_lock(&file->lock);
+    for (;;) {
+        while (file->length == 0 && !file->sync_wanted && !file->closing) {
+            pthread_cond_wait(&file->handed_in, &file->lock);
+        }
+        if (file->length == 0 && !file->sync_wanted) break;
+        unsigned char *bytes = file->bytes;
+        size_t length = file->length, capacity = file->capacity;
+        bool sync = file->sync_wanted;
+        file->bytes = file->spare;
+        file->capacity = file->spare_capacity;
+        file->length = 0;
+        file->sync_wanted = false;
+        pthread_mutex_unlock(&file->lock);
+        bool written = write_all(file->fd, bytes, length) && (!sync || fdatasync(file->fd) == 0);
+        pthread_mutex_lock(&file->lock);
+        file->spare = bytes;
+        file->spare_capacity = capacity;
+        if (written) {
+            file->written += length;
+            if (sync) file->durable = file->written;
+        } else {
+            file->failed = true;
+        }
+        if (file->woken && (sync || !written)) pa_mainloop_wakeup(file->woken);
+        if (!written) break;
+    }
+    pthread_mutex_unlock(&file->lock);
+    return NULL;
+}
+
+/* woken, when given, is woken each time the writer syncs or fails. */
+static bool spool_start(spool *file, int fd, pa_mainloop *woken) {
+    file->fd = fd;
+    file->woken = woken;
+    if (pthread_mutex_init(&file->lock, NULL) != 0) return false;
+    if (pthread_cond_init(&file->handed_in, NULL) != 0) {
+        pthread_mutex_destroy(&file->lock);
+        return false;
+    }
+    if (pthread_create(&file->thread, NULL, spooling, file) != 0) {
+        pthread_cond_destroy(&file->handed_in);
+        pthread_mutex_destroy(&file->lock);
+        return false;
+    }
+    file->started = true;
+    return true;
+}
+
+/* Hands bytes to the writer, and a sync after them when asked; no bytes with a
+ * sync is a sync alone. False once the file is known to miss bytes. */
+static bool spool_put(spool *file, const void *bytes, size_t length, bool sync) {
+    pthread_mutex_lock(&file->lock);
+    if (!file->failed && file->capacity - file->length < length) {
+        size_t capacity = file->capacity != 0 ? file->capacity : 4096;
+        while (capacity - file->length < length && capacity <= SIZE_MAX / 2) capacity *= 2;
+        unsigned char *grown = capacity - file->length < length ? NULL : realloc(file->bytes, capacity);
+        if (grown) {
+            file->bytes = grown;
+            file->capacity = capacity;
+        } else {
+            file->failed = true;
+        }
+    }
+    bool kept = !file->failed;
+    if (kept) {
+        if (length != 0) memcpy(file->bytes + file->length, bytes, length);
+        file->length += length;
+        file->handed += length;
+        file->sync_wanted = file->sync_wanted || sync;
+        pthread_cond_signal(&file->handed_in);
+    }
+    pthread_mutex_unlock(&file->lock);
+    return kept;
+}
+
+/* The bytes written and synced so far. */
+static uint64_t spool_durable(spool *file) {
+    pthread_mutex_lock(&file->lock);
+    uint64_t durable = file->durable;
+    pthread_mutex_unlock(&file->lock);
+    return durable;
+}
+
+static bool spool_whole(spool *file) {
+    pthread_mutex_lock(&file->lock);
+    bool whole = !file->failed;
+    pthread_mutex_unlock(&file->lock);
+    return whole;
+}
+
+/* Ends the writer once every byte handed in is written, synced after if asked:
+ * whether the file holds them all. A spool closed or never started answers at once. */
+static bool spool_close(spool *file, bool sync) {
+    if (!file->started) return !file->failed;
+    pthread_mutex_lock(&file->lock);
+    file->closing = true;
+    file->sync_wanted = file->sync_wanted || sync;
+    pthread_cond_signal(&file->handed_in);
+    pthread_mutex_unlock(&file->lock);
+    pthread_join(file->thread, NULL);
+    file->started = false;
+    pthread_cond_destroy(&file->handed_in);
+    pthread_mutex_destroy(&file->lock);
+    free(file->bytes);
+    free(file->spare);
+    file->bytes = file->spare = NULL;
+    return !file->failed;
+}
+
 static bool pages(capture *recording, bool flush) {
     ogg_page page;
     int result;
+    bool sync = recording->setting->sync_each_page;
     while ((result = flush ? ogg_stream_flush(&recording->ogg, &page)
                           : ogg_stream_pageout(&recording->ogg, &page)) > 0) {
-        if (!write_all(recording->audio, page.header, (size_t)page.header_len)
-                || !write_all(recording->audio, page.body, (size_t)page.body_len)
-                || (recording->setting->sync_each_page && fdatasync(recording->audio) != 0)) {
+        if (!spool_put(&recording->audio, page.header, (size_t)page.header_len, false)
+                || !spool_put(&recording->audio, page.body, (size_t)page.body_len, sync)) {
             recording->failure = LISTENER_FILE;
             return false;
         }
@@ -146,11 +287,30 @@ static bool finish(capture *recording) {
         }
     }
     if (!emit_pending(recording, true, granule)) return false;
-    if (fdatasync(recording->audio) != 0) {
+    if (!spool_close(&recording->audio, true)) {
         recording->failure = LISTENER_FILE;
         return false;
     }
     return true;
+}
+
+/* Live samples use the specified little-endian f32 layout. A failed raw write
+ * ends only this stream; kept Opus capture continues. */
+static void write_live(capture *recording, const float *samples, size_t count) {
+    if (!recording->live.started || recording->live_failed || count == 0) return;
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (!spool_put(&recording->live, samples, count * sizeof(float), false)) {
+        recording->live_failed = true;
+    }
+#else
+    for (size_t i = 0; i < count && !recording->live_failed; ++i) {
+        uint32_t bits;
+        unsigned char le[sizeof(float)];
+        memcpy(&bits, samples + i, sizeof bits);
+        little(le, bits, sizeof le);
+        if (!spool_put(&recording->live, le, sizeof le, false)) recording->live_failed = true;
+    }
+#endif
 }
 
 static void append(capture *recording, const void *data, size_t count) {
@@ -172,6 +332,8 @@ static void append(capture *recording, const void *data, size_t count) {
         } else {
             memset(target, 0, batch * sizeof(float));
         }
+        /* Gaps have already become silence. Encoder padding is not source audio. */
+        write_live(recording, target, batch);
         recording->samples += batch;
         recording->source_samples += (int64_t)(batch / channels);
         count -= batch;
@@ -199,13 +361,6 @@ static void readable(pa_stream *stream, size_t bytes, void *data) {
     }
 }
 
-static void overflow(pa_stream *stream, void *data) {
-    (void)stream;
-    capture *recording = data;
-    if (!recording->ready || recording->failure != 0) return;
-    append(recording, NULL, recording->setting->fragment_bytes / sizeof(float));
-}
-
 static void stream_state(pa_stream *stream, void *data) {
     capture *recording = data;
     switch (pa_stream_get_state(stream)) {
@@ -228,16 +383,19 @@ static void context_state(pa_context *context, void *data) {
                 .maxlength = setting->buffer_bytes, .tlength = UINT32_MAX, .prebuf = UINT32_MAX,
                 .minreq = UINT32_MAX, .fragsize = setting->fragment_bytes,
             };
-            recording->stream = pa_stream_new(context, setting->application_name, &spec, NULL);
+            pa_proplist *properties = pa_proplist_new();
+            if (!properties) { recording->failure = LISTENER_MICROPHONE; break; }
+            pa_proplist_sets(properties, "node.dont-fallback", "true");
+            recording->stream = pa_stream_new_with_proplist(context, setting->application_name, &spec, NULL, properties);
+            pa_proplist_free(properties);
             if (!recording->stream) {
                 recording->failure = LISTENER_MICROPHONE;
                 return;
             }
             pa_stream_set_state_callback(recording->stream, stream_state, recording);
             pa_stream_set_read_callback(recording->stream, readable, recording);
-            pa_stream_set_overflow_callback(recording->stream, overflow, recording);
             if (pa_stream_connect_record(recording->stream, setting->source, &buffering,
-                                         PA_STREAM_ADJUST_LATENCY) < 0) {
+                                         PA_STREAM_ADJUST_LATENCY | PA_STREAM_DONT_MOVE) < 0) {
                 recording->failure = LISTENER_MICROPHONE;
             }
             break;
@@ -290,6 +448,12 @@ static int serve(capture *recording) {
     recording->ogg_initialized = true;
     recording->loop = pa_mainloop_new();
     if (!recording->loop) return LISTENER_MICROPHONE;
+    if (!spool_start(&recording->audio, recording->audio.fd, recording->loop)) {
+        return LISTENER_FILE;
+    }
+    if (recording->live.fd >= 0 && !spool_start(&recording->live, recording->live.fd, NULL)) {
+        recording->live_failed = true;
+    }
     pa_mainloop_api *api = pa_mainloop_get_api(recording->loop);
     recording->stop_event = api->io_new(api, recording->control,
                                         PA_IO_EVENT_INPUT | PA_IO_EVENT_HANGUP | PA_IO_EVENT_ERROR,
@@ -307,18 +471,34 @@ static int serve(capture *recording) {
         if (recording->failure != 0) break;
         if (!recording->ready && recording->stream
             && pa_stream_get_state(recording->stream) == PA_STREAM_READY) {
+            /* Refuse any server-side fallback or move even if the server did
+             * not honor the stream properties. */
+            if (setting->source && (!pa_stream_get_device_name(recording->stream)
+                || strcmp(setting->source, pa_stream_get_device_name(recording->stream)) != 0)) {
+                recording->failure = LISTENER_MICROPHONE;
+                break;
+            }
             if (!headers(recording)) break;
-            if (fdatasync(recording->audio) != 0) {
+            if (!spool_put(&recording->audio, NULL, 0, true)) {
                 recording->failure = LISTENER_FILE;
                 break;
             }
+            recording->headers_end = recording->audio.handed;
+            recording->ready = true;
+            readable(recording->stream, 0, recording);
+        }
+        if (recording->ready && !spool_whole(&recording->audio)) {
+            recording->failure = LISTENER_FILE;
+            break;
+        }
+        if (recording->ready && !recording->began
+            && spool_durable(&recording->audio) >= recording->headers_end) {
             unsigned char begun = LISTENER_STOPPED;
             if (send(recording->control, &begun, 1, MSG_NOSIGNAL) != 1) {
                 recording->failure = LISTENER_MICROPHONE;
                 break;
             }
-            recording->ready = true;
-            readable(recording->stream, 0, recording);
+            recording->began = true;
         }
         if (recording->ready && !encode_ready(recording)) break;
     }
@@ -326,13 +506,19 @@ static int serve(capture *recording) {
     if (recording->ready && interruption != LISTENER_FILE && interruption != LISTENER_ENCODER) {
         if (!finish(recording)) return recording->failure;
     }
-    return recording->ready ? interruption : (interruption == 0 ? LISTENER_MICROPHONE : interruption);
+    return recording->began ? interruption : (interruption == 0 ? LISTENER_MICROPHONE : interruption);
 }
 
-int listener_record(const listener_capture *setting, int control, int audio) {
-    capture recording = {.setting = setting, .control = control, .audio = audio};
+int listener_record(const listener_capture *setting, int control, int audio, int *live) {
+    capture recording = {.setting = setting, .control = control,
+                         .audio = {.fd = audio}, .live = {.fd = *live}};
     int result = serve(&recording);
-    if (!recording.ready) {
+    /* Both writers finish before Rust closes the descriptors or writes the end
+     * marker. A broken live writer is reported through the existing fd flag. */
+    if (!spool_close(&recording.live, false)) recording.live_failed = true;
+    (void)spool_close(&recording.audio, false);
+    if (recording.live_failed) *live = -1;
+    if (!recording.began) {
         unsigned char refusal = (unsigned char)result;
         (void)send(control, &refusal, 1, MSG_NOSIGNAL);
     }

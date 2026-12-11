@@ -13,11 +13,11 @@ repository = "https://github.com/LiGoldragon/listener"
 publish = false
 
 [workspace.dependencies]
-listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "9233d4df04a95f0ddeadcea6133bc9593ff4b541", default-features = false }
-signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "df61083c75e7e622c29fe75290a9114ad29dfe03", default-features = false }
-meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "95f5bb95dce3beff77464165b023966706cc7b38", default-features = false }
+listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "4b267c0d55dcced27faa0d16daefaee004f71541", default-features = false }
+signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "9b96679eb229c48863a212a232d5a738a2216b99", default-features = false }
+meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "dc23f20ac541e07c2f506a0315e5f884f6bdae70", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "681a99ba307acd9cce6d5c120846072f1cedd814", default-features = false }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "cb4f6f4e5b3ef07f41d749e669dda58a6bcbf585", default-features = false }
+translator = { git = "https://github.com/LiGoldragon/translator", rev = "20de3021418b1e0760dfdc0037a1940e42c8277a", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "4f5cbb9", default-features = false }
 ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "2999292dc67c8608e54d32c333c550b29153cbff" }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }

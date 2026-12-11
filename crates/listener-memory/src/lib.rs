@@ -1,6 +1,8 @@
 //! Fresh Listener state and serialized durable operations; no external effects.
 #![forbid(unsafe_code)]
 
+// Generated wire variants carry complete snapshots and must retain their layout.
+#[allow(clippy::large_enum_variant)]
 #[path = "generated/operations.rs"]
 pub mod operations;
 #[path = "generated/state.rs"]

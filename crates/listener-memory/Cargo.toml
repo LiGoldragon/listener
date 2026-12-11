@@ -1,6 +1,6 @@
 [package]
 name = "listener-memory"
-version = "0.1.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -13,11 +13,13 @@ default = []
 datom = ["dep:datom-codec", "listener-library/datom", "signal-listener/datom", "meta-signal-listener/datom"]
 
 [dependencies]
-listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "9233d4df04a95f0ddeadcea6133bc9593ff4b541", default-features = false }
-signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "df61083c75e7e622c29fe75290a9114ad29dfe03", default-features = false }
-meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "95f5bb95dce3beff77464165b023966706cc7b38", default-features = false }
+listener-library.workspace = true
+signal-listener.workspace = true
+meta-signal-listener.workspace = true
 memory = { git = "https://github.com/LiGoldragon/memory", rev = "e78519c2fc8f213246328bf28f9e38f9a216f76e" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
 
 tempfile = "3"

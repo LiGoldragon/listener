@@ -5,7 +5,7 @@
 mod generated;
 pub use generated::*;
 
-use listener_library::AudioLocation;
+use listener_library::{AudioLocation, JobId, LiveDirectory, LiveLocation};
 use rustix::fs::{FlockOperation, flock};
 use std::{
     fs::{self, DirBuilder, File, OpenOptions},
@@ -27,6 +27,55 @@ pub trait AudioLocating {
 impl AudioLocating for AudioLocation {
     fn audio_path(&self) -> PathBuf {
         Path::new(&self.directory.0).join(format!("{}.opus", self.job_id.0))
+    }
+}
+
+const PCM: &str = "pcm";
+const END: &str = "end";
+pub trait ListingLive {
+    fn live_locations(&self) -> io::Result<Vec<LiveLocation>>;
+}
+impl ListingLive for LiveDirectory {
+    fn live_locations(&self) -> io::Result<Vec<LiveLocation>> {
+        let mut jobs = std::collections::BTreeSet::new();
+        for entry in fs::read_dir(&self.0.0)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_file() {
+                continue;
+            }
+            let path = entry.path();
+            if matches!(path.extension().and_then(|s| s.to_str()), Some(PCM | END))
+                && let Some(id) = path.file_stem().and_then(|s| s.to_str())
+                && id.len() == 2 * std::mem::size_of::<u128>()
+                && id.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                jobs.insert(JobId(id.to_owned()));
+            }
+        }
+        Ok(jobs
+            .into_iter()
+            .map(|job_id| LiveLocation {
+                directory: self.0.clone(),
+                job_id,
+            })
+            .collect())
+    }
+}
+
+pub trait LiveLocating {
+    fn pcm_path(&self) -> PathBuf;
+    fn end_path(&self) -> PathBuf;
+}
+impl LiveLocating for LiveLocation {
+    fn pcm_path(&self) -> PathBuf {
+        Path::new(&self.directory.0)
+            .join(&self.job_id.0)
+            .with_extension(PCM)
+    }
+    fn end_path(&self) -> PathBuf {
+        Path::new(&self.directory.0)
+            .join(&self.job_id.0)
+            .with_extension(END)
     }
 }
 
