@@ -1,192 +1,40 @@
 {
-  description = "Listener speech-to-text CLI and supervised daemon scaffold.";
-
-  inputs = {
-    nixpkgs.url = "github:LiGoldragon/nixpkgs";
-    fenix.url = "github:nix-community/fenix";
-    fenix.inputs.nixpkgs.follows = "nixpkgs";
-    crane.url = "github:ipetkov/crane";
-  };
-
-  outputs =
-    {
-      self,
-      nixpkgs,
-      fenix,
-      crane,
-    }:
+  description = "Listener version one: capture, hearing, delivery and fresh Memory";
+  inputs.base.url = "github:LiGoldragon/build-base";
+  outputs = { self, base }:
     let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-      ];
-      forSystems = function: nixpkgs.lib.genAttrs systems (system: function system);
-
-      contextFor =
-        system:
-        let
-          pkgs = import nixpkgs { inherit system; };
-          toolchain = fenix.packages.${system}.stable.withComponents [
-            "cargo"
-            "rustc"
-            "rustfmt"
-            "clippy"
-            "rust-src"
-            "rust-analyzer"
-          ];
-          craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
-          src =
-            let
-              transcriptionFixtureSource =
-                path: type: type == "regular" && pkgs.lib.hasPrefix "${toString ./tests/fixtures}/" path;
-            in
-            pkgs.lib.cleanSourceWith {
-              src = ./.;
-              filter =
-                path: type:
-                type == "directory"
-                || transcriptionFixtureSource path type
-                || craneLib.filterCargoSources path type;
-              name = "source";
-            };
-          commonArgs = {
-            inherit src;
-            strictDeps = true;
-            nativeBuildInputs = [ pkgs.ffmpeg ];
-          };
-          cargoArtifacts = craneLib.buildDepsOnly commonArgs;
-        in
-        {
-          inherit
-            pkgs
-            toolchain
-            craneLib
-            src
-            commonArgs
-            cargoArtifacts
-            ;
+      workspace = base.lib.workspaceOutputs {
+        cargoNix = ./Cargo.nix;
+        memberChecks = { check, ... }: {
+          listener-emission = check "listener-emission" [ "datom" ];
+          listener-recording = check "listener-recording" [ "datom" ];
+          listener-place = check "listener-place" [ "datom" ];
         };
+        extraChecks = { pkgs, toolchain, ... }: {
+          fmt = pkgs.runCommand "listener-format" { nativeBuildInputs = [ toolchain ]; } ''
+            find ${./crates} -type f -name '*.rs' ! -name generated.rs ! -path '*/generated/*' \
+              -print0 | xargs -0 rustfmt --edition 2024 --check
+            touch "$out"
+          '';
+        };
+      };
     in
-    {
-      packages = forSystems (
-        system:
+    workspace // {
+      packages = builtins.mapAttrs (system: packages:
         let
-          context = contextFor system;
+          inherit (base.lib.contexts.${system}) pkgs;
+          realtime = import ./translator/openai-realtime-transcription.nix { inherit pkgs; };
         in
-        {
-          default = context.craneLib.buildPackage (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              doCheck = false;
-              pname = "listener";
-              nativeBuildInputs = [ context.pkgs.makeWrapper ];
-              postFixup = ''
-                wrapProgram $out/bin/listener-daemon --prefix PATH : ${context.pkgs.ffmpeg}/bin
-              '';
-              meta.mainProgram = "listener";
-            }
-          );
-        }
-      );
-
-      checks = forSystems (
-        system:
-        let
-          context = contextFor system;
-        in
-        {
-          build = context.craneLib.cargoBuild (context.commonArgs // { inherit (context) cargoArtifacts; });
-          test = context.craneLib.cargoTest (context.commonArgs // { inherit (context) cargoArtifacts; });
-          test-configuration = context.craneLib.cargoTest (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              cargoTestExtraArgs = "--test configuration";
-            }
-          );
-          test-transcription = context.craneLib.cargoTest (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              cargoTestExtraArgs = "--test transcription";
-            }
-          );
-          test-history = context.craneLib.cargoTest (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              cargoTestExtraArgs = "--test history";
-            }
-          );
-          test-recall = context.craneLib.cargoTest (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              cargoTestExtraArgs = "--test recall";
-            }
-          );
-          doc = context.craneLib.cargoDoc (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              RUSTDOCFLAGS = "-D warnings";
-            }
-          );
-          fmt = context.craneLib.cargoFmt { inherit (context) src; };
-          clippy = context.craneLib.cargoClippy (
-            context.commonArgs
-            // {
-              inherit (context) cargoArtifacts;
-              cargoClippyExtraArgs = "--all-targets --all-features -- -D warnings";
-            }
-          );
-        }
-      );
-
-      apps = forSystems (
-        system:
-        let
-          package = self.packages.${system}.default;
-        in
-        {
-          default = {
-            type = "app";
-            program = "${package}/bin/listener";
+        packages // {
+          listener-openai-realtime-transcription = realtime;
+          default = pkgs.symlinkJoin {
+            name = "listener-desktop";
+            paths = [ packages.default realtime ];
+            postBuild = ''
+              rm "$out/bin/listener-translator"
+              cp -L "${packages.default}/bin/listener-translator" "$out/bin/"
+            '';
           };
-          daemon = {
-            type = "app";
-            program = "${package}/bin/listener-daemon";
-          };
-          recall = {
-            type = "app";
-            program = "${package}/bin/listener-recall";
-          };
-          transcription-customization = {
-            type = "app";
-            program = "${package}/bin/listener-transcription-customization";
-          };
-          meta = {
-            type = "app";
-            program = "${package}/bin/meta-listener";
-          };
-        }
-      );
-
-      devShells = forSystems (
-        system:
-        let
-          context = contextFor system;
-        in
-        {
-          default = context.pkgs.mkShell {
-            packages = [
-              context.toolchain
-              context.pkgs.jujutsu
-              context.pkgs.nix
-            ];
-          };
-        }
-      );
+        }) workspace.packages;
     };
 }
