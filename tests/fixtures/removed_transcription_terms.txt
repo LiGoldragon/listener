@@ -1,3 +1,0 @@
-RetiredAlphaToken
-RetiredBetaToken
-RetiredGammaToken

@@ -1,5 +1,12 @@
 # Upgrades
 
+## 1.2.1 — the single crate from before version 1 is removed
+
+The root `src/` and `tests/` held the single crate Listener was before its
+workspace. Nothing built from them or read them: the root `Cargo.toml` is a
+virtual workspace, and `Cargo.nix` and the flake take only `crates/`. They are
+removed. No crate changes, so every crate stays at 1.2.0 and nothing is rebuilt.
+
 ## 1.2.0 — d827 and the train: the pair launcher, calls that carry their caller, the store in a Matrix
 
 On Signal 13 (5864ab8), datom-codec 0.40 (740e59ca), protos 0.37
