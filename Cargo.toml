@@ -7,7 +7,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "1.2.4"
+version = "1.2.5"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -15,9 +15,9 @@ repository = "https://github.com/LiGoldragon/listener"
 publish = false
 
 [workspace.dependencies]
-listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "af72d768f8181f8ba15872e83f4b3a6815c3efa0", default-features = false }
-signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "6eb2037e1e1f79fbc500f88a8f9b4c7d334367ae", default-features = false }
-meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "ef9bc61ac992a378fc7bf82fbc3b59f06b0a3312", default-features = false }
+listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "6dfdf196b6b41a15060e76c5698b6c002bebb97a", default-features = false }
+signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "9cdbfaaef833c39793724d7f175000cdcbef4859", default-features = false }
+meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "a3781fb500f100e3302f94a9d03bdb815c49a5b7", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "f8483cd7f8ad45ccf4067768bc8999a6b3ecfa6f", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0", default-features = false }
@@ -30,7 +30,7 @@ translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = 
 translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080", default-features = false }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a1ac58df32f19d6a9c846735ddef72321a" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3" }
-ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "f7c5925d594e424126fdd999a4c3e02fd92c9671" }
+ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "ab7a180db70193a0e6cd0a6e4467b49aab977e74" }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "f95dddeecaddf1a2ce9314e653c68862cc575e4d" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 tokio = { version = "1.53.1", default-features = false, features = ["io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time", "tracing"] }

@@ -400,21 +400,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ethos-zero"
-version = "41.0.1"
-source = "git+https://github.com/LiGoldragon/ethos-zero?rev=f7c5925d594e424126fdd999a4c3e02fd92c9671#f7c5925d594e424126fdd999a4c3e02fd92c9671"
-dependencies = [
- "datom-codec",
- "fnv",
- "prettyplease",
- "proc-macro2",
- "protos",
- "quote",
- "rkyv",
- "syn 3.0.5",
-]
-
-[[package]]
 name = "event-listener"
 version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -634,11 +619,11 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "futures-util",
  "listener-library",
  "listener-place",
@@ -660,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "listener-entry"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -675,11 +660,11 @@ dependencies = [
 
 [[package]]
 name = "listener-library"
-version = "0.3.1"
-source = "git+https://github.com/LiGoldragon/listener-library?rev=af72d768f8181f8ba15872e83f4b3a6815c3efa0#af72d768f8181f8ba15872e83f4b3a6815c3efa0"
+version = "0.3.2"
+source = "git+https://github.com/LiGoldragon/listener-library?rev=6dfdf196b6b41a15060e76c5698b6c002bebb97a#6dfdf196b6b41a15060e76c5698b6c002bebb97a"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "futures-channel",
  "futures-util",
  "mio",
@@ -691,10 +676,10 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "listener-library",
  "matrix-engine",
  "meta-signal-listener",
@@ -707,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus-engine"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -730,10 +715,10 @@ dependencies = [
 
 [[package]]
 name = "listener-place"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "listener-library",
  "rkyv",
  "rustix",
@@ -743,11 +728,11 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "cc",
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "listener-library",
  "listener-place",
  "pkg-config",
@@ -758,10 +743,10 @@ dependencies = [
 
 [[package]]
 name = "listener-wire"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "listener-place",
  "meta-signal-listener",
  "nexus-exchange",
@@ -817,11 +802,11 @@ dependencies = [
 
 [[package]]
 name = "meta-signal-listener"
-version = "1.1.2"
-source = "git+https://github.com/LiGoldragon/meta-signal-listener?rev=ef9bc61ac992a378fc7bf82fbc3b59f06b0a3312#ef9bc61ac992a378fc7bf82fbc3b59f06b0a3312"
+version = "1.1.3"
+source = "git+https://github.com/LiGoldragon/meta-signal-listener?rev=a3781fb500f100e3302f94a9d03bdb815c49a5b7#a3781fb500f100e3302f94a9d03bdb815c49a5b7"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "listener-library",
  "rkyv",
  "signal",
@@ -865,7 +850,7 @@ version = "0.17.0"
 source = "git+https://github.com/LiGoldragon/nexus?rev=7708f8fd1e6dbea514946018f1b471e186bc4ab0#7708f8fd1e6dbea514946018f1b471e186bc4ab0"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.0",
+ "ethos-zero",
  "futures-util",
  "protos",
  "rkyv",
@@ -1342,11 +1327,11 @@ dependencies = [
 
 [[package]]
 name = "signal-listener"
-version = "1.0.6"
-source = "git+https://github.com/LiGoldragon/signal-listener?rev=6eb2037e1e1f79fbc500f88a8f9b4c7d334367ae#6eb2037e1e1f79fbc500f88a8f9b4c7d334367ae"
+version = "1.0.7"
+source = "git+https://github.com/LiGoldragon/signal-listener?rev=9cdbfaaef833c39793724d7f175000cdcbef4859#9cdbfaaef833c39793724d7f175000cdcbef4859"
 dependencies = [
  "datom-codec",
- "ethos-zero 41.0.1",
+ "ethos-zero",
  "listener-library",
  "rkyv",
  "signal",

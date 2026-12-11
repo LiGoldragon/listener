@@ -1231,7 +1231,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "std" ];
       };
-      "ethos-zero 41.0.0" = rec {
+      "ethos-zero" = rec {
         crateName = "ethos-zero";
         version = "41.0.0";
         edition = "2024";
@@ -1241,62 +1241,6 @@ rec {
           url = "https://github.com/LiGoldragon/ethos-zero";
           rev = "ab7a180db70193a0e6cd0a6e4467b49aab977e74";
           sha256 = "1g3a22h1z564a09y9x4yj54avx2rnny3mzshm1n891m8lz5bwh37";
-        };
-        libName = "ethos_zero";
-        dependencies = [
-          {
-            name = "datom-codec";
-            packageId = "datom-codec";
-            features = [ "rkyv" ];
-          }
-          {
-            name = "fnv";
-            packageId = "fnv";
-          }
-          {
-            name = "prettyplease";
-            packageId = "prettyplease";
-          }
-          {
-            name = "proc-macro2";
-            packageId = "proc-macro2";
-          }
-          {
-            name = "protos";
-            packageId = "protos";
-            features = [ "rkyv" ];
-          }
-          {
-            name = "quote";
-            packageId = "quote";
-          }
-          {
-            name = "rkyv";
-            packageId = "rkyv";
-            usesDefaultFeatures = false;
-            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-          {
-            name = "syn";
-            packageId = "syn 3.0.5";
-            features = [ "full" ];
-          }
-        ];
-        features = {
-          "default" = [ "datom" ];
-        };
-        resolvedDefaultFeatures = [ "datom" "default" ];
-      };
-      "ethos-zero 41.0.1" = rec {
-        crateName = "ethos-zero";
-        version = "41.0.1";
-        edition = "2024";
-        crateBin = [];
-        workspace_member = null;
-        src = pkgs.fetchgit {
-          url = "https://github.com/LiGoldragon/ethos-zero";
-          rev = "f7c5925d594e424126fdd999a4c3e02fd92c9671";
-          sha256 = "1sba4n3pl6fvrbq0w2w6cdqmax4rcw7rp22aw9x660hwb2ja1g4p";
         };
         libName = "ethos_zero";
         dependencies = [
@@ -2004,7 +1948,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -2126,7 +2070,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
@@ -2137,7 +2081,7 @@ rec {
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         crateBin = [
           {
@@ -2219,13 +2163,13 @@ rec {
       };
       "listener-library" = rec {
         crateName = "listener-library";
-        version = "0.3.1";
+        version = "0.3.2";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/listener-library";
-          rev = "af72d768f8181f8ba15872e83f4b3a6815c3efa0";
-          sha256 = "1yapjz10yjgvrb22iyjma35h1cjz66676b2anv0sqrhlkr9fvy11";
+          rev = "6dfdf196b6b41a15060e76c5698b6c002bebb97a";
+          sha256 = "1mbhghvjidpmkzf6ijpx863p83bsfx404rxsldy3gzgxjk53v4xg";
         };
         libName = "listener_library";
         dependencies = [
@@ -2277,7 +2221,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
@@ -2287,7 +2231,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2340,7 +2284,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
@@ -2350,7 +2294,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         crateBin = [
           {
@@ -2449,7 +2393,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2489,7 +2433,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
@@ -2499,7 +2443,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -2544,7 +2488,7 @@ rec {
           }
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
           {
             name = "pkg-config";
@@ -2558,7 +2502,7 @@ rec {
       };
       "listener-wire" = rec {
         crateName = "listener-wire";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-wire; };
         libName = "listener_wire";
@@ -2614,7 +2558,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
@@ -2751,13 +2695,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "1.1.2";
+        version = "1.1.3";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "ef9bc61ac992a378fc7bf82fbc3b59f06b0a3312";
-          sha256 = "0k4igw9s51xf9d1qnj6x7g5nsl6h3saxc6mf0m0h0qz6c42z3h0d";
+          rev = "a3781fb500f100e3302f94a9d03bdb815c49a5b7";
+          sha256 = "1riq0vpwgvh35kbj7vf95ig6l4mmn9i1c2qxnw6bs90hpg4n5ddx";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -2786,7 +2730,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
@@ -2930,7 +2874,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.0";
+            packageId = "ethos-zero";
           }
         ];
         devDependencies = [
@@ -4499,13 +4443,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "1.0.6";
+        version = "1.0.7";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "6eb2037e1e1f79fbc500f88a8f9b4c7d334367ae";
-          sha256 = "1xhibb4dr1vr0byzfyf0bzvhbq1nlwdmq7qafnlcjr5v71yi5g4s";
+          rev = "9cdbfaaef833c39793724d7f175000cdcbef4859";
+          sha256 = "07k3lydrxnlc25zdq2957dnbmx9yxzcdypaxpnwqlgrxp15ly567";
         };
         libName = "signal_listener";
         dependencies = [
@@ -4534,7 +4478,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 41.0.1";
+            packageId = "ethos-zero";
           }
         ];
         features = {
