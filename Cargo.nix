@@ -2271,7 +2271,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.2.0";
+        version = "1.2.3";
         edition = "2024";
         crateBin = [
           {

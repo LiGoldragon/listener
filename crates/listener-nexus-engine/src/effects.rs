@@ -1,4 +1,5 @@
 //! Operations that await other programs. Workers cannot access Memory.
+use crate::readiness::TranslatorReadiness;
 use listener_emission::*;
 use listener_library::*;
 use listener_memory::operations::Trial_Data;
@@ -24,6 +25,8 @@ impl AudioEnd {
 
 pub struct Effects {
     pub emission: Arc<EmissionLane>,
+    /// Whether the translator listens; no emission is sent before it does.
+    pub translator: TranslatorReadiness,
     pub frame_capacity: usize,
     /// The admission's deadline, the bound of every frame the lane writes or
     /// reads; the per-job timers bound the operations around the call.
@@ -66,7 +69,9 @@ impl Effects {
         });
         async move { carrying.await.unwrap_or(Err(Unobserved::Unanswered)) }
     }
+    /// The deadline starts once the translator listens.
     async fn before_deadline(&self, request: Emission, deadline: Seconds) -> Exchange {
+        self.translator.listening().await;
         let deadline = duration(deadline);
         timeout(deadline, self.emitted(request))
             .await
@@ -75,6 +80,7 @@ impl Effects {
     // A live session can last the entire recording. Its response timer starts
     // at the end of recording (or immediately for a completed replay).
     async fn listen(&self, request: Listen_Data, end: &mut AudioEnd) -> Exchange {
+        self.translator.listening().await;
         let deadline = duration(request.backend.timeout.0);
         let call = self.emitted(Emission::Listen(request));
         tokio::pin!(call);

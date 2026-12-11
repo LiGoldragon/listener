@@ -3,6 +3,7 @@
 mod effects;
 mod journal;
 mod owner;
+mod readiness;
 mod serving;
 
 use effects::Effects;
@@ -16,6 +17,7 @@ use nexus_serving::{
     NexusBootstrap, PublicConnection,
 };
 use owner::{Owner, Running};
+use readiness::TranslatorWatch;
 use serving::{Bounds, Dispatcher};
 use signal::{Capacious, FrameCapacity};
 use std::{io, os::unix::fs::DirBuilderExt, os::unix::net::UnixStream, path::Path, sync::Arc};
@@ -62,8 +64,11 @@ impl StartingNexus for Startup {
             bootstrap.peer_identity,
         )?);
         listeners.publish_public(listeners.stage_public()?);
+        let (failed, mut failure) = mpsc::unbounded_channel();
+        let translator = TranslatorWatch::arm(&listeners.paths().translator)?.spawn(failed.clone());
         let effects = Effects {
             emission: Arc::new(EmissionLane::from(listeners.paths().translator.clone())),
+            translator,
             frame_capacity: FrameCapacity::from(admission.frame_capacity).capacity_bytes(),
             frame_deadline: admission.deadline,
             desktop: Mutex::new(()),
@@ -77,7 +82,6 @@ impl StartingNexus for Startup {
                 frame_capacity: FrameCapacity::from(admission.frame_capacity),
             },
         );
-        let (failed, mut failure) = mpsc::unbounded_channel();
         let runtime = tokio::runtime::Handle::current();
         let meta = Arc::new(dispatcher.clone());
         let meta_listeners = Arc::clone(&listeners);

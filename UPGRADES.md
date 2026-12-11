@@ -1,5 +1,19 @@
 # Upgrades
 
+## 1.2.3 — no emission before the translator listens
+
+The pair launcher starts the Nexus and the translator together and tells
+neither when the other is up, so recovery could send its first emissions
+before the translator had bound: each was refused as "the translator could not
+be reached", a recovered job was marked failed after trying every backend, and
+a recovered delivery was kept unpasted. The Nexus now watches its runtime
+directory with inotify and reads the kernel's table of Unix sockets
+(`/proc/net/unix`) at its start and after each entry made there, until the
+translator's public socket listens. Every emission, recovery's and a live
+request's alike, waits for that before its deadline starts. A watch that cannot
+be made or read fails the start. Nothing connects to the translator to probe it.
+Only `listener-nexus-engine` changes, to 1.2.3; the stored format is unchanged.
+
 ## 1.2.2 — the 1.1.0 types are frozen; the 1.1.0 fixture lives in listener-tests
 
 The upgrade reads a 1.1.0 row with Listener 1.1.0's own types, declared in

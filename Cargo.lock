@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus-engine"
-version = "1.2.0"
+version = "1.2.3"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
