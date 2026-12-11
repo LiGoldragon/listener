@@ -1,6 +1,6 @@
 [package]
 name = "listener-recording"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -18,12 +18,12 @@ listener-place = { path = "../listener-place" }
 tokio = { version = "1.53.1", default-features = false, features = ["net", "io-util", "sync", "rt"] }
 listener-library.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
+datom-codec = { workspace = true, optional = true }
 
 [build-dependencies]
 cc = "=1.4.6"
 pkg-config = "0.3"
-ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "2999292dc67c8608e54d32c333c550b29153cbff" }
+ethos-zero.workspace = true
 
 [lints.rust]
 unsafe_code = "deny"

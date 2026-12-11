@@ -1,6 +1,6 @@
 [package]
 name = "listener-entry"
-version = "1.1.0"
+version = "1.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,27 +13,10 @@ workspace = true
 [dependencies]
 base64.workspace = true
 datom-codec.workspace = true
-rkyv.workspace = true
-protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
+listener-emission = { path = "../listener-emission", features = ["emitting"] }
 listener-place = { path = "../listener-place", features = ["datom"] }
-listener-library = { workspace = true, features = ["datom"] }
-listener-emission = { path = "../listener-emission" }
-listener-recording = { path = "../listener-recording" }
-meta-signal-listener = { workspace = true, features = ["datom"] }
-nexus.workspace = true
-nexus-client = { git = "https://github.com/LiGoldragon/nexus", rev = "681a99ba307acd9cce6d5c120846072f1cedd814" }
-rustix.workspace = true
-serde_json = "1"
+listener-wire = { path = "../listener-wire", features = ["datom"] }
+protos.workspace = true
 signal = { workspace = true, features = ["datom"] }
-signal-listener = { workspace = true, features = ["datom"] }
-tokio.workspace = true
-translator = { workspace = true, default-features = false, features = ["datom"] }
-translator-runtime = { git = "https://github.com/LiGoldragon/translator", rev = "20de3021418b1e0760dfdc0037a1940e42c8277a" }
-ureq = { version = "=3.5.1", default-features = false, features = ["rustls"] }
-zbus = { version = "=4.4.0", default-features = false, features = ["tokio"] }
-futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-webpki-roots = "0.26"
-ogg = "0.9"
+translator-client = { workspace = true, features = ["datom"] }
+translator-serving = { workspace = true, features = ["text"] }

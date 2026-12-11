@@ -2,8 +2,8 @@
 use listener_emission::*;
 use listener_library::*;
 use listener_memory::operations::Trial_Data;
-use nexus::{EmissionSender, Sending, Unobserved};
-use std::time::Duration;
+use nexus_serving::{EmissionLane, Emitting, Unobserved};
+use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{Mutex, watch},
     time::timeout,
@@ -23,7 +23,11 @@ impl AudioEnd {
 }
 
 pub struct Effects {
-    pub emission: EmissionSender,
+    pub emission: Arc<EmissionLane>,
+    pub frame_capacity: usize,
+    /// The admission's deadline, the bound of every frame the lane writes or
+    /// reads; the per-job timers bound the operations around the call.
+    pub frame_deadline: Duration,
     pub desktop: Mutex<()>,
 }
 pub struct HearingWork {
@@ -51,8 +55,20 @@ pub trait Notifying {
     async fn notify(&self, notice: Notice, deadline: DesktopDeadline);
 }
 impl Effects {
+    /// The emission is carried out on the blocking pool, since the lane
+    /// blocks until the translator answers.
+    fn emitted(&self, request: Emission) -> impl std::future::Future<Output = Exchange> + use<> {
+        let lane = Arc::clone(&self.emission);
+        let capacity = self.frame_capacity;
+        let frame_deadline = self.frame_deadline;
+        let carrying = tokio::task::spawn_blocking(move || {
+            lane.emit::<Emission, Outcome>(&request, frame_deadline, capacity)
+        });
+        async move { carrying.await.unwrap_or(Err(Unobserved::Unanswered)) }
+    }
     async fn before_deadline(&self, request: Emission, deadline: Seconds) -> Exchange {
-        timeout(duration(deadline), self.emission.send(request))
+        let deadline = duration(deadline);
+        timeout(deadline, self.emitted(request))
             .await
             .unwrap_or(Err(Unobserved::Unanswered))
     }
@@ -60,7 +76,7 @@ impl Effects {
     // at the end of recording (or immediately for a completed replay).
     async fn listen(&self, request: Listen_Data, end: &mut AudioEnd) -> Exchange {
         let deadline = duration(request.backend.timeout.0);
-        let call = self.emission.send(Emission::Listen(request));
+        let call = self.emitted(Emission::Listen(request));
         tokio::pin!(call);
         tokio::select! {
             result = &mut call => result,

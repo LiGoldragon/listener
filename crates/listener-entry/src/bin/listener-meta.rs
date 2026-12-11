@@ -1,7 +1,6 @@
-use listener_entry::Listener;
-use nexus_client::{Calling, TextSocket};
-use std::process::ExitCode;
+use listener_wire::ListenerNexus;
+use translator_client::{TextCommand, TextInvocation, TextLane};
 
-fn main() -> ExitCode {
-    Listener::call(TextSocket::Meta).into()
+fn main() -> std::process::ExitCode {
+    TextInvocation::run::<ListenerNexus>(TextLane::MetaText, std::env::args().skip(1))
 }

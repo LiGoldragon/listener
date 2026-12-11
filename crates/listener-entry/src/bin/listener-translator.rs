@@ -1,16 +1,6 @@
-use listener_entry::{Listener, ReadingLaunch};
-use listener_place::{Preparing, Role};
-use std::io;
-use translator_runtime::{BindingTranslator, Place, Serving, Translator};
+use listener_entry::ListenerTranslator;
+use translator_serving::{TranslatorError, TranslatorRunning};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let place = Listener::read_launch::<Place>()?;
-    let _lease = place.prepare(Role::Translator)?;
-    let translator = Translator { place };
-    BindingTranslator::<Listener>::bind(translator)
-        .map_err(|error| io::Error::other(format!("{error:?}")))?
-        .serve()
-        .await
-        .map_err(|error| io::Error::other(format!("{error:?}")).into())
+fn main() -> Result<(), TranslatorError> {
+    match TranslatorRunning::run(ListenerTranslator)? {}
 }

@@ -1,6 +1,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use listener_nexus_engine::StartingNexus;
 use listener_place::Startup;
+use nexus_serving::{BootstrapReading, NexusBootstrap};
 use signal::{Restorable, Signal};
 use std::io;
 
@@ -11,5 +12,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(io::Error::from(io::ErrorKind::InvalidInput).into());
     };
     let payload = STANDARD_NO_PAD.decode(startup.as_encoded_bytes())?;
-    Signal::<Startup>::from(payload).restore()?.start().await
+    let bootstrap = NexusBootstrap::read_bootstrap(io::stdin().lock())?;
+    Signal::<Startup>::from(payload)
+        .restore()?
+        .start(bootstrap)
+        .await
 }

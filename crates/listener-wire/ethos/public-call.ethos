@@ -1,0 +1,8 @@
+Signal
+[ :shared_translator:[ Caller ]                         ; imports
+  :signal_listener:PublicInput.Input
+  :signal_listener:PublicOutput.Output ]
+[ Call.{ Caller PublicInput } ]                        ; inputs
+[ Answered.PublicOutput                                ; outputs
+  Failed.String ]
+[]                                                     ; types

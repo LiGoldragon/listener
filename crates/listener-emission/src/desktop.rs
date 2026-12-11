@@ -1,4 +1,4 @@
-use listener_emission::{InterruptionCause, Notice};
+use crate::{InterruptionCause, Notice};
 use listener_library::{Delivery, Failing, Failure, Program, Text};
 use std::{collections::HashMap, process::Stdio};
 use tokio::{io::AsyncWriteExt, process::Command};
@@ -47,6 +47,12 @@ impl DescribingFailure for Failing {
             Self::Failure(failure) => failure.0.clone(),
             Self::Unobserved(nexus::Unobserved::Unsubmitted) => {
                 "The translator could not be reached.".into()
+            }
+            Self::Unobserved(nexus::Unobserved::Rejected(nexus::Rejection::Unadmitted)) => {
+                "The translator did not admit the emission.".into()
+            }
+            Self::Unobserved(nexus::Unobserved::Rejected(nexus::Rejection::Undecodable)) => {
+                "The translator could not read the emission.".into()
             }
             Self::Unobserved(nexus::Unobserved::Unanswered) => {
                 "The translator gave no outcome.".into()

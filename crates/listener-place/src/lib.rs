@@ -6,20 +6,17 @@ mod generated;
 pub use generated::*;
 
 use listener_library::{AudioLocation, JobId, LiveDirectory, LiveLocation};
-use rustix::fs::{FlockOperation, flock};
 use std::{
-    fs::{self, DirBuilder, File, OpenOptions},
+    fs::{self, DirBuilder},
     io,
-    os::unix::fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use translator::Place;
 
 pub const COMPONENT: &str = "listener";
 pub const ENGINE: &str = "listener-nexus-engine";
-pub const STORE_FILE: &str = "listener.memory";
-pub const STORE_TABLE: &str = "listener";
-pub const STORE_KEY: &str = "state";
+pub const STORE_FILE: &str = "listener.matrix";
 
 pub trait AudioLocating {
     fn audio_path(&self) -> PathBuf;
@@ -79,91 +76,34 @@ impl LiveLocating for LiveLocation {
     }
 }
 
-pub trait Situated {
-    fn place(&self) -> &Place;
-}
-impl Situated for Startup {
-    fn place(&self) -> &Place {
-        match self {
-            Self::Create(create) => &create.place,
-            Self::Open(open) => &open.place,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum Socket {
-    OrdinaryNexus,
-    MetaNexus,
-    OrdinaryText,
-    MetaText,
-    Emission,
-}
-#[derive(Clone, Copy)]
-pub enum Role {
-    Nexus,
-    Translator,
-}
-
-pub struct Lease {
-    _file: File,
-}
+/// What a process does to its place before it binds its sockets.
+/// The launcher has made the directories. Binding is the serving's: it refuses
+/// a socket that still answers and replaces one a dead instance left behind.
+/// A second Nexus is kept out by the store's lock, taken before binding. What
+/// neither does is kept here: the runtime directory private to its user.
 pub trait Preparing {
-    fn prepare(&self, role: Role) -> io::Result<Lease>;
-    fn socket(&self, socket: Socket) -> PathBuf;
+    /// Makes the runtime directory private to its user; a runtime directory
+    /// another user owns refuses.
+    fn prepare(&self) -> io::Result<()>;
 }
 impl Preparing for Place {
-    fn prepare(&self, role: Role) -> io::Result<Lease> {
-        if translator::placement::validate_place_name(&self.place_name.0).is_err()
-            || !Path::new(&self.runtime.0).is_absolute()
-            || !Path::new(&self.state.0).is_absolute()
-            || self.runtime.0 == self.state.0
-        {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
+    fn prepare(&self) -> io::Result<()> {
+        let runtime = Path::new(&self.runtime.0);
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(&self.runtime.0)?;
-        let (name, sockets): (&str, &[Socket]) = match role {
-            Role::Nexus => (
-                "listener-nexus.lock",
-                &[Socket::OrdinaryNexus, Socket::MetaNexus],
-            ),
-            Role::Translator => (
-                "listener-translator.lock",
-                &[Socket::OrdinaryText, Socket::MetaText, Socket::Emission],
-            ),
-        };
-        let file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(Path::new(&self.runtime.0).join(name))?;
-        flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(io::Error::from)?;
-        // The role's lease excludes a live instance before clearing its dead sockets.
-        for &socket in sockets {
-            let path = self.socket(socket);
-            match fs::symlink_metadata(&path) {
-                Ok(metadata) if metadata.file_type().is_socket() => fs::remove_file(path)?,
-                Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
-            }
+            .create(runtime)?;
+        let metadata = fs::metadata(runtime)?;
+        if metadata.uid() != rustix::process::geteuid().as_raw() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the runtime directory is owned by another user",
+            ));
         }
-        Ok(Lease { _file: file })
-    }
-    fn socket(&self, socket: Socket) -> PathBuf {
-        let suffix = match socket {
-            Socket::OrdinaryNexus => "",
-            Socket::MetaNexus => "-meta",
-            Socket::OrdinaryText => "-translator",
-            Socket::MetaText => "-meta-translator",
-            Socket::Emission => "-emission",
-        };
-        Path::new(&self.runtime.0).join(format!("{COMPONENT}{suffix}.sock"))
+        if metadata.permissions().mode() & 0o077 != 0 {
+            fs::set_permissions(runtime, fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
     }
 }
 

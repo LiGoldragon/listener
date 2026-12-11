@@ -1,167 +1,201 @@
-//! Typed sockets. The reader can leave a quiet subscription without waiting
-//! for another store change. All calls carry the Translator's caller evidence.
-use crate::owner::{Deferred, Event, MetaReply, Reply};
-use futures_util::StreamExt;
+//! The Listener Nexus's bodies for `nexus-serving`: who is admitted, how a
+//! call reaches the owner, and what its answer is. Every call carries the
+//! translator's caller evidence, and each exchange is answered once or with a
+//! subscription's frames.
+use crate::owner::{Event, Reply};
+use listener_wire::{ListenerNexus, meta_call, public_call};
 use meta_signal_listener as meta;
-use nexus::{SignalReceiving, SignalSubmitting, TransmissionError, WireValue};
+use nexus_serving::{
+    MetaAnswering, PeerAdmitting, PublicServing, Reply as Serving, SubscriptionClosing,
+    TransportBounded,
+};
+use shared_translator::Caller;
 use signal::FrameCapacity;
 use signal_listener as ordinary;
-use std::io;
-use tokio::{
-    io::{AsyncReadExt, AsyncWrite},
-    net::{UnixListener, UnixStream},
-    sync::{mpsc, oneshot},
-};
-use translator::Call;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::{mpsc, oneshot};
 
-#[derive(Debug)]
-enum ContactError {
-    Io,
-    Transmission,
-    MissingOwner,
-    Authority,
+/// The bounds the public socket is served within: the bootstrap admission's.
+pub struct Bounds {
+    pub transport_timeout: Duration,
+    pub frame_capacity: FrameCapacity,
 }
-impl From<io::Error> for ContactError {
-    fn from(_: io::Error) -> Self {
-        Self::Io
+impl TransportBounded for Bounds {
+    fn transport_timeout(&self) -> Duration {
+        self.transport_timeout
     }
-}
-impl From<TransmissionError> for ContactError {
-    fn from(_: TransmissionError) -> Self {
-        Self::Transmission
+    fn frame_capacity(&self) -> FrameCapacity {
+        self.frame_capacity
     }
 }
 
-enum Answer<Output, State, Change> {
-    Once(Output, Deferred),
-    Subscribed(signal::Stream<State, Change>),
+/// What a public connection was admitted as when it was accepted.
+pub enum Authority {
+    Translator,
+    Own,
+    Foreign,
 }
-impl From<Reply>
-    for Answer<ordinary::Output, Vec<listener_library::JobState>, ordinary::JobChange>
-{
-    fn from(reply: Reply) -> Self {
-        match reply.answer {
-            ordinary::Answer::Once(output) => Self::Once(output, reply.after),
-            ordinary::Answer::Subscribed(subscription) => Self::Subscribed(subscription),
+
+/// The Nexus's bodies: each call is sent to the owner and answered with what
+/// the owner replies.
+#[derive(Clone)]
+pub struct Dispatcher {
+    events: mpsc::UnboundedSender<Event>,
+    bounds: Arc<Bounds>,
+}
+impl Dispatcher {
+    pub fn new(events: mpsc::UnboundedSender<Event>, bounds: Bounds) -> Self {
+        Self {
+            events,
+            bounds: Arc::new(bounds),
+        }
+    }
+    pub fn bounds(&self) -> Arc<Bounds> {
+        Arc::clone(&self.bounds)
+    }
+}
+
+/// Whether a caller is the user the Nexus runs as.
+trait SharingLogin {
+    fn is_own(&self) -> bool;
+}
+impl SharingLogin for Caller {
+    fn is_own(&self) -> bool {
+        self.user_id.0 == i64::from(rustix::process::geteuid().as_raw())
+    }
+}
+
+impl PeerAdmitting for Dispatcher {
+    type Authority = Authority;
+
+    fn translator() -> Authority {
+        Authority::Translator
+    }
+
+    fn peer(&self, caller: &Caller) -> Authority {
+        if caller.is_own() {
+            Authority::Own
+        } else {
+            Authority::Foreign
         }
     }
 }
-impl From<MetaReply> for Answer<meta::Output, listener_library::Configuration, meta::Set> {
-    fn from(reply: MetaReply) -> Self {
-        match reply.answer {
-            meta::Answer::Once(output) => Self::Once(output, reply.after),
-            meta::Answer::Subscribed(subscription) => Self::Subscribed(subscription),
-        }
+
+/// What the owner is asked, and how it answers.
+trait Asking {
+    /// Sends the owner the event made with the channel it answers on, and
+    /// waits for the reply: the exchange's attempt runs on the blocking pool.
+    fn ask<Answer>(&self, event: impl FnOnce(oneshot::Sender<Answer>) -> Event) -> Option<Answer>;
+}
+impl Asking for Dispatcher {
+    fn ask<Answer>(&self, event: impl FnOnce(oneshot::Sender<Answer>) -> Event) -> Option<Answer> {
+        let (answer, wait) = oneshot::channel();
+        self.events.send(event(answer)).ok()?;
+        wait.blocking_recv().ok()
     }
 }
 
-pub struct Sockets {
-    pub ordinary: UnixListener,
-    pub meta: UnixListener,
-}
-pub trait Serving {
-    async fn serve(self, events: mpsc::UnboundedSender<Event>) -> io::Result<()>;
-}
-impl Serving for Sockets {
-    async fn serve(self, events: mpsc::UnboundedSender<Event>) -> io::Result<()> {
-        loop {
-            let events = events.clone();
-            tokio::select! {
-                accepted = self.ordinary.accept() => {
-                    let (stream, _) = accepted?;
-                    tokio::spawn(async move {
-                        let _ = stream.exchange(events, Event::Ordinary, ordinary::Output::Subscribed).await;
-                    });
-                }
-                accepted = self.meta.accept() => {
-                    let (stream, _) = accepted?;
-                    tokio::spawn(async move {
-                        let _ = stream.exchange(events, Event::Meta, meta::Output::Subscribed).await;
-                    });
-                }
+impl PublicServing for Dispatcher {
+    type Component = ListenerNexus;
+    type Query = public_call::Input;
+    type Response = public_call::Output;
+    type Output = ordinary::Output;
+    type State = Vec<listener_library::JobState>;
+    type Change = ordinary::JobChange;
+    type Configuration = Bounds;
+    type Authority = Authority;
+    type Grant = ();
+    type Input = ordinary::Input;
+
+    fn configuration(&self) -> Option<Arc<Bounds>> {
+        Some(self.bounds())
+    }
+
+    /// A call is admitted from the translator or from the Nexus's own user,
+    /// and only when the caller it carries is that user.
+    fn admitted(
+        &self,
+        authority: &Authority,
+        _caller: &Caller,
+        query: public_call::Input,
+    ) -> Option<((), ordinary::Input)> {
+        let public_call::Input::Call(call) = query;
+        match authority {
+            Authority::Translator | Authority::Own if call.caller.is_own() => {
+                Some(((), call.public_input))
             }
+            _ => None,
         }
+    }
+
+    fn answer(
+        &self,
+        (): (),
+        input: ordinary::Input,
+        _configuration: Arc<Bounds>,
+    ) -> Serving<ordinary::Output, Self::State, Self::Change> {
+        let Some(Reply { answer, after }) = self.ask(|reply| Event::Ordinary(input, reply)) else {
+            return Serving::Once(ordinary::Output::Refused(
+                ordinary::Refused_Data::Unwritable,
+            ));
+        };
+        match answer {
+            ordinary::Answer::Once(output) => {
+                let _ = self.events.send(Event::Replied(after));
+                Serving::Once(output)
+            }
+            ordinary::Answer::Subscribed(subscription) => Serving::Subscribed(subscription),
+        }
+    }
+
+    fn carried(&self, _: &(), _: &Arc<SubscriptionClosing>) -> bool {
+        true
+    }
+
+    fn answered(output: ordinary::Output) -> public_call::Output {
+        public_call::Output::Answered(output)
+    }
+
+    fn subscribed(frame: signal::Frame<Self::State, Self::Change>) -> ordinary::Output {
+        ordinary::Output::Subscribed(frame)
     }
 }
 
-trait Exchanging {
-    async fn exchange<Input, Response, Output, State, Change>(
-        self,
-        events: mpsc::UnboundedSender<Event>,
-        entered: fn(Input, oneshot::Sender<Response>) -> Event,
-        subscribed: fn(signal::Frame<State, Change>) -> Output,
-    ) -> Result<(), ContactError>
-    where
-        Call<Input>: WireValue,
-        Response: Into<Answer<Output, State, Change>> + Send,
-        Output: WireValue,
-        State: Send + 'static,
-        Change: Send + 'static;
-}
-impl Exchanging for UnixStream {
-    async fn exchange<Input, Response, Output, State, Change>(
-        mut self,
-        events: mpsc::UnboundedSender<Event>,
-        entered: fn(Input, oneshot::Sender<Response>) -> Event,
-        subscribed: fn(signal::Frame<State, Change>) -> Output,
-    ) -> Result<(), ContactError>
-    where
-        Call<Input>: WireValue,
-        Response: Into<Answer<Output, State, Change>> + Send,
-        Output: WireValue,
-        State: Send + 'static,
-        Change: Send + 'static,
-    {
-        let user_id = self.peer_cred()?.uid();
-        if user_id != rustix::process::geteuid().as_raw() {
-            return Err(ContactError::Authority);
+impl MetaAnswering for Dispatcher {
+    type Component = ListenerNexus;
+    type Query = meta_call::Input;
+    type Response = meta_call::Output;
+    type State = listener_library::Configuration;
+    type Change = meta::Set;
+
+    fn answer(
+        &self,
+        query: meta_call::Input,
+    ) -> Serving<meta_call::Output, Self::State, Self::Change> {
+        let meta_call::Input::Call(call) = query;
+        if !call.caller.is_own() {
+            return Serving::Once(meta_call::Output::Failed(format!(
+                "caller {:?} is not the user of this Nexus",
+                call.caller.user_id
+            )));
         }
-        let frame_capacity = FrameCapacity::default();
-        let call: Call<Input> = self.receive(frame_capacity).await?;
-        if call.caller.user_id.0 != i64::from(user_id) {
-            return Err(ContactError::Authority);
-        }
-        let (response, wait) = oneshot::channel();
-        events
-            .send(entered(call.input, response))
-            .map_err(|_| ContactError::MissingOwner)?;
-        let (mut read, mut write) = self.into_split();
-        let response = wait.await.map_err(|_| ContactError::MissingOwner)?.into();
-        match response {
-            Answer::Once(output, after) => {
-                let result = write.submit(output, frame_capacity).await;
-                let _ = events.send(Event::Replied(after));
-                result?;
+        let Some(crate::owner::MetaReply { answer, after }) =
+            self.ask(|reply| Event::Meta(call.meta_input, reply))
+        else {
+            return Serving::Once(meta_call::Output::Failed(
+                "the Nexus has no owner".to_owned(),
+            ));
+        };
+        match answer {
+            meta::Answer::Once(output) => {
+                let _ = self.events.send(Event::Replied(after));
+                Serving::Once(meta_call::Output::Answered(output))
             }
-            Answer::Subscribed(subscription) => {
-                let mut extra = [0u8];
-                tokio::select! {
-                    result = write.publish(subscription, subscribed, frame_capacity) => result?,
-                    _ = read.read(&mut extra) => {}
-                }
-            }
+            meta::Answer::Subscribed(subscription) => Serving::Subscribed(subscription),
         }
-        Ok(())
     }
-}
-trait Streaming {
-    async fn publish<Output: WireValue, State, Change>(
-        &mut self,
-        subscription: signal::Stream<State, Change>,
-        subscribed: fn(signal::Frame<State, Change>) -> Output,
-        frame_capacity: FrameCapacity,
-    ) -> Result<(), TransmissionError>;
-}
-impl<W: AsyncWrite + Unpin + Send> Streaming for W {
-    async fn publish<Output: WireValue, State, Change>(
-        &mut self,
-        mut subscription: signal::Stream<State, Change>,
-        subscribed: fn(signal::Frame<State, Change>) -> Output,
-        frame_capacity: FrameCapacity,
-    ) -> Result<(), TransmissionError> {
-        while let Some(frame) = subscription.next().await {
-            self.submit(subscribed(frame), frame_capacity).await?;
-        }
-        Ok(())
+
+    fn subscribed(frame: signal::Frame<Self::State, Self::Change>) -> meta_call::Output {
+        meta_call::Output::Answered(meta::Output::Subscribed(frame))
     }
 }

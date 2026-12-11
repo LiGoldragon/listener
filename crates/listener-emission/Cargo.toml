@@ -1,6 +1,6 @@
 [package]
 name = "listener-emission"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -11,14 +11,37 @@ build = "build.rs"
 [features]
 default = []
 datom = ["dep:datom-codec", "listener-library/datom"]
+# How each emission is carried out in the world: the translator's end. The
+# Nexus takes the vocabulary alone and links none of these.
+emitting = [
+  "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording", "dep:nexus",
+  "dep:ogg", "dep:rustls", "dep:serde_json", "dep:signal", "dep:tokio", "dep:tokio-rustls",
+  "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq", "dep:webpki-roots", "dep:zbus",
+]
 
 [dependencies]
 listener-library.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
+datom-codec = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+futures-util = { workspace = true, features = ["sink", "std"], optional = true }
+listener-place = { path = "../listener-place", optional = true }
+listener-recording = { path = "../listener-recording", optional = true }
+nexus = { workspace = true, optional = true }
+ogg = { version = "0.9", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+serde_json = { version = "1", optional = true }
+signal = { workspace = true, optional = true }
+tokio = { version = "1.53.1", default-features = false, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
+translator-contract = { workspace = true, optional = true }
+ureq = { version = "=3.5.1", default-features = false, features = ["rustls"], optional = true }
+webpki-roots = { version = "0.26", optional = true }
+zbus = { version = "=4.4.0", default-features = false, features = ["tokio"], optional = true }
 
 [build-dependencies]
-ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "2999292dc67c8608e54d32c333c550b29153cbff" }
+ethos-zero.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -1,7 +1,8 @@
 [workspace]
 members = [
   "crates/listener-memory", "crates/listener-recording", "crates/listener-emission",
-  "crates/listener-place", "crates/listener-nexus-engine", "crates/listener-entry",
+  "crates/listener-place", "crates/listener-wire", "crates/listener-nexus-engine",
+  "crates/listener-entry",
 ]
 resolver = "3"
 
@@ -13,14 +14,23 @@ repository = "https://github.com/LiGoldragon/listener"
 publish = false
 
 [workspace.dependencies]
-listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "4b267c0d55dcced27faa0d16daefaee004f71541", default-features = false }
-signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "9b96679eb229c48863a212a232d5a738a2216b99", default-features = false }
-meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "dc23f20ac541e07c2f506a0315e5f884f6bdae70", default-features = false }
-nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "681a99ba307acd9cce6d5c120846072f1cedd814", default-features = false }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "20de3021418b1e0760dfdc0037a1940e42c8277a", default-features = false }
-signal = { git = "https://github.com/LiGoldragon/signal", rev = "4f5cbb9", default-features = false }
-ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "2999292dc67c8608e54d32c333c550b29153cbff" }
-datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
+listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "4e4d3ca4696b3836d56446fbef347c3ce5dc8a26", default-features = false }
+signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "bd55cabe7bf894e50ac8aeca86525b9fdb7015d2", default-features = false }
+meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "97780247c36fab6b53111c549a707f65d6051c8f", default-features = false }
+signal = { git = "https://github.com/LiGoldragon/signal", rev = "5864ab82392be20e01708a01c92c2e3638c49461", default-features = false }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
+nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
+nexus-querying = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
+nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "aaf194984f5132a55a599288bc042687cd6b708d", default-features = false }
+shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "834a40c484ebb35977ccfcac282afa8b8013a536", default-features = false, features = ["unix"] }
+translator = { git = "https://github.com/LiGoldragon/translator", rev = "834a40c484ebb35977ccfcac282afa8b8013a536", default-features = false }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "86999b77d274d47d26775b1cc7ebfcffa5a3ac73", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "86999b77d274d47d26775b1cc7ebfcffa5a3ac73", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "86999b77d274d47d26775b1cc7ebfcffa5a3ac73", default-features = false }
+matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a1ac58df32f19d6a9c846735ddef72321a" }
+protos = { git = "https://github.com/LiGoldragon/protos", rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3" }
+ethos-zero = { git = "https://github.com/LiGoldragon/ethos-zero", rev = "e6081fccf52a60b8facd8f66b79f733f5e093689" }
+datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "740e59ca7f30ab6faa675537d896fb9a38f46d1c" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 tokio = { version = "1.53.1", default-features = false, features = ["io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time", "tracing"] }
 rustix = { version = "1", features = ["event", "fs", "net", "process", "rand", "time"] }

@@ -1,12 +1,12 @@
 {
-  description = "Listener version one: capture, hearing, delivery and fresh Memory";
+  description = "Listener version one: capture, hearing, delivery, and its Matrix";
   inputs.base.url = "github:LiGoldragon/build-base";
   outputs = { self, base }:
     let
       workspace = base.lib.workspaceOutputs {
         cargoNix = ./Cargo.nix;
         memberChecks = { check, ... }: {
-          listener-emission = check "listener-emission" [ "datom" ];
+          listener-emission = check "listener-emission" [ "datom" "emitting" ];
           listener-recording = check "listener-recording" [ "datom" ];
           listener-place = check "listener-place" [ "datom" ];
         };

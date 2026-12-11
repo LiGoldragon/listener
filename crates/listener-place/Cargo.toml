@@ -1,6 +1,6 @@
 [package]
 name = "listener-place"
-version = "1.1.0"
+version = "1.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 default = []
-datom = ["dep:datom-codec", "listener-library/datom", "translator/datom"]
+datom = ["dep:datom-codec", "listener-library/datom"]
 
 [dependencies]
 datom-codec = { workspace = true, optional = true }

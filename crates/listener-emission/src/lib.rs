@@ -1,8 +1,23 @@
-//! Generated local Listener vocabulary; effect bodies are a later stage.
+//! Generated local Listener vocabulary: the emissions the Nexus sends its
+//! translator and the outcomes it is answered with. With `emitting`, the
+//! translator's end: how each emission is carried out, which the Nexus, using
+//! the vocabulary alone, does not link.
 #![forbid(unsafe_code)]
+#[cfg(feature = "emitting")]
+mod desktop;
+#[cfg(feature = "emitting")]
+mod emitting;
+#[cfg(feature = "emitting")]
+mod excerpt;
 #[rustfmt::skip]
 #[path = "generated.rs"]
 mod generated;
+#[cfg(feature = "emitting")]
+mod live;
+#[cfg(feature = "emitting")]
+mod opus;
+#[cfg(feature = "emitting")]
+mod transcription;
 pub use generated::*;
 
 /// A position is an absolute boundary on the unpadded recording timeline.

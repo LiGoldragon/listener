@@ -1,0 +1,14 @@
+Library
+[ :listener_library:JobId :listener_library:Moment :listener_library:State
+  :listener_library:Delivery :listener_library:BackendName :listener_library:Transcript
+  :listener_library:Failure :listener_library:Handing :listener_library:Configuration
+  :listener_library:LiveLocation :listener_library:RecordingSettings
+  :crate:state:[ Audio ImportedText DeliveryClaim ] ]
+[ Unobserved.[ Unsubmitted Unanswered ]
+  Failing.[ Failure Unobserved ]
+  Try.{ BackendName Failing }
+  Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
+    ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText }
+  Record.{ ⟦Job⟧ Configuration DeliveryClaim } ]
+[]
+[]

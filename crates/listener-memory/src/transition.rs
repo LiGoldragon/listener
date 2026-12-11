@@ -79,8 +79,8 @@ impl ValidatingConfiguration for Configuration {
             || !self.secret_program.0.0.is_configuration_path()
             || !settings.pulse_application_name.0.is_configuration_name()
             || matches!(&settings.pulse_server, PulseServer::Named(address) if !address.0.is_configuration_name())
-            || self.budget.0.reading_steps.0 <= 0
-            || self.budget.0.reading_depth.0 <= 0
+            || self.budget.0.node_limit.0 <= 0
+            || self.budget.0.depth_limit.0 <= 0
             || self.kilobits.0 <= 0
             || self.history_length.0 < 0
             || self.backend_vector.iter().any(|backend| {

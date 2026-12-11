@@ -4,9 +4,9 @@ Emission
   :listener_library:Failure :listener_library:Try :listener_library:JobId
   :listener_library:LiveLocation :listener_library:SampleRate :listener_library:LiveFormat :listener_library:Segmenting :listener_library:Reopenings :listener_library:Stall
   :listener_library:Delivery :listener_library:Failing ]
-[ Listen.{ Program LiveLocation LiveFormat Backend Vector<Term> Segmenting Stall Reopenings Option<SamplePosition> }
-  Transcribe.{ Program AudioLocation Backend Vector<Term> Segmenting Reopenings Option<SamplePosition> }
-  TranscribeSpan.{ Program SpanSource SampleSpan Backend Vector<Term> Reopenings }
+[ Listen.{ Program LiveLocation LiveFormat Backend ⟦Term⟧ Segmenting Stall Reopenings Option<SamplePosition> }
+  Transcribe.{ Program AudioLocation Backend ⟦Term⟧ Segmenting Reopenings Option<SamplePosition> }
+  TranscribeSpan.{ Program SpanSource SampleSpan Backend ⟦Term⟧ Reopenings }
   Paste.{ Program Text } Copy.{ Program Text } Notify.Notice ]
 [ Listening.[ Heard.{ Text Option<ProviderId> } Partial.Incomplete Failure ]
   Transcription.[ Heard.{ Text Option<ProviderId> } Partial.Incomplete Failure ]
@@ -17,7 +17,7 @@ Emission
   SampleSpan.{ SampleRate First Count.Integer }
   SpanSource.[ Live.{ LiveLocation LiveFormat } Kept.AudioLocation ]
   SegmentResult.[ Completed.Text Missing.SampleSpan Remaining.SamplePosition ]
-  Incomplete.{ Failure Vector<SegmentResult> }
+  Incomplete.{ Failure ⟦SegmentResult⟧ }
   Notice.[ BackendFailed.Try Exhausted.JobId Copied.JobId
     DeliveryFailed.{ JobId Delivery Failing }
     RecordingInterrupted.{ JobId InterruptionCause } ]

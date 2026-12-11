@@ -1,7 +1,7 @@
 //! Span offsets refer to real, unpadded mono samples at the first provider's
 //! rate. Text and failures survive a change of connection or of provider.
 use super::{CommitKind, Event, Failure, Heard, Hearing, Provider};
-use listener_emission::{Count, First, Incomplete, SamplePosition, SampleSpan, SegmentResult};
+use crate::{Count, First, Incomplete, SamplePosition, SampleSpan, SegmentResult};
 use listener_library::{SampleRate, Text};
 use std::collections::HashMap;
 

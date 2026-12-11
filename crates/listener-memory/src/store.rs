@@ -3,34 +3,158 @@ use crate::{
     ValidatingConfiguration, ViewingJob, operations, state,
 };
 use listener_library::Configuration;
+use matrix_engine::{
+    Engine, EngineOpen, EngineRecord, FamilyName, QueryPlan, RecordKey, SchemaHash, SchemaVersion,
+    TableDescriptor, TableName, TableReference,
+};
 use signal_listener::JobChange;
 use std::{
     ffi::OsStr,
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io::ErrorKind,
     path::{Path, PathBuf},
     sync::Mutex,
 };
 
-mod migration;
+mod upgrade;
 
-/// Component-owned database identity; no process paths or table names are inferred.
+/// The kernel schema the 1.1.0 file already holds. The kernel cannot restamp
+/// it, so it stays 2 for good; the state evolves by its family instead.
+const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(2);
+const STATE_TABLE: TableName = TableName::new("listener_state_v1");
+const STATE_KEY: &str = "state";
+
+/// The Matrix keeps one record, under one key.
+impl EngineRecord for state::Record {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(STATE_KEY)
+    }
+}
+
+/// A family names itself once, so it is declared and registered alike.
+trait Familial: Sized {
+    fn descriptor() -> TableDescriptor<Self>;
+}
+
+impl Familial for state::Record {
+    fn descriptor() -> TableDescriptor<Self> {
+        TableDescriptor::new(
+            STATE_TABLE,
+            FamilyName::new("listener-state"),
+            SchemaHash::for_label("listener-state-v1"),
+        )
+    }
+}
+
+/// Component-owned database identity: the path of the Matrix file,
+/// `listener.matrix`. A 1.1.0 store, `listener.memory` beside it, is upgraded
+/// when this is opened.
 pub struct MemoryDefinition {
     pub path: PathBuf,
-    pub table_name: &'static str,
-    pub record_key: String,
 }
 pub struct Memory {
     storage: Mutex<Storage>,
+    _held: Held,
 }
 struct Storage {
-    database: memory::Memory,
-    table: memory::Table<&'static str, state::Record>,
-    record_key: String,
+    opened: Opened,
+    path: PathBuf,
 }
-const SCHEMA: memory::Schema = memory::Schema {
-    version: memory::SchemaVersion::new(2),
-};
+
+/// The store's parent directory, locked exclusively and without waiting, for
+/// as long as this is held: the open or create that holds it is the only one
+/// that may create, copy or remove the store's files.
+struct Held {
+    directory: File,
+}
+
+trait Holding: Sized {
+    /// Takes the lock on `parent`; a lock already held refuses with
+    /// [`Error::StoreHeld`].
+    fn on(parent: &Path) -> Result<Self, Error>;
+    fn sync(&self) -> Result<(), std::io::Error>;
+}
+
+impl Holding for Held {
+    fn on(parent: &Path) -> Result<Self, Error> {
+        let directory = File::open(parent)?;
+        match directory.try_lock() {
+            Ok(()) => Ok(Self { directory }),
+            Err(TryLockError::WouldBlock) => Err(Error::StoreHeld),
+            Err(TryLockError::Error(error)) => Err(error.into()),
+        }
+    }
+
+    fn sync(&self) -> Result<(), std::io::Error> {
+        self.directory.sync_all()
+    }
+}
+
+/// The engine opened at a path with the state family declared and registered.
+struct Opened {
+    engine: Engine,
+    table: TableReference<state::Record>,
+}
+
+trait Opening: Sized {
+    fn at(path: &Path) -> Result<Self, Error>;
+}
+
+impl Opening for Opened {
+    fn at(path: &Path) -> Result<Self, Error> {
+        let mut engine = Engine::open(
+            EngineOpen::new(path, SCHEMA_VERSION).with_family(&state::Record::descriptor()),
+        )?;
+        let table = engine.register_table(state::Record::descriptor())?;
+        Ok(Self { engine, table })
+    }
+}
+
+trait Reading {
+    /// The state record, once one is asserted.
+    fn state(&self) -> Result<Option<state::Record>, Error>;
+}
+
+impl Reading for Opened {
+    fn state(&self) -> Result<Option<state::Record>, Error> {
+        let snapshot = self
+            .engine
+            .match_records(QueryPlan::key(self.table, RecordKey::new(STATE_KEY)))?;
+        match snapshot.records() {
+            [] => Ok(None),
+            [record] => Ok(Some(record.clone())),
+            _ => Err(Error::MissingIdentity),
+        }
+    }
+}
+
+trait Asserting {
+    /// Asserts the state record, once, in one atomic commit.
+    fn assert(&self, record: state::Record) -> Result<(), Error>;
+}
+
+impl Asserting for Opened {
+    fn assert(&self, record: state::Record) -> Result<(), Error> {
+        let commit = self.engine.begin_atomic_commit().assert(self.table, record);
+        self.engine.commit_atomic(commit)?;
+        Ok(())
+    }
+}
+
+trait Importing {
+    /// The row 1.1.0 kept in the kernel table the engine copied, upgraded.
+    fn legacy(&self) -> Result<Option<state::Record>, Error>;
+}
+
+impl Importing for Opened {
+    fn legacy(&self) -> Result<Option<state::Record>, Error> {
+        Ok(self
+            .engine
+            .storage_reader()
+            .read(|transaction| upgrade::LEGACY.get(transaction, upgrade::LEGACY_KEY))?
+            .map(upgrade::Upgrading::upgrade))
+    }
+}
 
 struct StagedMemory {
     _directory: tempfile::TempDir,
@@ -41,7 +165,7 @@ trait StagingMemory {
     fn stage(parent: &Path, name: &OsStr) -> Result<Self, Error>
     where
         Self: Sized;
-    fn stamp(&self) -> Result<memory::Memory, Error>;
+    fn stamp(&self) -> Result<Opened, Error>;
     fn publish(self, destination: &Path, parent: &Path) -> Result<(), Error>;
 }
 
@@ -55,8 +179,8 @@ impl StagingMemory for StagedMemory {
         })
     }
 
-    fn stamp(&self) -> Result<memory::Memory, Error> {
-        Ok(memory::Memory::open_with_schema(&self.path, &SCHEMA)?)
+    fn stamp(&self) -> Result<Opened, Error> {
+        Opened::at(&self.path)
     }
 
     fn publish(self, destination: &Path, parent: &Path) -> Result<(), Error> {
@@ -73,113 +197,156 @@ impl StagingMemory for StagedMemory {
     }
 }
 
+/// The file 1.1.0 wrote beside a Matrix file, `listener.memory` for
+/// `listener.matrix`.
+trait Legacy {
+    fn legacy_path(&self) -> PathBuf;
+}
+
+impl Legacy for MemoryDefinition {
+    fn legacy_path(&self) -> PathBuf {
+        self.path.with_extension("memory")
+    }
+}
+
+impl MemoryDefinition {
+    /// The directory the store lives in.
+    fn parent(&self) -> Result<&Path, Error> {
+        self.path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .ok_or(Error::StoreNotRegular)
+    }
+}
+
 impl CreatingMemory for MemoryDefinition {
     fn create(self, configuration: Configuration) -> Result<Memory, Error> {
         configuration.validate()?;
-        match fs::symlink_metadata(&self.path) {
-            Ok(_) => return Err(Error::StoreAlreadyExists),
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+        let parent = self.parent()?.to_owned();
+        fs::create_dir_all(&parent)?;
+        let held = Held::on(&parent)?;
+        // A 1.1.0 store beside the destination is a store that exists.
+        for path in [&self.path, &self.legacy_path()] {
+            match fs::symlink_metadata(path) {
+                Ok(_) => return Err(Error::StoreAlreadyExists),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
         }
-        let parent = self
-            .path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .ok_or(Error::StoreNotRegular)?;
-        fs::create_dir_all(parent)?;
         let name = self.path.file_name().ok_or(Error::StoreNotRegular)?;
-        let stage = StagedMemory::stage(parent, name)?;
+        let stage = StagedMemory::stage(&parent, name)?;
         let database = stage.stamp()?;
-        let table = memory::Table::<&str, state::Record>::new(self.table_name);
-        let record = state::Record {
+        database.assert(state::Record {
             job_vector: Vec::new(),
             configuration,
             delivery_claim: state::DeliveryClaim(None),
-        };
-        database
-            .write(|transaction| table.insert(transaction, self.record_key.as_str(), &record))?;
+        })?;
         drop(database);
-        stage.publish(&self.path, parent)?;
-        self.open()
+        stage.publish(&self.path, &parent)?;
+        self.open_held(held)
     }
 }
 
 impl OpeningMemory for MemoryDefinition {
     fn open(self) -> Result<Memory, Error> {
-        // The component owns this path. The current kernel combines open and
-        // create, so this check is not an atomic guard against external unlink.
-        match fs::symlink_metadata(&self.path) {
-            Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Err(Error::StoreNotRegular),
-            Err(error) if error.kind() == ErrorKind::NotFound => return Err(Error::MissingStore),
-            Err(error) => return Err(error.into()),
-        }
-        let parent = self
-            .path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .ok_or(Error::StoreNotRegular)?;
-        let name = self.path.file_name().ok_or(Error::StoreNotRegular)?;
-
-        // The kernel's open is write-capable even when it ultimately reports a
-        // schema mismatch. Probe a private copy first, so an unknown schema or
-        // malformed record is refused without touching the authoritative file.
-        let probe_directory = tempfile::tempdir_in(parent)?;
-        let probe_path = probe_directory.path().join(name);
-        fs::copy(&self.path, &probe_path)?;
-        let database = match memory::Memory::open_with_schema(&probe_path, &SCHEMA) {
-            Ok(probe) => {
-                let table = memory::Table::<&str, state::Record>::new(self.table_name);
-                probe
-                    .read(|transaction| table.get(transaction, self.record_key.as_str()))?
-                    .ok_or(Error::MissingRecord)?;
-                drop(probe);
-                memory::Memory::open_with_schema(&self.path, &SCHEMA)?
+        let parent = self.parent()?;
+        let held = match Held::on(parent) {
+            Err(Error::File(error)) if error.kind() == ErrorKind::NotFound => {
+                return Err(Error::MissingStore);
             }
-            Err(memory::Error::SchemaVersionMismatch { expected, found })
-                if expected == SCHEMA.version && found == migration::PREVIOUS_SCHEMA.version =>
-            {
-                drop(probe_directory);
-                migration::upgrade(&self.path, self.table_name, self.record_key.as_str())?;
-                memory::Memory::open_with_schema(&self.path, &SCHEMA)?
+            held => held?,
+        };
+        self.open_held(held)
+    }
+}
+
+impl MemoryDefinition {
+    /// Opens the store under the lock on its directory, which the returned
+    /// Memory keeps.
+    fn open_held(self, held: Held) -> Result<Memory, Error> {
+        // The component owns this path. The engine's open creates what is
+        // missing, so this check is not an atomic guard against external unlink.
+        // A store only 1.1.0 wrote is `listener.memory`: the engine copies it
+        // to this path.
+        let legacy_path = self.legacy_path();
+        let matrix_present = match fs::symlink_metadata(&self.path) {
+            Ok(metadata) if metadata.is_file() => true,
+            Ok(_) => return Err(Error::StoreNotRegular),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                match fs::symlink_metadata(&legacy_path) {
+                    Ok(metadata) if metadata.is_file() => false,
+                    Ok(_) => return Err(Error::StoreNotRegular),
+                    Err(error) if error.kind() == ErrorKind::NotFound => {
+                        return Err(Error::MissingStore);
+                    }
+                    Err(error) => return Err(error.into()),
+                }
             }
             Err(error) => return Err(error.into()),
         };
-        let table = memory::Table::<&str, state::Record>::new(self.table_name);
-        database
-            .read(|transaction| table.get(transaction, self.record_key.as_str()))?
-            .ok_or(Error::MissingRecord)?;
-        Ok(Memory {
-            storage: Mutex::new(Storage {
-                database,
-                table,
-                record_key: self.record_key,
+        match self.opened() {
+            Ok(opened) => Ok(Memory {
+                storage: Mutex::new(Storage {
+                    opened,
+                    path: self.path,
+                }),
+                _held: held,
             }),
-        })
+            Err(error) if matrix_present => Err(error),
+            Err(error) => Err(self.withdrawn(&held, error)),
+        }
+    }
+
+    /// A refused open leaves the copy the engine made, and the engine never
+    /// copies again: the copy is taken away, so that the 1.1.0 file is read
+    /// afresh by the next open. The path was absent when the lock was taken
+    /// and the lock is still held, so any file there is the engine's copy for
+    /// this open. A copy never made is nothing to remove; any other failure to
+    /// remove it is returned with the refusal that caused it.
+    fn withdrawn(&self, held: &Held, refusal: Error) -> Error {
+        let cleaned = match fs::remove_file(&self.path) {
+            Ok(()) => held.sync(),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        };
+        match cleaned {
+            Ok(()) => refusal,
+            Err(cleanup) => Error::CleanupFailed {
+                open: Box::new(refusal),
+                cleanup,
+            },
+        }
+    }
+
+    /// The engine at the path, holding the state record: the engine's own
+    /// record when it has one, otherwise the 1.1.0 row, asserted once.
+    fn opened(&self) -> Result<Opened, Error> {
+        let opened = Opened::at(&self.path)?;
+        if opened.state()?.is_none() {
+            let record = opened.legacy()?.ok_or(Error::MissingRecord)?;
+            record.configuration.validate()?;
+            opened.assert(record)?;
+        }
+        Ok(opened)
     }
 }
+
 impl InspectingMemory for Memory {
     fn inspect(&self) -> Result<state::Record, Error> {
         let storage = self.storage.lock().map_err(|_| Error::Poisoned)?;
-        storage
-            .database
-            .read(|transaction| storage.table.get(transaction, storage.record_key.as_str()))?
-            .ok_or(Error::MissingRecord)
+        storage.opened.state()?.ok_or(Error::MissingRecord)
     }
     fn path(&self) -> Result<PathBuf, Error> {
         let storage = self.storage.lock().map_err(|_| Error::Poisoned)?;
-        Ok(storage.database.path().to_path_buf())
+        Ok(storage.path.clone())
     }
 }
 impl ExecutingMemory for Memory {
     fn execute(&self, execution: operations::Execution) -> Result<operations::Committed, Error> {
-        // One owner lock covers the kernel read and write: Table::get takes a
-        // ReadTransaction. No other handle to this database is exposed.
+        // One owner lock covers the engine's read and write: the engine has
+        // one owner, and no other handle to this database is exposed.
         let storage = self.storage.lock().map_err(|_| Error::Poisoned)?;
-        let before = storage
-            .database
-            .read(|transaction| storage.table.get(transaction, storage.record_key.as_str()))?
-            .ok_or(Error::MissingRecord)?;
+        let before = storage.opened.state()?.ok_or(Error::MissingRecord)?;
         let mut after = before.clone();
         let output = after.transition(&execution)?;
         let changes = operations::Changes {
@@ -215,11 +382,12 @@ impl ExecutingMemory for Memory {
             },
         };
         if before != after {
-            storage.database.write(|transaction| {
-                storage
-                    .table
-                    .insert(transaction, storage.record_key.as_str(), &after)
-            })?;
+            let opened = &storage.opened;
+            let commit = opened
+                .engine
+                .begin_atomic_commit()
+                .mutate(opened.table, after);
+            opened.engine.commit_atomic(commit)?;
         }
         // Nothing escapes this method before the write has committed.
         Ok(operations::Committed { output, changes })
@@ -227,60 +395,6 @@ impl ExecutingMemory for Memory {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{StagedMemory, StagingMemory};
-    use std::{env, fs, path::Path, process::Command};
-
-    #[test]
-    fn abrupt_process_exit_before_publication_leaves_no_final_file() {
-        for child in [
-            "store::tests::exit_after_schema_stamp",
-            "store::tests::exit_after_initial_commit",
-        ] {
-            let parent = tempfile::tempdir().unwrap();
-            let destination = parent.path().join("state.memory");
-            let status = Command::new(env::current_exe().unwrap())
-                .args(["--ignored", "--exact", child])
-                .current_dir(parent.path())
-                .status()
-                .unwrap();
-            assert_eq!(status.code(), Some(73));
-            assert!(!destination.exists());
-            assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 1);
-        }
-    }
-
-    #[test]
-    #[ignore = "subprocess fixture exits without running destructors"]
-    fn exit_after_schema_stamp() {
-        let stage = StagedMemory::stage(Path::new("."), "state.memory".as_ref()).unwrap();
-        let _database = stage.stamp().unwrap();
-        std::process::exit(73);
-    }
-
-    #[test]
-    #[ignore = "subprocess fixture exits without running destructors"]
-    fn exit_after_initial_commit() {
-        let stage = StagedMemory::stage(Path::new("."), "state.memory".as_ref()).unwrap();
-        let database = stage.stamp().unwrap();
-        let marker = memory::Table::<&str, u64>::new("creation-marker");
-        database
-            .write(|transaction| marker.insert(transaction, "initialized", &1))
-            .unwrap();
-        std::process::exit(73);
-    }
-
-    #[test]
-    fn publication_does_not_replace_an_existing_destination() {
-        let parent = tempfile::tempdir().unwrap();
-        let destination = parent.path().join("state.memory");
-        fs::write(&destination, "existing").unwrap();
-        let stage = StagedMemory::stage(parent.path(), "state.memory".as_ref()).unwrap();
-        drop(stage.stamp().unwrap());
-        assert!(matches!(
-            stage.publish(&destination, parent.path()),
-            Err(super::Error::StoreAlreadyExists)
-        ));
-        assert_eq!(fs::read_to_string(&destination).unwrap(), "existing");
-    }
-}
+mod sample;
+#[cfg(test)]
+mod tests;

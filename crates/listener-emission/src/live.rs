@@ -5,8 +5,8 @@ use ledger::Ledger;
 mod segment;
 mod source;
 
+use crate::{OnSampleClock, SamplePosition};
 use futures_util::StreamExt;
-use listener_emission::{OnSampleClock, SamplePosition};
 use listener_library::{Backend, LiveFormat, Segmenting, Streaming, Term};
 use provider::{Event, Provider};
 use segment::{SegmentAction, Segmenter};
@@ -77,7 +77,7 @@ pub struct Heard {
 
 pub enum Hearing {
     Whole(Heard),
-    Partial(listener_emission::Incomplete),
+    Partial(crate::Incomplete),
 }
 #[derive(Clone, Copy)]
 enum CommitKind {

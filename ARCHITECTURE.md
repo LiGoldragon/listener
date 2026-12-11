@@ -1,4 +1,4 @@
-# Listener 1.1: one recording, two readers
+# Listener 1.2: one recording, two readers
 
 A press asks the Nexus owner to turn the current recording on or off. The
 owner serializes Matrix transitions, not microphone I/O, network requests,
@@ -8,12 +8,19 @@ press need not wait for its audio to finish syncing or for text to arrive.
 
 | Part | Responsibility |
 | --- | --- |
-| `listener-library`, `signal-listener`, `meta-signal-listener` | Shared values, ordinary operations, and runtime settings. The clients describe the contracts they actually use. |
-| `listener-memory` | Durable job state, backend selection, delivery order, retention and schema upgrade. |
+| `listener-library`, `signal-listener`, `meta-signal-listener` | Shared values, ordinary operations, and runtime settings. |
+| `listener-place` | The startup datom (`Create`, `Open`), the store's file name, the audio and live-file paths, and the runtime directory kept private to its user. |
+| `listener-wire` | The Nexus's two call contracts: `public_call` and `meta_call`, each a call that carries its `Caller` with the ordinary or meta input, and the answer. The Nexus's name, `listener`, which its sockets are named after. |
+| `listener-memory` | Durable job state in a Matrix, backend selection, delivery order, retention and the upgrade of a 1.1.0 store. |
 | `listener-recording` | Capture from the configured Pulse server and source. Write Ogg Opus and, if selected, the same pre-encode samples as private interleaved f32le. A failed raw write does not terminate the Opus recording. |
-| `listener-nexus-engine` | Dispatch recording tasks, independent backend walks and ordered desktop delivery. Recover unfinished work and remove temporary streams. |
-| `listener-emission`, `listener-entry` | Define and serve Listen, Transcribe, TranscribeSpan, Paste, Copy and Notify. Credentials, protocol conversion and desktop programs stay in the translator. |
+| `listener-nexus-engine` | Serve the two Nexus sockets. Dispatch recording tasks, independent backend walks and ordered desktop delivery. Recover unfinished work and remove temporary streams. The Nexus links the emission vocabulary alone. |
+| `listener-emission` | The emissions Listen, Transcribe, TranscribeSpan, Paste, Copy and Notify, and their outcomes. Its `emitting` feature holds how each is carried out: the service protocols, Opus decoding, live sessions and desktop programs. The Nexus uses the vocabulary alone and does not link these; credentials, protocol conversion and desktop programs stay in the translator. Each emission runs on a runtime of its own, on the translator's connection thread. |
+| `listener-entry` | The shared translator's Listener, with the `emitting` bodies; the clients `listener` and `listener-meta`; the launchers `listener-nexus`, which starts the engine, `listener-translator` and `listener-pair`. |
 | `listener-tests` (separate repository) | Exercise Matrix, the wire contracts and the running binaries using a private audio graph and loopback services. |
+
+## The pair
+
+`listener-pair` starts the Nexus and the translator together, hands each its bootstrap and stops both when either ends. A client sends one datom as text to the translator, which reads it within the bootstrap's text limits and carries it, with the caller it saw on its socket, to the Nexus. The Nexus answers a call only when that caller is its own user. The Nexus keeps every setting, the text budget included, and the translator keeps none: each emission carries what its body needs. The Nexus sends emissions to the translator's public socket, `listener-translator.sock`, and reads each outcome back. The Nexus tells its owner a reply is made as the answer is made, before the serving writes it to the client, so an action that follows a reply (BeginHearing, a retranscription, a prune) can begin before the client has its answer; 1.1.0 began it after the write. A second Nexus in the same place is refused by the store's lock, which the Nexus takes before it binds either socket. The sockets a stopped pair left behind are replaced when it starts again, by the serving both processes share (nexus-serving 0.10.1, through translator-serving 0.9.6); a socket that still answers is never replaced. Deploy the two together.
 
 ## Hearing
 
@@ -35,7 +42,8 @@ Commit acknowledgements give spans their provider item IDs. Text can arrive in
 any order; it is joined in recording order. On reconnect, the ledger resends
 unheard spans and the uncommitted tail. The handshake is time-bounded; an open
 session may last the whole recording. The end mark starts the final wait.
-Dropping the emission disconnects the translator session.
+Listen is one emission, and its outcome is the whole result. The Nexus starts
+its response timer, the backend's timeout, at the end of the recording.
 
 A span’s address is its first sample, count and rate on the unpadded mono
 timeline. A final tail with no voiced samples is not committed. Only the

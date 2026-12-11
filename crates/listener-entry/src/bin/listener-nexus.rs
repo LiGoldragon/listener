@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
-use listener_entry::{Listener, ReadingLaunch};
+use listener_entry::ReadingLaunch;
 use listener_place::{ENGINE, Startup};
 use signal::{ByteViewable, Signalizable};
 use std::{
@@ -9,7 +9,7 @@ use std::{
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let startup = Listener::read_launch::<Startup>()?;
+    let startup = Startup::read_launch()?;
     let binary = std::env::args_os()
         .next()
         .map(PathBuf::from)

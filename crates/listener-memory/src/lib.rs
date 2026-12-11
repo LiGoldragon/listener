@@ -1,10 +1,13 @@
-//! Fresh Listener state and serialized durable operations; no external effects.
+//! Fresh Listener state and serialized durable operations on the Matrix engine;
+//! no external effects.
 #![forbid(unsafe_code)]
 
 // Generated wire variants carry complete snapshots and must retain their layout.
 #[allow(clippy::large_enum_variant)]
 #[path = "generated/operations.rs"]
 pub mod operations;
+#[path = "generated/previous.rs"]
+mod previous;
 #[path = "generated/state.rs"]
 pub mod state;
 mod store;
@@ -17,11 +20,20 @@ pub use store::{Memory, MemoryDefinition};
 
 #[derive(Debug)]
 pub enum Error {
-    Storage(memory::Error),
+    Storage(matrix_engine::Error),
+    Kernel(matrix_engine::StorageKernelError),
     File(std::io::Error),
     MissingStore,
     StoreAlreadyExists,
     StoreNotRegular,
+    /// Another open or create holds the store's directory.
+    StoreHeld,
+    /// An open was refused for `open`, and removing the copy it left refused
+    /// for `cleanup`.
+    CleanupFailed {
+        open: Box<Error>,
+        cleanup: std::io::Error,
+    },
     Poisoned,
     MissingRecord,
     MissingIdentity,
@@ -31,9 +43,14 @@ pub enum Error {
     InvalidConfiguration,
     UnknownBackend(listener_library::BackendName),
 }
-impl From<memory::Error> for Error {
-    fn from(error: memory::Error) -> Self {
+impl From<matrix_engine::Error> for Error {
+    fn from(error: matrix_engine::Error) -> Self {
         Self::Storage(error)
+    }
+}
+impl From<matrix_engine::StorageKernelError> for Error {
+    fn from(error: matrix_engine::StorageKernelError) -> Self {
+        Self::Kernel(error)
     }
 }
 impl From<std::io::Error> for Error {

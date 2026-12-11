@@ -3,7 +3,7 @@
 //! Span coordinates are mono samples at the rate used by the first live
 //! provider.  They deliberately describe the unpadded audio; padding is a
 //! property of a provider adapter and must never enter a retry.
-use listener_emission::{OnSampleClock, SamplePosition, SampleSpan, SpanSource};
+use crate::{OnSampleClock, SamplePosition, SampleSpan, SpanSource};
 use listener_library::{Channels, LiveFormat, SampleRate};
 use listener_place::{AudioLocating, LiveLocating};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};

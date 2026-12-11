@@ -2,7 +2,7 @@ Library
 [ :listener_library:JobId :listener_library:Kilobits :listener_library:Source
   :listener_library:RecordingSettings :listener_library:AudioLocation :listener_library:LiveLocation ]
 [ Capture.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings } Stop.JobId
-  Erase.Vector<AudioLocation> EraseLive.Vector<LiveLocation> Capturing.[ Begun NoMicrophone Unwritable ]
-  Stopped.{} Erased.Vector<AudioLocation> ]
+  Erase.⟦AudioLocation⟧ EraseLive.⟦LiveLocation⟧ Capturing.[ Begun NoMicrophone Unwritable ]
+  Stopped.{} Erased.⟦AudioLocation⟧ ]
 []
 []

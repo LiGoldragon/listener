@@ -9,16 +9,16 @@ Library
   :signal_listener:NoSuchJob :signal_listener:NoAudio :signal_listener:JobChange ]
 [ Input.[ Turn.Options Drop Interrupt.JobId Requeue.JobId Tries.JobId
     Record.{ JobId Hearing } ForgetLive.JobId Finish.{ JobId Handing } Prune
-    Forget.Vector<AudioLocation> Last Find.JobId Pending Recollect Apply.Set Settings
+    Forget.⟦AudioLocation⟧ Last Find.JobId Pending Recollect Apply.Set Settings
     Import.{ Moment Text } Recover AbortStart.JobId Advance ]
   Output.[ Turning Dropping Interrupting LiveForgotten Requeueing
-    Trial.{ Vector<Backend> Vector<Term> Option<LiveLocation> Segmenting Stall Reopenings } Next Pruned.Vector<AudioLocation>
-    Forgotten Lasting Finding Standing.Vector<JobState> Recollected.Vector<Past>
+    Trial.{ ⟦Backend⟧ ⟦Term⟧ Option<LiveLocation> Segmenting Stall Reopenings } Next Pruned.⟦AudioLocation⟧
+    Forgotten Lasting Finding Standing.⟦JobState⟧ Recollected.⟦Past⟧
     Applying Configuration Imported.JobId Recovered.Recovery StartAborted.JobId ]
   Execution.{ Input Moment Option<JobId> }
-  Changes.{ Vector<JobChange> Option<Set> }
+  Changes.{ ⟦JobChange⟧ Option<Set> }
   Committed.{ Output Changes }
-  Recovery.{ Hear.Vector<JobId> Next }
+  Recovery.{ Hear.⟦JobId⟧ Next }
   Turning.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings } Running.JobId NoBackend UnknownBackend ]
   Dropping.[ Dropped.JobId NothingRecording ]
   Interrupting.[ Interrupted.JobId NothingRecording ]
