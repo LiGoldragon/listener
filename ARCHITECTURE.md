@@ -60,3 +60,13 @@ the finalized Opus, even if the raw writer failed.
 The two readers share file locations, not audio messages. Ordinary Signal
 carries job operations; meta Signal changes configuration; neither carries PCM.
 See [the run and configuration examples](README.md).
+
+
+## What is checked at the greeting
+
+`listener-wire` owns two generated Signal Inputs. Each greets with its
+composed public- or meta-call digest, not a hash of the outer file alone.
+The translator and any direct query client must agree with the Nexus on the
+wrapper, Caller and inner contract; a changed listener-library thus reaches
+both greetings. Ordinary and meta still have separate roots. See UPGRADES.md
+for the old and new values and the joint deployment boundary.

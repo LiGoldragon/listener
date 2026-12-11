@@ -1,6 +1,6 @@
 [package]
 name = "listener-emission"
-version = "1.2.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"

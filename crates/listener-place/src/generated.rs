@@ -34,3 +34,8 @@ pub enum Startup {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct PublicationCapacity(pub i64);
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(7712322503091132579i64),
+    &[::listener_library::DIGEST],
+);

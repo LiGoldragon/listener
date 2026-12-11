@@ -1,6 +1,6 @@
 [package]
 name = "listener-memory"
-version = "1.2.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -13,6 +13,7 @@ default = []
 datom = ["dep:datom-codec", "listener-library/datom", "signal-listener/datom", "meta-signal-listener/datom"]
 
 [dependencies]
+signal.workspace = true
 listener-library.workspace = true
 signal-listener.workspace = true
 meta-signal-listener.workspace = true

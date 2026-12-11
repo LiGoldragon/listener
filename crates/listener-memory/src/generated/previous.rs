@@ -68,3 +68,8 @@ pub struct Record {
     pub configuration: listener_library::Configuration,
     pub delivery_claim: crate::state::DeliveryClaim,
 }
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(-29282457651331934i64),
+    &[::listener_library::DIGEST],
+);

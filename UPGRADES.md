@@ -1,5 +1,43 @@
 # Upgrades
 
+## 1.2.4 — the public and meta greetings include their imports
+
+The archived payloads and the Matrix format do not change. The two greetings
+**do**: the old wire Inputs hashed only the authored text of the wrapper.
+Ethos Zero 41.0.1 now generates `Contracted` for each Input. Its `DIGEST`
+composes the wrapper's own declaration with the caller namespace and its
+ordinary or meta contract, in that order. The inner contract includes
+listener-library, which includes nexus. Regenerating listener-library alone
+did not move either greeting.
+
+| Nexus socket | 1.2.0 (source only) | 1.2.4 (composed) |
+| --- | ---: | ---: |
+| ordinary | -260514252220520317 | -3355462473732241356 |
+| meta | 2062735310682770123 | -8532141056540860922 |
+
+Move the whole pair, translator and both CLIs together. Rebuild any direct
+wire client against the same public/meta call contracts. Old/new Signal peers
+on either Nexus socket refuse the mixed greeting before dispatch. The
+client-to-translator text lane and emission payloads are not new protocols.
+This is a release instruction, not a deployment or Home pin change.
+
+The cohort is Signal 16.0.0 (f8483cd), nexus 0.17.0 (7708f8f),
+shared-translator 0.13.0 (ec49803), translator-contract/serving/client from
+one revision (2d7f0e5), datom-codec f95ddde and protos e1d7e966. The
+Listener projections are regenerated with ethos-zero 41.0.1 (f7c5925).
+All seven Listener workspace members have the same release number. The pair
+launcher inherits translator-serving’s clean SIGTERM/SIGINT exit (status 0);
+a child ending first still fails the pair.
+
+**Omitted digest edges.** No edge is omitted from either greeting. In the
+store's historical reader, the generator reports three imports from
+`previous.ethos`: `:crate:state:Audio`, `:crate:state:ImportedText` and
+`:crate:state:DeliveryClaim`. Their Rust definitions come from
+`state.ethos`, a Matrix, not a digest-exporting Signal or Library. The
+names remain in the historical declaration; there is no fabricated digest
+for that module and no claim that its Rust layout is attested. No other
+omissions were reported.
+
 ## 1.2.0 — d827 and the train: the pair launcher, calls that carry their caller, the store in a Matrix
 
 On Signal 13 (5864ab8), datom-codec 0.40 (740e59ca), protos 0.37
