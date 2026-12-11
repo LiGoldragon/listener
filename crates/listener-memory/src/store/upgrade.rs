@@ -1,15 +1,29 @@
-//! The one supported Listener store upgrade: the 1.1.0 store.
+//! The supported Listener store upgrades: the 1.2 record and the 1.1.0 store.
+//!
+//! 1.2.x kept its state in Matrix format 1, the record of schema
+//! `listener-state-v1`. The engine reads it with Listener 1.2's own types
+//! (`previous_1_2`, frozen in `ethos/previous-1-2.ethos`), and this module
+//! converts them into the current types field by field and arm by arm. A
+//! failure 1.2 kept as prose becomes `Failure::Described`, its words kept; the
+//! Wording 1.2 did not keep is the words 1.2.0 showed, frozen as a datom in
+//! `upgrade/wording-1.2.datom` and decoded here.
 //!
 //! 1.1.0 kept its state in the bare `memory` kernel, one table `listener`,
 //! one row `state`, in the file `listener.memory`. The engine copies that file
 //! to `listener.matrix` on open and leaves the table readable. The row is
 //! decoded with Listener 1.1.0's own types (`previous`, frozen in
-//! `ethos/previous.ethos`, importing nothing), then converted into the current
-//! types field by field and arm by arm: every struct field is named and no
-//! enum match has a wildcard arm, so a later change to a current type breaks
-//! this module at compile time instead of misreading an old row.
+//! `ethos/previous.ethos`, importing nothing), carried into 1.2's types, then
+//! upgraded as a 1.2 record is.
+//!
+//! Every struct is built with each of its fields named, and every match over a
+//! frozen enum names each of its arms, with no wildcard. So a field or an arm
+//! removed or renamed in a current type, or a field added to a current struct,
+//! breaks this module at compile time instead of misreading an old record. An
+//! arm added to a current enum does not: the matches run over the frozen arms,
+//! and no old record holds the new one.
 
 use crate::previous;
+use crate::previous_1_2;
 use crate::state;
 use listener_library as current;
 use matrix_engine::StorageKernelTable;
@@ -22,7 +36,45 @@ pub(super) const LEGACY_KEY: &str = "state";
 pub(super) const LEGACY: StorageKernelTable<&'static str, previous::Record> =
     StorageKernelTable::new(LEGACY_TABLE);
 
-/// A value as 1.1.0 kept it, turned into the value the store keeps now.
+/// The words Listener 1.2.0 showed, as a `Wording` datom: a store from before
+/// the words were kept takes these.
+const WORDING_1_2: &str = include_str!("../../upgrade/wording-1.2.datom");
+
+/// The frozen words did not decode.
+#[derive(Debug)]
+pub struct Unworded;
+
+/// The words Listener 1.2.0 showed, decoded from their frozen datom.
+pub(super) fn wording_1_2() -> Result<current::Wording, Unworded> {
+    use datom_codec::{Actualizing, Budget, Potential};
+    // One step per character bounds both how much is read and how deep.
+    let steps = WORDING_1_2.len().saturating_add(1);
+    let bound = i64::try_from(steps).map_err(|_| Unworded)?;
+    let mut budget = Budget {
+        remaining: bound,
+        reader: protos::ReaderBudget::try_from(steps).map_err(|_| Unworded)?,
+        depth: 0,
+        maximum_depth: bound,
+    };
+    Potential::<current::Wording>::from(WORDING_1_2.to_owned())
+        .actualize(&mut budget)
+        .map_err(|_| Unworded)
+}
+
+/// A value as 1.1.0 kept it, turned into the value 1.2 kept.
+pub(super) trait Advancing {
+    type Next;
+    fn advance(self) -> Self::Next;
+}
+
+impl<Previous: Advancing> Advancing for Vec<Previous> {
+    type Next = Vec<Previous::Next>;
+    fn advance(self) -> Self::Next {
+        self.into_iter().map(Advancing::advance).collect()
+    }
+}
+
+/// A value as 1.1.0 or 1.2 kept it, turned into the value the store keeps now.
 pub(super) trait Upgrading {
     type Current;
     fn upgrade(self) -> Self::Current;
@@ -92,7 +144,7 @@ upgrading_newtypes! {
     current::Milliseconds, current::Decibels, current::Stall, current::Reopenings,
     current::StartDeadline, current::DesktopDeadline, current::ServiceAddress,
     current::SecretEntry, current::Language, current::Instruction, current::Term,
-    current::Failure, current::Program, current::SourceName, current::ProviderId,
+    current::Program, current::SourceName, current::ProviderId,
     current::Seconds, current::Days, current::Kilobits, current::HistoryLength,
     current::Directory, current::Chunk, current::Shortest, current::Quiet, current::Pause,
     current::Longest, current::Joiner, current::AudioServerAddress,
@@ -101,7 +153,7 @@ upgrading_newtypes! {
     current::ExpectedPacketLoss, current::PagePackets, current::Timeout, current::Order,
     current::AudioKept, current::TextKept, current::PasteProgram, current::CopyProgram,
     current::SecretProgram, current::AudioDirectory, current::LiveDirectory,
-    current::Budget, state::ImportedText, state::DeliveryClaim,
+    state::ImportedText, state::DeliveryClaim,
 }
 
 upgrading_unit_enums! {
@@ -266,19 +318,192 @@ impl Upgrading for previous::Transcript {
 
 /// The translator's reading budget is the text budget: reading steps are
 /// node limits and reading depth is depth limit, the same two integers.
-impl Upgrading for previous::DatomReadingBudget {
-    type Current = current::TextBudget;
-    fn upgrade(self) -> Self::Current {
-        current::TextBudget {
-            node_limit: current::NodeLimit(self.reading_steps.0.upgrade()),
-            depth_limit: current::DepthLimit(self.reading_depth.0.upgrade()),
+impl Advancing for previous::DatomReadingBudget {
+    type Next = previous_1_2::TextBudget;
+    fn advance(self) -> Self::Next {
+        previous_1_2::TextBudget {
+            node_limit: previous_1_2::NodeLimit(self.reading_steps.0),
+            depth_limit: previous_1_2::DepthLimit(self.reading_depth.0),
         }
     }
 }
 
-impl Upgrading for previous::Configuration {
-    type Current = current::Configuration;
+impl Advancing for previous::Configuration {
+    type Next = previous_1_2::Configuration;
+    fn advance(self) -> Self::Next {
+        previous_1_2::Configuration {
+            backend_vector: self.backend_vector,
+            order: self.order,
+            delivery: self.delivery,
+            sequence: self.sequence,
+            audio_kept: self.audio_kept,
+            text_kept: self.text_kept,
+            term_vector: self.term_vector,
+            kilobits: self.kilobits,
+            source: self.source,
+            history_length: self.history_length,
+            paste_program: self.paste_program,
+            copy_program: self.copy_program,
+            secret_program: self.secret_program,
+            audio_directory: self.audio_directory,
+            live_directory: self.live_directory,
+            segmenting: self.segmenting,
+            stall: self.stall,
+            reopenings: self.reopenings,
+            start_deadline: self.start_deadline,
+            desktop_deadline: self.desktop_deadline,
+            budget: previous_1_2::Budget(self.budget.0.advance()),
+            recording_settings: self.recording_settings,
+        }
+    }
+}
+
+/// `Unanswered` is variant 1 in 1.1.0 and variant 2 from 1.2 on, so it is
+/// converted by name: a later type would read the old bytes as `Rejected`.
+impl Advancing for previous::Unobserved {
+    type Next = previous_1_2::Unobserved;
+    fn advance(self) -> Self::Next {
+        match self {
+            Self::Unsubmitted => previous_1_2::Unobserved::Unsubmitted,
+            Self::Unanswered => previous_1_2::Unobserved::Unanswered,
+        }
+    }
+}
+
+impl Advancing for previous::Failing {
+    type Next = previous_1_2::Failing;
+    fn advance(self) -> Self::Next {
+        match self {
+            Self::Failure(failure) => previous_1_2::Failing::Failure(failure),
+            Self::Unobserved(unobserved) => previous_1_2::Failing::Unobserved(unobserved.advance()),
+        }
+    }
+}
+
+impl Advancing for previous::Try {
+    type Next = previous_1_2::Try;
+    fn advance(self) -> Self::Next {
+        previous_1_2::Try {
+            backend_name: self.backend_name,
+            failing: self.failing.advance(),
+        }
+    }
+}
+
+impl Advancing for previous::Job {
+    type Next = previous_1_2::Job;
+    fn advance(self) -> Self::Next {
+        previous_1_2::Job {
+            job_id: self.job_id,
+            moment: self.moment,
+            state: self.state,
+            delivery: self.delivery,
+            backend_name_vector: self.backend_name_vector,
+            transcript_vector: self.transcript_vector,
+            try_vector: self.try_vector.advance(),
+            handing_option: self.handing_option,
+            audio_keeping: self.audio_keeping,
+            live_location_option: self.live_location_option,
+            recording_settings: self.recording_settings,
+            imported_text: self.imported_text,
+        }
+    }
+}
+
+impl Advancing for previous::Record {
+    type Next = previous_1_2::Record;
+    fn advance(self) -> Self::Next {
+        previous_1_2::Record {
+            job_vector: self.job_vector.advance(),
+            configuration: self.configuration.advance(),
+            delivery_claim: self.delivery_claim,
+        }
+    }
+}
+
+impl Upgrading for previous_1_2::TextBudget {
+    type Current = current::TextBudget;
     fn upgrade(self) -> Self::Current {
+        current::TextBudget {
+            node_limit: current::NodeLimit(self.node_limit.0.upgrade()),
+            depth_limit: current::DepthLimit(self.depth_limit.0.upgrade()),
+        }
+    }
+}
+
+/// A failure 1.2 kept was prose: it is kept, as words from the world.
+impl Upgrading for previous::Failure {
+    type Current = current::Failure;
+    fn upgrade(self) -> Self::Current {
+        current::Failure::Described(current::Detail(self.0.upgrade()))
+    }
+}
+
+impl Upgrading for previous_1_2::Unobserved {
+    type Current = nexus::Unobserved;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::Unsubmitted => nexus::Unobserved::Unsubmitted,
+            Self::Rejected(previous_1_2::Rejection::Unadmitted) => {
+                nexus::Unobserved::Rejected(nexus::Rejection::Unadmitted)
+            }
+            Self::Rejected(previous_1_2::Rejection::Undecodable) => {
+                nexus::Unobserved::Rejected(nexus::Rejection::Undecodable)
+            }
+            Self::Unanswered => nexus::Unobserved::Unanswered,
+        }
+    }
+}
+
+impl Upgrading for previous_1_2::Failing {
+    type Current = current::Failing;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::Failure(failure) => current::Failing::Failure(failure.upgrade()),
+            Self::Unobserved(unobserved) => current::Failing::Unobserved(unobserved.upgrade()),
+        }
+    }
+}
+
+impl Upgrading for previous_1_2::Try {
+    type Current = current::Try;
+    fn upgrade(self) -> Self::Current {
+        current::Try {
+            backend_name: self.backend_name.upgrade(),
+            failing: self.failing.upgrade(),
+        }
+    }
+}
+
+impl Upgrading for previous_1_2::Job {
+    type Current = state::Job;
+    fn upgrade(self) -> Self::Current {
+        state::Job {
+            job_id: self.job_id.upgrade(),
+            moment: self.moment.upgrade(),
+            state: self.state.upgrade(),
+            delivery: self.delivery.upgrade(),
+            backend_name_vector: self.backend_name_vector.upgrade(),
+            transcript_vector: self.transcript_vector.upgrade(),
+            try_vector: self.try_vector.upgrade(),
+            handing_option: self.handing_option.upgrade(),
+            audio: self.audio_keeping.upgrade(),
+            live_location_option: self.live_location_option.upgrade(),
+            recording_settings: self.recording_settings.upgrade(),
+            imported_text: self.imported_text.upgrade(),
+        }
+    }
+}
+
+/// A 1.2 value the current one holds more of: the Wording 1.2 did not keep.
+pub(super) trait Rewording {
+    type Current;
+    fn reworded(self, wording: current::Wording) -> Self::Current;
+}
+
+impl Rewording for previous_1_2::Configuration {
+    type Current = current::Configuration;
+    fn reworded(self, wording: current::Wording) -> Self::Current {
         current::Configuration {
             backend_vector: self.backend_vector.upgrade(),
             order: self.order.upgrade(),
@@ -300,70 +525,19 @@ impl Upgrading for previous::Configuration {
             reopenings: self.reopenings.upgrade(),
             start_deadline: self.start_deadline.upgrade(),
             desktop_deadline: self.desktop_deadline.upgrade(),
-            budget: self.budget.upgrade(),
+            budget: current::Budget(self.budget.0.upgrade()),
             recording_settings: self.recording_settings.upgrade(),
+            wording,
         }
     }
 }
 
-/// `Unanswered` is variant 1 there and variant 2 here, so it is converted by
-/// name: the current types would read the old bytes as `Rejected`.
-impl Upgrading for previous::Unobserved {
-    type Current = nexus::Unobserved;
-    fn upgrade(self) -> Self::Current {
-        match self {
-            Self::Unsubmitted => nexus::Unobserved::Unsubmitted,
-            Self::Unanswered => nexus::Unobserved::Unanswered,
-        }
-    }
-}
-
-impl Upgrading for previous::Failing {
-    type Current = current::Failing;
-    fn upgrade(self) -> Self::Current {
-        match self {
-            Self::Failure(failure) => current::Failing::Failure(failure.upgrade()),
-            Self::Unobserved(unobserved) => current::Failing::Unobserved(unobserved.upgrade()),
-        }
-    }
-}
-
-impl Upgrading for previous::Try {
-    type Current = current::Try;
-    fn upgrade(self) -> Self::Current {
-        current::Try {
-            backend_name: self.backend_name.upgrade(),
-            failing: self.failing.upgrade(),
-        }
-    }
-}
-
-impl Upgrading for previous::Job {
-    type Current = state::Job;
-    fn upgrade(self) -> Self::Current {
-        state::Job {
-            job_id: self.job_id.upgrade(),
-            moment: self.moment.upgrade(),
-            state: self.state.upgrade(),
-            delivery: self.delivery.upgrade(),
-            backend_name_vector: self.backend_name_vector.upgrade(),
-            transcript_vector: self.transcript_vector.upgrade(),
-            try_vector: self.try_vector.upgrade(),
-            handing_option: self.handing_option.upgrade(),
-            audio: self.audio_keeping.upgrade(),
-            live_location_option: self.live_location_option.upgrade(),
-            recording_settings: self.recording_settings.upgrade(),
-            imported_text: self.imported_text.upgrade(),
-        }
-    }
-}
-
-impl Upgrading for previous::Record {
+impl Rewording for previous_1_2::Record {
     type Current = state::Record;
-    fn upgrade(self) -> Self::Current {
+    fn reworded(self, wording: current::Wording) -> Self::Current {
         state::Record {
             job_vector: self.job_vector.upgrade(),
-            configuration: self.configuration.upgrade(),
+            configuration: self.configuration.reworded(wording),
             delivery_claim: self.delivery_claim.upgrade(),
         }
     }

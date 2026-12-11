@@ -1,6 +1,6 @@
 [package]
 name = "listener-nexus-engine"
-version = "1.2.3"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,7 +14,8 @@ workspace = true
 base64.workspace = true
 futures-util.workspace = true
 listener-library.workspace = true
-listener-place = { path = "../listener-place" }
+# The binary prints a start failure as its datom.
+listener-place = { path = "../listener-place", features = ["datom"] }
 listener-memory = { path = "../listener-memory" }
 listener-emission = { path = "../listener-emission" }
 listener-recording = { path = "../listener-recording" }

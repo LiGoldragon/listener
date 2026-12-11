@@ -5,7 +5,7 @@
 mod generated;
 pub use generated::*;
 
-use listener_library::{AudioLocation, JobId, LiveDirectory, LiveLocation};
+use listener_library::{AudioLocation, Detail, JobId, LiveDirectory, LiveLocation};
 use std::{
     fs::{self, DirBuilder},
     io,
@@ -84,10 +84,10 @@ impl LiveLocating for LiveLocation {
 pub trait Preparing {
     /// Makes the runtime directory private to its user; a runtime directory
     /// another user owns refuses.
-    fn prepare(&self) -> io::Result<()>;
+    fn prepare(&self) -> Result<(), StartFailure>;
 }
 impl Preparing for Place {
-    fn prepare(&self) -> io::Result<()> {
+    fn prepare(&self) -> Result<(), StartFailure> {
         let runtime = Path::new(&self.runtime.0);
         DirBuilder::new()
             .recursive(true)
@@ -95,15 +95,33 @@ impl Preparing for Place {
             .create(runtime)?;
         let metadata = fs::metadata(runtime)?;
         if metadata.uid() != rustix::process::geteuid().as_raw() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "the runtime directory is owned by another user",
-            ));
+            return Err(StartFailure::RuntimeForeign);
         }
         if metadata.permissions().mode() & 0o077 != 0 {
             fs::set_permissions(runtime, fs::Permissions::from_mode(0o700))?;
         }
         Ok(())
+    }
+}
+
+/// An I/O failure at start that no other failure names: the system's words.
+impl From<io::Error> for StartFailure {
+    fn from(error: io::Error) -> Self {
+        Self::Io(Detail(error.to_string()))
+    }
+}
+
+/// A start failure as the datom a process prints on standard error.
+#[cfg(feature = "datom")]
+pub trait Reporting {
+    fn datom(&self) -> String;
+}
+#[cfg(feature = "datom")]
+impl Reporting for StartFailure {
+    fn datom(&self) -> String {
+        use datom_codec::Datomizable;
+        use protos::{Protosizable, Textualizable};
+        self.datomize(Vec::new()).protosize().textualize()
     }
 }
 

@@ -29,28 +29,21 @@ enum BackendFailure {
     Network,
     Status(u16),
     Malformed,
-    Live(String),
+    Live(Failure),
 }
 impl From<BackendFailure> for Failure {
     fn from(failure: BackendFailure) -> Self {
-        Self(match failure {
-            BackendFailure::Key => "The credential reader did not supply a key.".into(),
-            BackendFailure::Audio => "The kept audio could not be read.".into(),
-            BackendFailure::Timeout => "The transcription deadline was reached.".into(),
-            BackendFailure::Address => {
-                "The backend address must be HTTPS or a loopback HTTP address.".into()
-            }
-            BackendFailure::Model => "The Gemini model must be one path segment.".into(),
-            BackendFailure::Network => "The transcription exchange did not complete.".into(),
-            BackendFailure::Status(status) => {
-                format!("The transcription service returned HTTP {status}.")
-            }
-            BackendFailure::Malformed => {
-                "The transcription service did not return a whole text in its expected format."
-                    .into()
-            }
-            BackendFailure::Live(message) => message,
-        })
+        match failure {
+            BackendFailure::Key => Self::KeyUnsupplied,
+            BackendFailure::Audio => Self::AudioUnreadable,
+            BackendFailure::Timeout => Self::DeadlineReached,
+            BackendFailure::Address => Self::AddressRefused,
+            BackendFailure::Model => Self::ModelInvalid,
+            BackendFailure::Network => Self::ExchangeIncomplete,
+            BackendFailure::Status(status) => Self::ServiceStatus(i64::from(status)),
+            BackendFailure::Malformed => Self::ResponseMalformed,
+            BackendFailure::Live(failure) => failure,
+        }
     }
 }
 impl From<ureq::Error> for BackendFailure {
@@ -121,7 +114,7 @@ impl Transcribing for Transcribe_Data {
                         key.0,
                     )
                     .await
-                    .map_err(|e| BackendFailure::Live(e.to_string()))?
+                    .map_err(BackendFailure::Live)?
                     {
                         crate::live::Hearing::Whole(heard) => {
                             Ok(Transcription_Data::Heard(Heard {
@@ -198,9 +191,7 @@ impl Listening for Listen_Data {
         let listener_library::Protocol::OpenAiRealtimeTranscription(streaming) =
             self.backend.protocol.clone()
         else {
-            return Err(Failure(
-                "The backend does not support live transcription.".into(),
-            ));
+            return Err(Failure::LiveUnsupported);
         };
         let key = credential(&self.program, &self.backend)
             .await
@@ -209,11 +200,10 @@ impl Listening for Listen_Data {
             pcm: self.live_location.pcm_path(),
             end: self.live_location.end_path(),
             read_bytes: live_read_bytes(&self.live_format, &streaming)
-                .map_err(|_| Failure("The streaming format is invalid.".into()))?,
+                .map_err(|_| Failure::FormatInvalid)?,
             format: self.live_format,
             stall: Duration::from_secs(
-                u64::try_from(self.stall.0.0)
-                    .map_err(|_| Failure("The stall interval is invalid.".into()))?,
+                u64::try_from(self.stall.0.0).map_err(|_| Failure::StallInvalid)?,
             ),
         };
         let configuration = crate::live::Configuration {
@@ -223,11 +213,9 @@ impl Listening for Listen_Data {
             start: self.sample_position_option,
             segmenting: self.segmenting,
             reopenings: usize::try_from(self.reopenings.0)
-                .map_err(|_| Failure("The reopening count is invalid.".into()))?,
+                .map_err(|_| Failure::ReopeningsInvalid)?,
         };
-        let hearing = crate::live::run(source, configuration, key.0)
-            .await
-            .map_err(|e| Failure(e.to_string()))?;
+        let hearing = crate::live::run(source, configuration, key.0).await?;
         Ok(match hearing {
             crate::live::Hearing::Whole(heard) => Listening_Data::Heard(ListeningHeard {
                 text: Text(heard.text),
@@ -281,7 +269,7 @@ impl TranscribingSpan for TranscribeSpan_Data {
                 )
                 .await
                 .map_err(|_| BackendFailure::Timeout)?
-                .map_err(|error| BackendFailure::Live(error.to_string()))?;
+                .map_err(BackendFailure::Live)?;
                 Ok(SpanHeard {
                     text: Text(heard.text),
                     provider_id_option: heard.provider_id.map(ProviderId),

@@ -10,6 +10,9 @@ pub mod operations;
 #[allow(clippy::enum_variant_names)]
 #[path = "generated/previous.rs"]
 mod previous;
+// 1.2's store types, frozen; what 1.2 kept as 1.1.0 did is 1.1.0's.
+#[path = "generated/previous_1_2.rs"]
+mod previous_1_2;
 #[path = "generated/state.rs"]
 pub mod state;
 mod store;
@@ -44,6 +47,10 @@ pub enum Error {
     WrongState(JobId),
     InvalidConfiguration,
     UnknownBackend(listener_library::BackendName),
+    /// The words 1.2.0 showed, frozen beside the upgrade, did not decode.
+    WordingUnreadable,
+    /// The engine could not carry the 1.2 record into this format.
+    UpgradeFailed(matrix_engine::StorageFailure),
 }
 impl From<matrix_engine::Error> for Error {
     fn from(error: matrix_engine::Error) -> Self {

@@ -1,6 +1,7 @@
 use super::{CommitKind, Failure, Service};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
+use listener_library::Detail;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use tokio_tungstenite::{
@@ -20,16 +21,19 @@ impl Provider {
         // listen for the entire recording, however long the speaker takes.
         tokio::time::timeout(c.backend_timeout()?, Self::handshake(c, key))
             .await
-            .map_err(|_| Failure::Timeout)?
+            .map_err(|_| Failure::LiveDeadlineReached)?
     }
     async fn handshake(c: &Service<'_>, key: &str) -> Result<Self, Failure> {
-        let shortest = u128::try_from(c.streaming.shortest.0.0).map_err(|_| Failure::Audio)?
-            * u128::try_from(c.streaming.sample_rate.0).map_err(|_| Failure::Audio)?;
-        let shortest = usize::try_from(shortest.div_ceil(1000)).map_err(|_| Failure::Audio)?;
+        let shortest = u128::try_from(c.streaming.shortest.0.0)
+            .map_err(|_| Failure::LiveAudioUnreadable)?
+            * u128::try_from(c.streaming.sample_rate.0)
+                .map_err(|_| Failure::LiveAudioUnreadable)?;
+        let shortest =
+            usize::try_from(shortest.div_ceil(1000)).map_err(|_| Failure::LiveAudioUnreadable)?;
         let address = &c.backend.service_address.0;
         let uri: tokio_tungstenite::tungstenite::http::Uri =
-            address.parse().map_err(|_| Failure::Address)?;
-        let host = uri.host().ok_or(Failure::Address)?;
+            address.parse().map_err(|_| Failure::LiveAddressRefused)?;
+        let host = uri.host().ok_or(Failure::LiveAddressRefused)?;
         let local = host
             .trim_matches(['[', ']'])
             .parse::<std::net::IpAddr>()
@@ -40,19 +44,20 @@ impl Provider {
         ) || uri.authority().is_none_or(|a| a.as_str().contains('@'))
             || address.contains('#')
         {
-            return Err(Failure::Address);
+            return Err(Failure::LiveAddressRefused);
         }
         let mut request = address
             .as_str()
             .into_client_request()
-            .map_err(|_| Failure::Address)?;
+            .map_err(|_| Failure::LiveAddressRefused)?;
         request.headers_mut().insert(
             "Authorization",
-            HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| Failure::Address)?,
+            HeaderValue::from_str(&format!("Bearer {key}"))
+                .map_err(|_| Failure::LiveAddressRefused)?,
         );
         let (mut socket, _) = connect_async(request)
             .await
-            .map_err(|e| Failure::Network(e.to_string()))?;
+            .map_err(|e| Failure::Network(Detail(e.to_string())))?;
         let mut transcription = json!({"model":c.backend.model_name.0});
         let fields = transcription.as_object_mut().expect("object literal");
         if !c.backend.language.0.is_empty() {
@@ -79,33 +84,29 @@ impl Provider {
         socket
             .send(Message::Text(update.to_string()))
             .await
-            .map_err(|e| Failure::Network(e.to_string()))?;
+            .map_err(|e| Failure::Network(Detail(e.to_string())))?;
         loop {
             let message = socket
                 .next()
                 .await
-                .ok_or_else(|| {
-                    Failure::Network("The service closed while opening the session.".into())
-                })?
-                .map_err(|e| Failure::Network(e.to_string()))?;
+                .ok_or(Failure::ServiceClosedOpening)?
+                .map_err(|e| Failure::Network(Detail(e.to_string())))?;
             if let Message::Ping(bytes) = message {
                 socket
                     .send(Message::Pong(bytes))
                     .await
-                    .map_err(|e| Failure::Network(e.to_string()))?;
+                    .map_err(|e| Failure::Network(Detail(e.to_string())))?;
                 continue;
             }
             if matches!(message, Message::Pong(_)) {
                 continue;
             }
             if message.is_close() {
-                return Err(Failure::Network(
-                    "The service closed while opening the session.".into(),
-                ));
+                return Err(Failure::ServiceClosedOpening);
             }
             let value: Value =
-                serde_json::from_str(message.to_text().map_err(|_| Failure::Malformed)?)
-                    .map_err(|_| Failure::Malformed)?;
+                serde_json::from_str(message.to_text().map_err(|_| Failure::LiveEventMalformed)?)
+                    .map_err(|_| Failure::LiveEventMalformed)?;
             match value["type"].as_str() {
                 Some("session.updated")
                     if value.pointer("/session/type").and_then(Value::as_str)
@@ -117,7 +118,7 @@ impl Provider {
                         commits: VecDeque::new(),
                     });
                 }
-                Some("error") => return Err(Failure::Service(service_error(&value))),
+                Some("error") => return Err(service_error(&value)),
                 _ => {}
             }
         }
@@ -160,37 +161,36 @@ impl Provider {
         self.socket
             .send(Message::Text(value.to_string()))
             .await
-            .map_err(|e| Failure::Network(e.to_string()))
+            .map_err(|e| Failure::Network(Detail(e.to_string())))
     }
     pub(super) async fn event(&mut self) -> Result<Option<Event>, Failure> {
         let message = self
             .socket
             .next()
             .await
-            .ok_or_else(|| {
-                Failure::Network("The service closed before completing all segments.".into())
-            })?
-            .map_err(|e| Failure::Network(e.to_string()))?;
+            .ok_or(Failure::ServiceClosedSegments)?
+            .map_err(|e| Failure::Network(Detail(e.to_string())))?;
         if let Message::Ping(bytes) = message {
             self.socket
                 .send(Message::Pong(bytes))
                 .await
-                .map_err(|e| Failure::Network(e.to_string()))?;
+                .map_err(|e| Failure::Network(Detail(e.to_string())))?;
             return Ok(None);
         }
         if matches!(message, Message::Pong(_)) {
             return Ok(None);
         }
         if message.is_close() {
-            return Err(Failure::Network(
-                "The service closed before completing all segments.".into(),
-            ));
+            return Err(Failure::ServiceClosedSegments);
         }
-        let value: Value = serde_json::from_str(message.to_text().map_err(|_| Failure::Malformed)?)
-            .map_err(|_| Failure::Malformed)?;
+        let value: Value =
+            serde_json::from_str(message.to_text().map_err(|_| Failure::LiveEventMalformed)?)
+                .map_err(|_| Failure::LiveEventMalformed)?;
         match value["type"].as_str() {
             Some("input_audio_buffer.committed") => Ok(Some(Event::Committed(
-                self.commits.pop_front().ok_or(Failure::Malformed)?,
+                self.commits
+                    .pop_front()
+                    .ok_or(Failure::LiveEventMalformed)?,
                 string(&value, "item_id")?,
             ))),
             Some("conversation.item.input_audio_transcription.completed")
@@ -200,12 +200,12 @@ impl Provider {
                     string(&value, "item_id")?,
                     value["transcript"]
                         .as_str()
-                        .ok_or(Failure::Malformed)?
+                        .ok_or(Failure::LiveEventMalformed)?
                         .to_owned(),
                 )))
             }
             Some("conversation.item.input_audio_transcription.completed") => {
-                Err(Failure::Malformed)
+                Err(Failure::LiveEventMalformed)
             }
             Some("conversation.item.input_audio_transcription.failed") => Ok(Some(
                 Event::ItemFailed(string(&value, "item_id")?, service_error(&value)),
@@ -231,7 +231,7 @@ impl Provider {
                 };
                 match rejected {
                     Some(index) => Ok(Some(Event::CommitFailed(index, error))),
-                    None => Err(Failure::Service(error)),
+                    None => Err(error),
                 }
             }
             _ => Ok(None),
@@ -241,19 +241,21 @@ impl Provider {
 pub(super) enum Event {
     Committed(usize, String),
     Text(String, String),
-    ItemFailed(String, String),
-    CommitFailed(usize, String),
+    ItemFailed(String, Failure),
+    CommitFailed(usize, Failure),
 }
 fn string(v: &Value, key: &str) -> Result<String, Failure> {
     v[key]
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
-        .ok_or(Failure::Malformed)
+        .ok_or(Failure::LiveEventMalformed)
 }
-fn service_error(v: &Value) -> String {
+/// The service's own message, where it gave one; its rejection, where not.
+fn service_error(v: &Value) -> Failure {
     v.pointer("/error/message")
         .and_then(Value::as_str)
-        .unwrap_or("The service rejected the transcription session.")
-        .to_owned()
+        .map_or(Failure::SessionRejected, |message| {
+            Failure::Service(Detail(message.to_owned()))
+        })
 }

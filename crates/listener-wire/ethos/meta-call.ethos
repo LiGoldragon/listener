@@ -1,8 +1,8 @@
 Signal
-[ :shared_translator:[ Caller ]                         ; imports
+[ :shared_translator:[ Caller UserId ]                  ; imports
   :meta_signal_listener:MetaInput.Input
   :meta_signal_listener:MetaOutput.Output ]
 [ Call.{ Caller MetaInput } ]                          ; inputs
 [ Answered.MetaOutput                                  ; outputs
-  Failed.String ]
+  Refused.[ ForeignCaller.UserId Ownerless ] ]
 []                                                     ; types

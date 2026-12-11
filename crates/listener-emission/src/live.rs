@@ -7,35 +7,12 @@ mod source;
 
 use crate::{OnSampleClock, SamplePosition};
 use futures_util::StreamExt;
-use listener_library::{Backend, LiveFormat, Segmenting, Streaming, Term};
+use listener_library::{Backend, Failure, LiveFormat, Segmenting, Streaming, Term};
 use provider::{Event, Provider};
 use segment::{SegmentAction, Segmenter};
 use source::Reader;
 use std::{path::PathBuf, time::Duration};
 use tokio::time::Instant;
-
-#[derive(Debug)]
-pub enum Failure {
-    Audio,
-    Address,
-    Network(String),
-    Service(String),
-    Malformed,
-    Stall,
-    Timeout,
-}
-impl std::fmt::Display for Failure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Audio => f.write_str("The audio could not be read."),
-            Self::Address => f.write_str("The realtime service address is not allowed."),
-            Self::Network(s) | Self::Service(s) => f.write_str(s),
-            Self::Malformed => f.write_str("The realtime service returned a malformed event."),
-            Self::Stall => f.write_str("The live stream stopped growing before its end mark."),
-            Self::Timeout => f.write_str("The realtime transcription deadline was reached."),
-        }
-    }
-}
 
 #[derive(Clone)]
 pub struct Configuration {
@@ -57,7 +34,7 @@ impl Service<'_> {
             .ok()
             .filter(|seconds| *seconds > 0)
             .map(Duration::from_secs)
-            .ok_or(Failure::Timeout)
+            .ok_or(Failure::LiveDeadlineReached)
     }
 }
 pub enum Source {
@@ -95,7 +72,12 @@ struct Session<'a> {
 }
 impl Session<'_> {
     async fn recover(&mut self, mut failure: Failure) -> Result<(), Failure> {
-        while matches!(failure, Failure::Network(_)) && self.remaining_reopenings > 0 {
+        // A connection that broke, or that the service closed, is opened again.
+        while matches!(
+            failure,
+            Failure::Network(_) | Failure::ServiceClosedOpening | Failure::ServiceClosedSegments
+        ) && self.remaining_reopenings > 0
+        {
             self.remaining_reopenings -= 1;
             match Provider::open(&self.configuration, self.key).await {
                 Ok(mut connection) => match self.ledger.replay(&mut connection, self.chunk).await {
@@ -163,7 +145,7 @@ impl Session<'_> {
         };
         let deadline = Instant::now()
             .checked_add(self.configuration.backend_timeout()?)
-            .ok_or(Failure::Timeout)?;
+            .ok_or(Failure::LiveDeadlineReached)?;
         let outcome = tokio::time::timeout_at(deadline, async {
             if let Some((index, samples, len)) = final_commit
                 && let Err(error) = async {
@@ -183,7 +165,7 @@ impl Session<'_> {
             Ok(())
         })
         .await
-        .unwrap_or(Err(Failure::Timeout));
+        .unwrap_or(Err(Failure::LiveDeadlineReached));
         self.ledger.finish(joiner, outcome.err())
     }
 }
@@ -209,12 +191,13 @@ pub async fn run(source: Source, c: Configuration, key: String) -> Result<Hearin
     let first = match &c.start {
         Some(position) => position
             .preceding(c.streaming.sample_rate)
-            .ok_or(Failure::Audio)?,
+            .ok_or(Failure::LiveAudioUnreadable)?,
         None => 0,
     };
     let mut segmenter = Segmenter::new(reader.format(), &c.streaming, &c.segmenting, first)?;
-    let cadence =
-        Duration::from_millis(u64::try_from(c.streaming.chunk.0.0).map_err(|_| Failure::Audio)?);
+    let cadence = Duration::from_millis(
+        u64::try_from(c.streaming.chunk.0.0).map_err(|_| Failure::LiveAudioUnreadable)?,
+    );
     let input = reader.samples(cadence);
     tokio::pin!(input);
     let service = Service {
@@ -251,7 +234,7 @@ pub async fn transcribe_span(
     key: String,
 ) -> Result<Heard, Failure> {
     if samples.is_empty() {
-        return Err(Failure::Audio);
+        return Err(Failure::LiveAudioUnreadable);
     }
     let chunk = segment::chunk_samples(&streaming)?;
     let service = Service {
@@ -262,6 +245,6 @@ pub async fn transcribe_span(
     let session = Session::open(service, &key, reopenings, chunk).await?;
     match session.finish(Some((0, samples)), "").await? {
         Hearing::Whole(heard) => Ok(heard),
-        Hearing::Partial(partial) => Err(Failure::Service(partial.failure.0)),
+        Hearing::Partial(partial) => Err(partial.failure),
     }
 }

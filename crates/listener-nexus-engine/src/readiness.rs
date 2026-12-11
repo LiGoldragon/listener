@@ -2,6 +2,8 @@
 //! translator together and tells neither when the other has bound, so the
 //! Nexus watches its runtime directory and holds every emission, recovery's
 //! among them, until the translator's public socket listens.
+use listener_library::Detail;
+use listener_place::StartFailure;
 use rustix::fs::inotify;
 use std::{
     io,
@@ -60,14 +62,16 @@ impl TranslatorWatch {
 
     /// Watches on a thread of its own. A watch that fails is sent to
     /// `failed`, which ends the start.
-    pub fn spawn(self, failed: mpsc::UnboundedSender<io::Error>) -> TranslatorReadiness {
+    pub fn spawn(self, failed: mpsc::UnboundedSender<StartFailure>) -> TranslatorReadiness {
         let (ready, readiness) = watch::channel(false);
         std::thread::spawn(move || match self.wait() {
             Ok(()) => {
                 let _ = ready.send(true);
             }
             Err(error) => {
-                let _ = failed.send(error);
+                let _ = failed.send(StartFailure::TranslatorUnobservable(Detail(
+                    error.to_string(),
+                )));
             }
         });
         TranslatorReadiness(readiness)

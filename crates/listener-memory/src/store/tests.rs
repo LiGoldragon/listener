@@ -1,11 +1,19 @@
-use super::sample::configuration;
-use super::{Asserting as _, StagedMemory, StagingMemory};
+use super::sample::{configuration, configuration_1_1_0, wording};
+use super::upgrade::{Advancing as _, LEGACY, LEGACY_KEY};
+use super::{Asserting as _, STATE_FAMILY, STATE_KEY, STATE_TABLE, StagedMemory, StagingMemory};
 use crate::{
     CreatingMemory as _, Error, ExecutingMemory as _, InspectingMemory as _, MemoryDefinition,
-    OpeningMemory as _, operations, state,
+    OpeningMemory as _, operations, previous, previous_1_2, state,
+};
+use listener_emission::{
+    CheckingWording as _, DeliveryFailed_Data, InterruptionCause, Notice,
+    RecordingInterrupted_Data, Rendering as _,
 };
 use listener_library as library;
-use matrix_engine::{Engine, EngineOpen, SchemaVersion};
+use matrix_engine::{
+    Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition as _, RecordKey, SchemaVersion,
+    TableDescriptor,
+};
 use std::{env, fs, path::Path, process::Command};
 
 fn empty_record() -> state::Record {
@@ -181,4 +189,315 @@ fn a_held_store_is_refused_by_create_and_open_alike() {
     ));
     drop(memory);
     definition(directory.path()).open().unwrap();
+}
+
+/// The 1.2 record sits under the one key, as the 1.2 store kept it.
+impl EngineRecord for previous_1_2::Record {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(STATE_KEY)
+    }
+}
+
+/// A job as 1.1.0 kept it, heard once after three failed tries.
+fn job_1_1_0(id: &str) -> previous::Job {
+    let configuration = configuration_1_1_0();
+    let realtime = || previous::BackendName("realtime".into());
+    previous::Job {
+        job_id: previous::JobId(id.into()),
+        moment: previous::Moment(100),
+        state: previous::State::Delivered,
+        delivery: previous::Delivery::Kept,
+        backend_name_vector: vec![realtime()],
+        transcript_vector: vec![previous::Transcript {
+            backend_name: realtime(),
+            provider_id_option: None,
+            text: previous::Text("kept text".into()),
+        }],
+        try_vector: vec![
+            previous::Try {
+                backend_name: realtime(),
+                failing: previous::Failing::Unobserved(previous::Unobserved::Unanswered),
+            },
+            previous::Try {
+                backend_name: realtime(),
+                failing: previous::Failing::Unobserved(previous::Unobserved::Unsubmitted),
+            },
+            previous::Try {
+                backend_name: realtime(),
+                failing: previous::Failing::Failure(previous::Failure("closed".into())),
+            },
+        ],
+        handing_option: Some(previous::Handing::Kept),
+        audio_keeping: previous::AudioKeeping::Kept(previous::Directory("/a".into())),
+        live_location_option: None,
+        recording_settings: configuration.recording_settings,
+        imported_text: previous::ImportedText(None),
+    }
+}
+
+fn record_1_1_0() -> previous::Record {
+    previous::Record {
+        job_vector: vec![job_1_1_0("kept")],
+        configuration: configuration_1_1_0(),
+        delivery_claim: previous::DeliveryClaim(Some(previous::JobId("kept".into()))),
+    }
+}
+
+/// The tries of `job_1_1_0`, as the store keeps them now: each kept by name,
+/// the prose failure as `Described`.
+fn upgraded_tries() -> Vec<library::Try> {
+    let realtime = || library::BackendName("realtime".into());
+    vec![
+        library::Try {
+            backend_name: realtime(),
+            failing: library::Failing::Unobserved(nexus::Unobserved::Unanswered),
+        },
+        library::Try {
+            backend_name: realtime(),
+            failing: library::Failing::Unobserved(nexus::Unobserved::Unsubmitted),
+        },
+        library::Try {
+            backend_name: realtime(),
+            failing: library::Failing::Failure(library::Failure::Described(library::Detail(
+                "closed".into(),
+            ))),
+        },
+    ]
+}
+
+/// Writes `record` as 1.2.x kept it: Matrix format 1 in `listener.matrix`.
+fn write_1_2(directory: &Path, record: previous_1_2::Record) {
+    let descriptor = || {
+        TableDescriptor::<previous_1_2::Record>::new(
+            STATE_TABLE,
+            FamilyName::new(STATE_FAMILY),
+            previous_1_2::Record::schema_hash(),
+        )
+    };
+    let mut engine = Engine::open(
+        EngineOpen::new(directory.join("listener.matrix"), SchemaVersion::new(2))
+            .with_family(&descriptor()),
+    )
+    .unwrap();
+    let table = engine.register_table(descriptor()).unwrap();
+    let commit = engine.begin_atomic_commit().assert(table, record);
+    engine.commit_atomic(commit).unwrap();
+}
+
+#[test]
+fn a_1_2_store_is_upgraded_its_prose_described_and_its_words_those_1_2_0_showed() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut record = record_1_1_0().advance();
+    // A 1.2 try the translator could not read stays as it was.
+    record.job_vector[0].try_vector.push(previous_1_2::Try {
+        backend_name: previous::BackendName("realtime".into()),
+        failing: previous_1_2::Failing::Unobserved(previous_1_2::Unobserved::Rejected(
+            previous_1_2::Rejection::Undecodable,
+        )),
+    });
+    write_1_2(directory.path(), record);
+
+    let memory = definition(directory.path()).open().unwrap();
+    let upgraded = memory.inspect().unwrap();
+    assert_eq!(upgraded.configuration, configuration());
+    assert_eq!(upgraded.configuration.wording, wording());
+    let mut tries = upgraded_tries();
+    tries.push(library::Try {
+        backend_name: library::BackendName("realtime".into()),
+        failing: library::Failing::Unobserved(nexus::Unobserved::Rejected(
+            nexus::Rejection::Undecodable,
+        )),
+    });
+    let kept = &upgraded.job_vector[0];
+    assert_eq!(kept.try_vector, tries);
+    assert_eq!(kept.transcript_vector[0].text.0, "kept text");
+    assert_eq!(
+        kept.audio,
+        state::Audio::Kept(library::Directory("/a".into()))
+    );
+    assert_eq!(
+        upgraded.delivery_claim,
+        state::DeliveryClaim(Some(library::JobId("kept".into())))
+    );
+
+    // The record is kept in the current format: it opens as it is.
+    import(&memory, "later", "later text");
+    let written = memory.inspect().unwrap();
+    drop(memory);
+    let reopened = definition(directory.path()).open().unwrap();
+    assert_eq!(reopened.inspect().unwrap(), written);
+}
+
+#[test]
+fn a_1_1_0_row_is_read_through_1_2_into_the_current_record() {
+    let directory = tempfile::tempdir().unwrap();
+    let legacy = directory.path().join("listener.memory");
+    let kernel = matrix::Matrix::open_with_schema(
+        &legacy,
+        &matrix::Schema {
+            version: SchemaVersion::new(2),
+        },
+    )
+    .unwrap();
+    kernel
+        .write(|transaction| LEGACY.insert(transaction, LEGACY_KEY, &record_1_1_0()))
+        .unwrap();
+    drop(kernel);
+    let before = fs::read(&legacy).unwrap();
+
+    let memory = definition(directory.path()).open().unwrap();
+    let record = memory.inspect().unwrap();
+    assert_eq!(record.configuration, configuration());
+    assert_eq!(record.job_vector.len(), 1);
+    assert_eq!(record.job_vector[0].try_vector, upgraded_tries());
+    assert_eq!(
+        record.delivery_claim,
+        state::DeliveryClaim(Some(library::JobId("kept".into())))
+    );
+    // The 1.1.0 file is left as it was.
+    assert_eq!(fs::read(&legacy).unwrap(), before);
+}
+
+#[test]
+fn the_frozen_words_say_what_1_2_0_said() {
+    let wording = wording();
+    assert!(wording.fillable());
+    assert_eq!(wording.application_name.0.0.0, "Listener");
+    let said = |notice: Notice| {
+        let words = notice.rendered(&wording);
+        (words.notice_title.0.0, words.notice_body.0.0)
+    };
+    let job = || library::JobId("j1".into());
+    let attempt = |failing| {
+        Notice::BackendFailed(library::Try {
+            backend_name: library::BackendName("whisper".into()),
+            failing,
+        })
+    };
+    let pair = |title: &str, body: &str| (title.to_owned(), body.to_owned());
+    assert_eq!(
+        said(attempt(library::Failing::Failure(
+            library::Failure::DeadlineReached
+        ))),
+        pair(
+            "Transcription attempt failed",
+            "whisper: The transcription deadline was reached."
+        )
+    );
+    assert_eq!(
+        said(attempt(library::Failing::Failure(
+            library::Failure::ServiceStatus(503)
+        ))),
+        pair(
+            "Transcription attempt failed",
+            "whisper: The transcription service returned HTTP 503."
+        )
+    );
+    assert_eq!(
+        said(attempt(library::Failing::Failure(
+            library::Failure::Service(library::Detail("quota".into()))
+        ))),
+        pair("Transcription attempt failed", "whisper: quota")
+    );
+    assert_eq!(
+        said(attempt(library::Failing::Unobserved(
+            nexus::Unobserved::Unanswered
+        ))),
+        pair(
+            "Transcription attempt failed",
+            "whisper: The translator gave no outcome."
+        )
+    );
+    assert_eq!(
+        said(Notice::Exhausted(job())),
+        pair(
+            "No transcription was returned",
+            "The audio for job j1 remains available under its retention policy."
+        )
+    );
+    assert_eq!(
+        said(Notice::Copied(job())),
+        pair("Text copied", "Job j1 is on the clipboard.")
+    );
+    for (delivery, title) in [
+        (library::Delivery::Pasted, "Paste outcome"),
+        (library::Delivery::Copied, "Copy outcome"),
+        (library::Delivery::Kept, "Delivery outcome"),
+    ] {
+        assert_eq!(
+            said(Notice::DeliveryFailed(DeliveryFailed_Data {
+                job_id: job(),
+                delivery,
+                failing: library::Failing::Failure(library::Failure::ProgramEnded(
+                    library::Detail("exit status: 1".into())
+                )),
+            })),
+            pair(
+                title,
+                "Job j1: The desktop program ended with exit status: 1."
+            )
+        );
+    }
+    assert_eq!(
+        said(Notice::RecordingInterrupted(RecordingInterrupted_Data {
+            job_id: job(),
+            interruption_cause: InterruptionCause::Unwritable,
+        })),
+        pair(
+            "Recording interrupted",
+            "Job j1: The recording could not be written in full."
+        )
+    );
+}
+
+#[test]
+fn a_wording_with_a_slot_its_phrase_cannot_fill_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let memory = definition(directory.path())
+        .create(configuration())
+        .unwrap();
+    let mut unfillable = wording();
+    // A copied job has no HTTP status.
+    unfillable
+        .notice_wording
+        .text_copied
+        .0
+        .body
+        .0
+        .0
+        .push(library::Part::StatusSlot);
+    let refused = execute(
+        &memory,
+        operations::Input::Apply(meta_signal_listener::Set::Wording(unfillable.clone())),
+        300,
+        None,
+    );
+    assert!(matches!(
+        refused.output,
+        operations::Output::Applying(operations::Applying::InvalidValue)
+    ));
+    assert_eq!(memory.inspect().unwrap().configuration, configuration());
+
+    let mut reworded = wording();
+    reworded.application_name =
+        library::ApplicationName(library::Words(library::Text("Hearing".into())));
+    let applied = execute(
+        &memory,
+        operations::Input::Apply(meta_signal_listener::Set::Wording(reworded.clone())),
+        300,
+        None,
+    );
+    assert!(matches!(
+        applied.output,
+        operations::Output::Applying(operations::Applying::Applied(_))
+    ));
+    assert_eq!(memory.inspect().unwrap().configuration.wording, reworded);
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut brought = configuration();
+    brought.wording = unfillable;
+    assert!(matches!(
+        definition(elsewhere.path()).create(brought),
+        Err(Error::InvalidConfiguration)
+    ));
 }

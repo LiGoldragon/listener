@@ -8,7 +8,7 @@ use std::collections::HashMap;
 enum Answer {
     Pending(Vec<i16>),
     Completed { id: String, text: String },
-    Rejected(String),
+    Rejected(Failure),
 }
 struct Span {
     range: SampleSpan,
@@ -30,11 +30,11 @@ impl Ledger {
         kind: CommitKind,
     ) -> Result<usize, Failure> {
         let index = self.spans.len();
-        let count = i64::try_from(self.tail.len()).map_err(|_| Failure::Audio)?;
+        let count = i64::try_from(self.tail.len()).map_err(|_| Failure::LiveAudioUnreadable)?;
         self.spans.push(Span {
             range: SampleSpan {
                 sample_rate: rate,
-                first: First(i64::try_from(first).map_err(|_| Failure::Audio)?),
+                first: First(i64::try_from(first).map_err(|_| Failure::LiveAudioUnreadable)?),
                 count: Count(count),
             },
             kind,
@@ -45,9 +45,12 @@ impl Ledger {
     }
 
     fn answer(&mut self, index: usize, answer: Answer) -> Result<(), Failure> {
-        let span = self.spans.get_mut(index).ok_or(Failure::Malformed)?;
+        let span = self
+            .spans
+            .get_mut(index)
+            .ok_or(Failure::LiveEventMalformed)?;
         if !matches!(span.answer, Answer::Pending(_)) {
-            return Err(Failure::Malformed);
+            return Err(Failure::LiveEventMalformed);
         }
         span.answer = answer;
         self.pending -= 1;
@@ -57,16 +60,22 @@ impl Ledger {
         match event {
             Event::Committed(index, id) => {
                 if self.acknowledged.insert(id, index).is_some() {
-                    return Err(Failure::Malformed);
+                    return Err(Failure::LiveEventMalformed);
                 }
                 Ok(())
             }
             Event::Text(id, text) => {
-                let index = self.acknowledged.remove(&id).ok_or(Failure::Malformed)?;
+                let index = self
+                    .acknowledged
+                    .remove(&id)
+                    .ok_or(Failure::LiveEventMalformed)?;
                 self.answer(index, Answer::Completed { id, text })
             }
             Event::ItemFailed(id, reason) => {
-                let index = self.acknowledged.remove(&id).ok_or(Failure::Malformed)?;
+                let index = self
+                    .acknowledged
+                    .remove(&id)
+                    .ok_or(Failure::LiveEventMalformed)?;
                 self.answer(index, Answer::Rejected(reason))
             }
             Event::CommitFailed(index, reason) => self.answer(index, Answer::Rejected(reason)),
@@ -104,20 +113,20 @@ impl Ledger {
         {
             return Err(reason);
         }
-        let last = &self.spans.last().ok_or(Failure::Malformed)?.range;
+        let last = &self.spans.last().ok_or(Failure::LiveEventMalformed)?.range;
         let remaining = SamplePosition {
             sample_rate: last.sample_rate,
             first: First(
                 last.first
                     .0
                     .checked_add(last.count.0)
-                    .ok_or(Failure::Audio)?,
+                    .ok_or(Failure::LiveAudioUnreadable)?,
             ),
         };
         let mut segments = self.segments();
         segments.push(SegmentResult::Remaining(remaining));
         Ok(Hearing::Partial(Incomplete {
-            failure: listener_library::Failure(reason.to_string()),
+            failure: reason,
             segment_result_vector: segments,
         }))
     }
@@ -136,13 +145,13 @@ impl Ledger {
                     .iter()
                     .any(|s| matches!(s.answer, Answer::Completed { .. }))
             {
-                return Err(interruption.unwrap_or(Failure::Malformed));
+                return Err(interruption.unwrap_or(Failure::LiveEventMalformed));
             }
             let why = rejected
-                .or_else(|| interruption.map(|e| e.to_string()))
-                .ok_or(Failure::Malformed)?;
+                .or(interruption)
+                .ok_or(Failure::LiveEventMalformed)?;
             return Ok(Hearing::Partial(Incomplete {
-                failure: listener_library::Failure(why),
+                failure: why,
                 segment_result_vector: self.segments(),
             }));
         }
@@ -163,7 +172,7 @@ impl Ledger {
             .into_iter()
             .map(|s| match s.answer {
                 Answer::Completed { text, .. } => Ok(text),
-                _ => Err(Failure::Malformed),
+                _ => Err(Failure::LiveEventMalformed),
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Hearing::Whole(Heard {

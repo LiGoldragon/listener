@@ -34,7 +34,7 @@ impl Reader {
         match &mut self.source {
             Source::Replay(replay) => match replay.receiver.recv().await {
                 Some(Ok(samples)) => Ok(Reading::Samples(samples)),
-                Some(Err(())) => Err(Failure::Audio),
+                Some(Err(())) => Err(Failure::LiveAudioUnreadable),
                 None => Ok(Reading::End),
             },
             Source::Growing {
@@ -46,17 +46,20 @@ impl Reader {
             } => {
                 let ended = tokio::fs::try_exists(end)
                     .await
-                    .map_err(|_| Failure::Audio)?;
+                    .map_err(|_| Failure::LiveAudioUnreadable)?;
                 if self.file.is_none() {
                     match File::open(pcm).await {
                         Ok(f) => self.file = Some(f),
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(_) => return Err(Failure::Audio),
+                        Err(_) => return Err(Failure::LiveAudioUnreadable),
                     }
                 }
                 if let Some(file) = &mut self.file {
                     let mut bytes = vec![0; (*read_bytes).max(4)];
-                    let n = file.read(&mut bytes).await.map_err(|_| Failure::Audio)?;
+                    let n = file
+                        .read(&mut bytes)
+                        .await
+                        .map_err(|_| Failure::LiveAudioUnreadable)?;
                     if n > 0 {
                         self.growth = Instant::now();
                         self.partial.extend_from_slice(&bytes[..n]);
@@ -85,10 +88,10 @@ impl Reader {
                     {
                         Ok(Reading::End)
                     } else {
-                        Err(Failure::Audio)
+                        Err(Failure::LiveAudioUnreadable)
                     }
                 } else if self.growth.elapsed() >= *stall {
-                    Err(Failure::Stall)
+                    Err(Failure::StreamStalled)
                 } else {
                     Ok(Reading::Waiting(
                         stall.saturating_sub(self.growth.elapsed()),

@@ -1,11 +1,12 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
-    ValidatingConfiguration, ViewingJob, operations, state,
+    ValidatingConfiguration, ViewingJob, operations, previous_1_2, state,
 };
 use listener_library::Configuration;
 use matrix_engine::{
-    Engine, EngineOpen, EngineRecord, FamilyName, QueryPlan, RecordKey, SchemaHash, SchemaVersion,
-    TableDescriptor, TableName, TableReference,
+    Decision, Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
+    MatrixVersion, QueryPlan, RecordKey, SchemaHash, SchemaVersion, TableDescriptor, TableName,
+    TableReference, UpgradeFrom, UpgradeOutcome,
 };
 use signal_listener::JobChange;
 use std::{
@@ -21,7 +22,10 @@ mod upgrade;
 /// The kernel schema the 1.1.0 file already holds. The kernel cannot restamp
 /// it, so it stays 2 for good; the state evolves by its family instead.
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(2);
+/// The table the state family lives in, named when it was first kept; each
+/// format of the family is upgraded in place, so the name stays.
 const STATE_TABLE: TableName = TableName::new("listener_state_v1");
+const STATE_FAMILY: &str = "listener-state";
 const STATE_KEY: &str = "state";
 
 /// The Matrix keeps one record, under one key.
@@ -36,19 +40,57 @@ trait Familial: Sized {
     fn descriptor() -> TableDescriptor<Self>;
 }
 
+/// The record since 1.3.0: typed failures, and the Wording in its
+/// configuration.
+impl MatrixDefinition for state::Record {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(2)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("listener-state-v2")
+    }
+}
+
+/// The record 1.2.x kept: failures as prose, and no Wording.
+impl MatrixDefinition for previous_1_2::Record {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(1)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("listener-state-v1")
+    }
+}
+
+/// Every value kept, each prose failure as `Described`; the Wording is the
+/// words 1.2.0 showed. Refused, the 1.2 record stands as it was.
+impl UpgradeFrom<previous_1_2::Record> for state::Record {
+    type Refusal = upgrade::Unworded;
+
+    fn upgrade_from(before: previous_1_2::Record) -> Decision<Self, Self::Refusal> {
+        use upgrade::Rewording as _;
+        match upgrade::wording_1_2() {
+            Ok(wording) => Decision::Ready(before.reworded(wording)),
+            Err(unworded) => Decision::Refused(unworded),
+        }
+    }
+}
+
 impl Familial for state::Record {
     fn descriptor() -> TableDescriptor<Self> {
         TableDescriptor::new(
             STATE_TABLE,
-            FamilyName::new("listener-state"),
-            SchemaHash::for_label("listener-state-v1"),
+            FamilyName::new(STATE_FAMILY),
+            Self::schema_hash(),
         )
+        .with_predecessor::<previous_1_2::Record>()
     }
 }
 
 /// Component-owned database identity: the path of the Matrix file,
-/// `listener.matrix`. A 1.1.0 store, `listener.memory` beside it, is upgraded
-/// when this is opened.
+/// `listener.matrix`. A 1.2 record in it, or a 1.1.0 store, `listener.memory`
+/// beside it, is upgraded when this is opened.
 pub struct MemoryDefinition {
     pub path: PathBuf,
 }
@@ -101,11 +143,19 @@ trait Opening: Sized {
 }
 
 impl Opening for Opened {
+    /// The state family registered, its 1.2 record upgraded where the store
+    /// keeps one.
     fn at(path: &Path) -> Result<Self, Error> {
         let mut engine = Engine::open(
             EngineOpen::new(path, SCHEMA_VERSION).with_family(&state::Record::descriptor()),
         )?;
-        let table = engine.register_table(state::Record::descriptor())?;
+        let table =
+            match engine.upgrade_table::<previous_1_2::Record, _>(state::Record::descriptor()) {
+                UpgradeOutcome::Upgraded(receipt) => receipt.table(),
+                UpgradeOutcome::AlreadyCurrent(table) => table,
+                UpgradeOutcome::Refused(_) => return Err(Error::WordingUnreadable),
+                UpgradeOutcome::Failed(failure) => return Err(Error::UpgradeFailed(failure)),
+            };
         Ok(Self { engine, table })
     }
 }
@@ -147,12 +197,19 @@ trait Importing {
 }
 
 impl Importing for Opened {
+    /// Through 1.2's types, then into the current ones with the words 1.2.0
+    /// showed.
     fn legacy(&self) -> Result<Option<state::Record>, Error> {
-        Ok(self
+        use upgrade::{Advancing as _, Rewording as _};
+        let Some(row) = self
             .engine
             .storage_reader()
             .read(|transaction| upgrade::LEGACY.get(transaction, upgrade::LEGACY_KEY))?
-            .map(upgrade::Upgrading::upgrade))
+        else {
+            return Ok(None);
+        };
+        let wording = upgrade::wording_1_2().map_err(|_| Error::WordingUnreadable)?;
+        Ok(Some(row.advance().reworded(wording)))
     }
 }
 

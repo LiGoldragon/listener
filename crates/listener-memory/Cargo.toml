@@ -1,6 +1,6 @@
 [package]
 name = "listener-memory"
-version = "1.2.2"
+version.workspace = true
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -10,17 +10,24 @@ build = "build.rs"
 
 [features]
 default = []
-datom = ["dep:datom-codec", "listener-library/datom", "signal-listener/datom", "meta-signal-listener/datom"]
+datom = ["signal-listener/datom", "meta-signal-listener/datom"]
 
 [dependencies]
-listener-library.workspace = true
+# The upgrade decodes the words 1.2.0 showed from their frozen datom.
+listener-library = { workspace = true, features = ["datom"] }
+listener-emission = { path = "../listener-emission" }
 signal-listener.workspace = true
 meta-signal-listener.workspace = true
 matrix-engine.workspace = true
 nexus.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-datom-codec = { workspace = true, optional = true }
+datom-codec.workspace = true
+protos.workspace = true
 tempfile = "3"
+
+[dev-dependencies]
+# The kernel the engine is built on, to write a row as the 1.1.0 store held it.
+matrix = { git = "https://github.com/LiGoldragon/matrix.git", rev = "403422674d4dfe6e1f5a20a5b1f327dd3ea53535" }
 
 [build-dependencies]
 ethos-zero.workspace = true

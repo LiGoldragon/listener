@@ -1,6 +1,6 @@
 [package]
 name = "listener-entry"
-version = "1.2.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,6 +14,7 @@ workspace = true
 base64.workspace = true
 datom-codec.workspace = true
 listener-emission = { path = "../listener-emission", features = ["emitting"] }
+listener-library.workspace = true
 listener-place = { path = "../listener-place", features = ["datom"] }
 listener-wire = { path = "../listener-wire", features = ["datom"] }
 protos.workspace = true

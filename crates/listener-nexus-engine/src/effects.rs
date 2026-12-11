@@ -32,6 +32,9 @@ pub struct Effects {
     /// reads; the per-job timers bound the operations around the call.
     pub frame_deadline: Duration,
     pub desktop: Mutex<()>,
+    /// The words a notice is said in: the Wording kept, which the owner
+    /// replaces when it is set.
+    pub wording: watch::Sender<Wording>,
 }
 pub struct HearingWork {
     pub program: Program,
@@ -91,9 +94,11 @@ impl Effects {
     }
 }
 impl Notifying for Effects {
+    /// The notice is said in the words kept when it is sent.
     async fn notify(&self, notice: Notice, deadline: DesktopDeadline) {
+        let words = notice.rendered(&self.wording.borrow());
         let _ = self
-            .before_deadline(Emission::Notify(notice), deadline.0)
+            .before_deadline(Emission::Notify(words), deadline.0)
             .await;
     }
 }

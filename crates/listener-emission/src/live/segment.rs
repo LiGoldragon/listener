@@ -26,14 +26,16 @@ impl Segmenter {
         let in_rate = u64::try_from(format.sample_rate.0)
             .ok()
             .filter(|v| *v > 0)
-            .ok_or(Failure::Audio)?;
+            .ok_or(Failure::LiveAudioUnreadable)?;
         let out_rate = u64::try_from(stream.sample_rate.0)
             .ok()
             .filter(|v| *v > 0)
-            .ok_or(Failure::Audio)?;
-        let output_rate_usize = usize::try_from(out_rate).map_err(|_| Failure::Audio)?;
-        let pause_ms = usize::try_from(s.pause.0.0).map_err(|_| Failure::Audio)?;
-        let longest_seconds = usize::try_from(s.longest.0.0).map_err(|_| Failure::Audio)?;
+            .ok_or(Failure::LiveAudioUnreadable)?;
+        let output_rate_usize =
+            usize::try_from(out_rate).map_err(|_| Failure::LiveAudioUnreadable)?;
+        let pause_ms = usize::try_from(s.pause.0.0).map_err(|_| Failure::LiveAudioUnreadable)?;
+        let longest_seconds =
+            usize::try_from(s.longest.0.0).map_err(|_| Failure::LiveAudioUnreadable)?;
 
         Ok(Self {
             in_rate,
@@ -46,11 +48,11 @@ impl Segmenter {
             quiet: 10f32.powf(s.quiet.0.0 as f32 / 20.),
             pause: pause_ms
                 .checked_mul(output_rate_usize)
-                .ok_or(Failure::Audio)?
+                .ok_or(Failure::LiveAudioUnreadable)?
                 / 1000,
             longest: longest_seconds
                 .checked_mul(output_rate_usize)
-                .ok_or(Failure::Audio)?,
+                .ok_or(Failure::LiveAudioUnreadable)?,
             append_samples: chunk_samples(stream)?,
             audio: vec![],
             length: 0,
@@ -123,10 +125,10 @@ pub(super) enum SegmentAction {
 }
 
 pub(super) fn chunk_samples(stream: &Streaming) -> Result<usize, Failure> {
-    let ms = usize::try_from(stream.chunk.0.0).map_err(|_| Failure::Audio)?;
-    let rate = usize::try_from(stream.sample_rate.0).map_err(|_| Failure::Audio)?;
+    let ms = usize::try_from(stream.chunk.0.0).map_err(|_| Failure::LiveAudioUnreadable)?;
+    let rate = usize::try_from(stream.sample_rate.0).map_err(|_| Failure::LiveAudioUnreadable)?;
     if ms == 0 || rate == 0 {
-        return Err(Failure::Audio);
+        return Err(Failure::LiveAudioUnreadable);
     }
-    Ok((ms.checked_mul(rate).ok_or(Failure::Audio)? / 1000).max(1))
+    Ok((ms.checked_mul(rate).ok_or(Failure::LiveAudioUnreadable)? / 1000).max(1))
 }

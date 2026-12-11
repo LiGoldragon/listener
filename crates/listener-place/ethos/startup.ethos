@@ -1,7 +1,10 @@
 Library
-[ :listener_library:Configuration ]
+[ :listener_library:Configuration :listener_library:Detail ]
 [ Startup.[ Create.{ PublicationCapacity Configuration }
             Open.PublicationCapacity ]
-  PublicationCapacity.Integer ]
+  PublicationCapacity.Integer
+  StartFailure.[ StartupUnreadable StartupInvalid.Detail BootstrapUnreadable.Detail
+    AdmissionInvalid.Detail RuntimeForeign StoreRefused.Detail
+    TranslatorUnobservable.Detail PeerCredentialsUnreadable.Detail Io.Detail ] ]
 []
 []

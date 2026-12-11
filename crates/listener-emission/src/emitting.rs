@@ -6,7 +6,7 @@ use crate::{
     Copying_Data, Emission, Listening_Data, Notifying_Data, Outcome, Pasting_Data,
     SpanTranscription_Data, Transcription_Data,
 };
-use listener_library::Failure;
+use listener_library::{Detail, Failure};
 use std::future::Future;
 
 /// A body is driven to its end on a runtime built for the one emission.
@@ -20,7 +20,7 @@ impl<Success, Body: Future<Output = Result<Success, Failure>>> Driving<Success> 
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|error| Failure(format!("Could not build the emission runtime: {error}")))?;
+            .map_err(|error| Failure::RuntimeUnbuilt(Detail(error.to_string())))?;
         runtime.block_on(self)
     }
 }
@@ -67,8 +67,8 @@ impl translator_contract::Emittable for Emission {
                     .driven()
                     .map_or_else(Copying_Data::Failure, |()| Copying_Data::Copied),
             ),
-            Self::Notify(notice) => Outcome::Notifying(
-                notice
+            Self::Notify(words) => Outcome::Notifying(
+                words
                     .clone()
                     .notify()
                     .driven()

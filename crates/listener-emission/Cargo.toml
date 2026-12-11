@@ -1,6 +1,6 @@
 [package]
 name = "listener-emission"
-version = "1.2.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -14,7 +14,7 @@ datom = ["dep:datom-codec", "listener-library/datom"]
 # How each emission is carried out in the world: the translator's end. The
 # Nexus takes the vocabulary alone and links none of these.
 emitting = [
-  "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording", "dep:nexus",
+  "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording",
   "dep:ogg", "dep:rustls", "dep:serde_json", "dep:signal", "dep:tokio", "dep:tokio-rustls",
   "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq", "dep:webpki-roots", "dep:zbus",
 ]
@@ -27,7 +27,7 @@ base64 = { workspace = true, optional = true }
 futures-util = { workspace = true, features = ["sink", "std"], optional = true }
 listener-place = { path = "../listener-place", optional = true }
 listener-recording = { path = "../listener-recording", optional = true }
-nexus = { workspace = true, optional = true }
+nexus.workspace = true
 ogg = { version = "0.9", optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 serde_json = { version = "1", optional = true }

@@ -1,5 +1,74 @@
 # Upgrades
 
+## 1.3.0 — the words are data: the Wording, typed failures and typed refusals
+
+On listener-library 0.4.0 (25e2d2b), signal-listener 1.0.4 (3ae9093) and
+meta-signal-listener 1.2.0 (a947283); every other pin is 1.2's. Every crate
+of the workspace is 1.3.0, `listener-recording` among them though its source
+did not change: the version is now written once, in the workspace's
+`[workspace.package]`, and every crate takes it, so every binary built from
+the source carries the release's number. 1.2.2 and 1.2.3 renumbered only the
+crate whose source changed, and the engine of 1.2.2, rebuilt on the changed
+memory crate, was still numbered 1.2.0 (audit sgav). The notes of 1.2.1 and
+1.2.2 below are corrected after the same audit.
+
+No sentence a person reads is written in the code any more.
+
+- **The Wording.** The Nexus keeps the words of every notification in its
+  `Configuration`, whose last field is now a `Wording`: the application name,
+  a title and a body for each notice, a phrase for each failure, for each way
+  the translator went unobserved, and for each interruption. A phrase is a
+  list of parts, fixed `Said.«…»` words and the slots `JobSlot`,
+  `BackendSlot`, `FailureSlot`, `DetailSlot` and `StatusSlot`, which the
+  Nexus fills when it renders. It is set while the Nexus runs with
+  `listener-meta 'Configure.Wording.{ … }'`, kept in the Matrix, and the next
+  notification is said in it. A phrase holding a slot its context cannot fill
+  (a job where there is no job, a status where there is no status, any slot in
+  an Unobserved or interruption phrase) is refused as `InvalidValue` when it
+  is set, and a `Create` that brings one in is refused.
+- **Typed failures.** A body returns the typed `Failure` arm where it wrote a
+  sentence; words from the world (an OS error, a provider's message, an exit
+  status) are its `Detail`. The Nexus stores the typed failure in the job's
+  tries and renders it with the failure's phrase when it notifies. A
+  provider's own rejection message is `Service.«…»`; a rejection without one
+  is `SessionRejected`. A service that closes while opening the session or
+  before its segments end is retried as a broken connection was.
+- **Notify carries the finished words.** `Notify.{ ApplicationName
+  NoticeTitle NoticeBody }`: the Nexus renders the `Notice` with its Wording
+  and the translator shows what it is given. The translator still escapes the
+  body's markup characters.
+- **Typed refusals.** `listener-wire`'s two call answers are
+  `Answered` or `Refused.[ ForeignCaller.UserId Ownerless ]`, where they were
+  `Answered` or `Failed.String`. A meta call from another user is refused
+  `ForeignCaller.<user id>`, and one the Nexus cannot hand its owner
+  `Ownerless`. The translator answers the client with the refusal's datom as
+  its failure, and the client exits 1.
+- **Typed start failures.** `listener-nexus` and `listener-nexus-engine` print
+  what stops them on standard error as a `StartFailure` datom, such as
+  `RuntimeForeign`, or `StoreRefused` with the store's error as its detail,
+  and exit 1; the engine prints a meta peer it cannot identify the same way,
+  `PeerCredentialsUnreadable`, and goes on. The arms are in
+  `listener-place`'s `startup.ethos`.
+
+The Matrix format changed: the record is format 2 (schema
+`listener-state-v2`), in the same table. A store written by 1.2.x is upgraded
+when it is opened: its record is read with the frozen 1.2 types, every job and
+setting kept, each failure it kept as prose becoming `Described.«…»`, and its
+configuration given the words 1.2.0 showed, frozen in
+`crates/listener-memory/upgrade/wording-1.2.datom`. A 1.1.0 store is read
+through the 1.2 types the same way. 1.2.x cannot read a store 1.3.0 has
+opened.
+
+For an operator:
+
+- A `Create.{ <capacity> <configuration> }` startup datom gives the
+  configuration's `Wording` as its last field. To keep the words 1.2.0
+  showed, copy `crates/listener-memory/upgrade/wording-1.2.datom` there.
+- An existing store needs nothing: `Open` upgrades it and takes the 1.2.0
+  words. Change them afterwards with `Configure.Wording`.
+- Deploy the Nexus, the translator and the clients together: the emission,
+  the call answers and the stored format changed.
+
 ## 1.2.3 — no emission before the translator listens
 
 The pair launcher starts the Nexus and the translator together and tells
@@ -18,9 +87,12 @@ Only `listener-nexus-engine` changes, to 1.2.3; the stored format is unchanged.
 
 The upgrade reads a 1.1.0 row with Listener 1.1.0's own types, declared in
 `previous.ethos` and importing nothing, and converts them field by field into
-the current types: every struct field is named and no enum match has a
-wildcard arm, so a later change to a current type breaks the upgrade at
-compile time instead of misreading the old row. The stored format is
+the current types: every struct field is named and no match over a frozen
+enum has a wildcard arm, so a field or an arm removed or renamed in a current
+type, or a field added to a current struct, breaks the upgrade at compile time
+instead of misreading the old row. An arm added to a current enum does not,
+since no old row holds it. (This guarantee is stated as corrected in 1.3.0,
+after audit sgav.) The stored format is
 unchanged. The 1.1.0 store fixture, its writer and the tests that read it
 moved to listener-tests. Only `listener-memory` changes, to 1.2.2; the other
 crates stay at 1.2.0.
@@ -28,9 +100,11 @@ crates stay at 1.2.0.
 ## 1.2.1 — the single crate from before version 1 is removed
 
 The root `src/` and `tests/` held the single crate Listener was before its
-workspace. Nothing built from them or read them: the root `Cargo.toml` is a
-virtual workspace, and `Cargo.nix` and the flake take only `crates/`. They are
-removed. No crate changes, so every crate stays at 1.2.0 and nothing is rebuilt.
+workspace. Nothing built from them: the root `Cargo.toml` is a virtual workspace,
+and no crate's source is under them. They are removed. No crate changes, so
+every crate stays at 1.2.0 and every package builds byte for byte as before;
+the checks that copy the whole tree (the Cargo.nix regeneration check and the
+aggregate check) are rebuilt. (Corrected in 1.3.0, after audit sgav.)
 
 ## 1.2.0 — d827 and the train: the pair launcher, calls that carry their caller, the store in a Matrix
 

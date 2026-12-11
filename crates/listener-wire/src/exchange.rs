@@ -4,11 +4,19 @@
 //! The query of every exchange is the Call with its Caller: `public_call::Input`
 //! on the public socket, `meta_call::Input` on the meta socket. Each greets
 //! with the digest of its own authored source.
+//!
+//! A call the Nexus refuses before it reaches its contract is a typed
+//! refusal, `Refused`; the translator hands it on as its datom, which the
+//! client prints as it prints any answer. Enveloping a call and reading its
+//! answer are the translator's end of the wire, built with `datom`.
 
 use crate::{meta_call, public_call};
-use shared_translator::Caller;
 use signal::Contracted;
-use translator_contract::{Answered, Enveloping, NexusFailure};
+#[cfg(feature = "datom")]
+use {
+    shared_translator::Caller,
+    translator_contract::{Answered, Enveloping, NexusFailure},
+};
 
 /// The authored source of the public call contract, whose digest greets the
 /// public socket.
@@ -26,6 +34,7 @@ impl Contracted for meta_call::Input {
     const CONTRACT_SOURCE: &'static str = META_CALL_ETHOS;
 }
 
+#[cfg(feature = "datom")]
 impl Enveloping for public_call::Input {
     type Caller = Caller;
     type Input = signal_listener::Input;
@@ -39,17 +48,32 @@ impl Enveloping for public_call::Input {
     }
 }
 
+/// A refusal, as the datom it is written as.
+#[cfg(feature = "datom")]
+trait Datom {
+    fn datom(&self) -> String;
+}
+#[cfg(feature = "datom")]
+impl<Refusal: datom_codec::Datomizable> Datom for Refusal {
+    fn datom(&self) -> String {
+        use protos::{Protosizable, Textualizable};
+        self.datomize(Vec::new()).protosize().textualize()
+    }
+}
+
+#[cfg(feature = "datom")]
 impl Answered for public_call::Output {
     type Output = signal_listener::Output;
 
     fn answered(response: Self) -> Result<Self::Output, NexusFailure> {
         match response {
             Self::Answered(output) => Ok(output),
-            Self::Failed(message) => Err(NexusFailure(message)),
+            Self::Refused(refusal) => Err(NexusFailure(refusal.datom())),
         }
     }
 }
 
+#[cfg(feature = "datom")]
 impl Enveloping for meta_call::Input {
     type Caller = Caller;
     type Input = meta_signal_listener::Input;
@@ -63,13 +87,14 @@ impl Enveloping for meta_call::Input {
     }
 }
 
+#[cfg(feature = "datom")]
 impl Answered for meta_call::Output {
     type Output = meta_signal_listener::Output;
 
     fn answered(response: Self) -> Result<Self::Output, NexusFailure> {
         match response {
             Self::Answered(output) => Ok(output),
-            Self::Failed(message) => Err(NexusFailure(message)),
+            Self::Refused(refusal) => Err(NexusFailure(refusal.datom())),
         }
     }
 }

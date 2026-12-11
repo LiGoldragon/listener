@@ -1,4 +1,4 @@
-# Listener 1.2: one recording, two readers
+# Listener 1.3: one recording, two readers
 
 A press asks the Nexus owner to turn the current recording on or off. The
 owner serializes Matrix transitions, not microphone I/O, network requests,
@@ -8,13 +8,13 @@ press need not wait for its audio to finish syncing or for text to arrive.
 
 | Part | Responsibility |
 | --- | --- |
-| `listener-library`, `signal-listener`, `meta-signal-listener` | Shared values, ordinary operations, and runtime settings. |
-| `listener-place` | The startup datom (`Create`, `Open`), the store's file name, the audio and live-file paths, and the runtime directory kept private to its user. |
-| `listener-wire` | The Nexus's two call contracts: `public_call` and `meta_call`, each a call that carries its `Caller` with the ordinary or meta input, and the answer. The Nexus's name, `listener`, which its sockets are named after. |
-| `listener-memory` | Durable job state in a Matrix, backend selection, delivery order, retention and the upgrade of a 1.1.0 store. |
+| `listener-library`, `signal-listener`, `meta-signal-listener` | Shared values, ordinary operations, and runtime settings, the Wording among them; the typed `Failure`. |
+| `listener-place` | The startup datom (`Create`, `Open`), the typed `StartFailure` a launch prints as a datom, the store's file name, the audio and live-file paths, and the runtime directory kept private to its user. |
+| `listener-wire` | The Nexus's two call contracts: `public_call` and `meta_call`, each a call that carries its `Caller` with the ordinary or meta input, and the answer or a typed refusal (`ForeignCaller`, `Ownerless`). The Nexus's name, `listener`, which its sockets are named after. |
+| `listener-memory` | Durable job state in a Matrix, backend selection, delivery order, retention, the validation of the Wording, and the upgrade of a 1.2 record or a 1.1.0 store. |
 | `listener-recording` | Capture from the configured Pulse server and source. Write Ogg Opus and, if selected, the same pre-encode samples as private interleaved f32le. A failed raw write does not terminate the Opus recording. |
 | `listener-nexus-engine` | Serve the two Nexus sockets. Dispatch recording tasks, independent backend walks and ordered desktop delivery. Recover unfinished work and remove temporary streams. The Nexus links the emission vocabulary alone. |
-| `listener-emission` | The emissions Listen, Transcribe, TranscribeSpan, Paste, Copy and Notify, and their outcomes. Its `emitting` feature holds how each is carried out: the service protocols, Opus decoding, live sessions and desktop programs. The Nexus uses the vocabulary alone and does not link these; credentials, protocol conversion and desktop programs stay in the translator. Each emission runs on a runtime of its own, on the translator's connection thread. |
+| `listener-emission` | The emissions Listen, Transcribe, TranscribeSpan, Paste, Copy and Notify, and their outcomes; the rendering of a `Notice` with the Wording into the finished words Notify carries, and the list of the slots each phrase may hold. Its `emitting` feature holds how each is carried out: the service protocols, Opus decoding, live sessions and desktop programs. The Nexus uses the vocabulary alone and does not link these; credentials, protocol conversion and desktop programs stay in the translator. Each emission runs on a runtime of its own, on the translator's connection thread. |
 | `listener-entry` | The shared translator's Listener, with the `emitting` bodies; the clients `listener` and `listener-meta`; the launchers `listener-nexus`, which starts the engine, `listener-translator` and `listener-pair`. |
 | `listener-tests` (separate repository) | Exercise Matrix, the wire contracts and the running binaries using a private audio graph and loopback services. |
 
@@ -56,6 +56,23 @@ joins them once all positions have text. If the live session breaks mid-recordin
 it also returns the first sample beyond those spans. The next live backend
 can follow that suffix while capture continues; a file backend reads it from
 the finalized Opus, even if the raw writer failed.
+
+## The words
+
+No sentence a person reads is written in the code. The Nexus keeps the words
+in its configuration, the `Wording`, set through meta and stored in the Matrix.
+A body that fails returns a typed `Failure`, its words from the world (an OS
+error, a provider's message, an exit status) as a `Detail`; the Nexus stores
+the failure typed in the job's tries. When it notifies, the Nexus renders the
+`Notice` with the Wording it keeps at that moment: each phrase is its parts
+joined, `Said` words as they are and each slot filled from the notice (the
+job, the backend, the failure said by its own phrase, the failure's detail,
+an HTTP status). Nothing parses text. Notify carries the finished application
+name, title and body, and the translator shows them, escaping the body's
+markup characters. One list beside the rendering names the slots each phrase
+may hold, and the store refuses a Wording with any other, whether it is set or
+brought in by a Create. The calls refused before their contract and the
+failures to start are typed too, printed as their datoms.
 
 The two readers share file locations, not audio messages. Ordinary Signal
 carries job operations; meta Signal changes configuration; neither carries PCM.

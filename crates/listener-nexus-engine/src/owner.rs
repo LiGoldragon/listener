@@ -1,6 +1,7 @@
 //! One owner serializes the durable transitions and their live publication.
 //! Hearing and desktop effects return to it as events; they hold no store lock.
 use crate::{
+    Refusing,
     effects::{
         AudioEnd, Effects, HandingText, HandingWork, HearingJob, HearingWork, Notifying, duration,
     },
@@ -13,7 +14,7 @@ use listener_library::{
 use listener_memory::{
     ExecutingMemory, InspectingMemory, Memory, operations as memory, state::Audio,
 };
-use listener_place::{AudioLocating, ListingLive, random_bytes};
+use listener_place::{AudioLocating, ListingLive, StartFailure, random_bytes};
 use listener_recording::{
     Capture, ControllingRecording, End, EraseLive, ErasingLive, Refusal, RemovingLiveStreams,
     RestoringAudio, StartingRecording,
@@ -33,6 +34,9 @@ use tokio::{
     time::timeout,
 };
 
+// A meta input can carry a whole Wording or Configuration; each event is
+// moved once, through the owner's channel.
+#[allow(clippy::large_enum_variant)]
 pub enum Event {
     Ordinary(ordinary::Input, oneshot::Sender<Reply>),
     Meta(meta::Input, oneshot::Sender<MetaReply>),
@@ -119,10 +123,13 @@ impl Committing for Owner {
             self.journal.job_changed(change);
         }
         if let Some(set) = committed.changes.set_option {
-            self.journal.settings_changed(ConfigurationChange {
-                configuration: self.memory.inspect()?.configuration,
-                set,
-            });
+            let configuration = self.memory.inspect()?.configuration;
+            // The next notice is said in the words now kept.
+            self.effects
+                .wording
+                .send_replace(configuration.wording.clone());
+            self.journal
+                .settings_changed(ConfigurationChange { configuration, set });
         }
         Ok(committed.output)
     }
@@ -160,7 +167,7 @@ pub trait Running {
         capacity: Capacity,
         events: mpsc::UnboundedSender<Event>,
         effects: Effects,
-    ) -> Result<(Self, memory::Recovery), Box<dyn std::error::Error>>
+    ) -> Result<(Self, memory::Recovery), StartFailure>
     where
         Self: Sized;
     async fn run(self, recovery: memory::Recovery, inbox: mpsc::UnboundedReceiver<Event>);
@@ -171,17 +178,23 @@ impl Running for Owner {
         capacity: Capacity,
         events: mpsc::UnboundedSender<Event>,
         effects: Effects,
-    ) -> Result<(Self, memory::Recovery), Box<dyn std::error::Error>> {
-        let memo = memory.execute(memory::Input::Recover.execution()?)?;
+    ) -> Result<(Self, memory::Recovery), StartFailure> {
+        let memo = memory
+            .execute(memory::Input::Recover.execution()?)
+            .map_err(Refusing::refused)?;
         let memory::Output::Recovered(recovery) = memo.output else {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         };
-        let jobs = memory.execute(memory::Input::Pending.execution()?)?;
+        let jobs = memory
+            .execute(memory::Input::Pending.execution()?)
+            .map_err(Refusing::refused)?;
         let memory::Output::Standing(jobs) = jobs.output else {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         };
-        let journal = Journal::start(jobs, memory.inspect()?.configuration, capacity)
-            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let configuration = memory.inspect().map_err(Refusing::refused)?.configuration;
+        // A capacity the publisher refuses is a startup it cannot use.
+        let journal =
+            Journal::start(jobs, configuration, capacity).ok_or(StartFailure::StartupUnreadable)?;
         Ok((
             Self {
                 memory,

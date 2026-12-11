@@ -1,0 +1,26 @@
+; Listener 1.2's store types, frozen: the shapes the 1.2.x record was written
+; in, Matrix format 1 (schema `listener-state-v1`), read only by the upgrade
+; (src/store/upgrade.rs). What 1.2 kept as 1.1.0 kept it is imported from the
+; frozen 1.1.0 types beside this file, and never from a current type; only what
+; differs from 1.1.0 is declared here, in 1.2's field and arm order. 1.2's
+; `Audio` is 1.1.0's `AudioKeeping`, the same arms.
+Library
+[ previous:[ JobId Text Moment BackendName Backend Delivery Sequence Term Kilobits
+    Source HistoryLength Segmenting Stall Reopenings StartDeadline DesktopDeadline
+    RecordingSettings Order AudioKept TextKept PasteProgram CopyProgram SecretProgram
+    AudioDirectory LiveDirectory Failure State Transcript Handing AudioKeeping
+    LiveLocation ImportedText DeliveryClaim ] ]
+[ NodeLimit.Integer DepthLimit.Integer TextBudget.{ NodeLimit DepthLimit }
+  Configuration.{ ⟦Backend⟧ Order Delivery Sequence AudioKept TextKept ⟦Term⟧ Kilobits
+    Source HistoryLength PasteProgram CopyProgram SecretProgram AudioDirectory
+    LiveDirectory Segmenting Stall Reopenings StartDeadline DesktopDeadline
+    Budget.TextBudget RecordingSettings }
+  Rejection.[ Unadmitted Undecodable ]
+  Unobserved.[ Unsubmitted Rejected.Rejection Unanswered ]
+  Failing.[ Failure Unobserved ]
+  Try.{ BackendName Failing }
+  Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
+    ⟦Try⟧ Option<Handing> AudioKeeping Option<LiveLocation> RecordingSettings ImportedText }
+  Record.{ ⟦Job⟧ Configuration DeliveryClaim } ]
+[]
+[]

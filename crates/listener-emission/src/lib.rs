@@ -1,5 +1,6 @@
 //! Generated local Listener vocabulary: the emissions the Nexus sends its
-//! translator and the outcomes it is answered with. With `emitting`, the
+//! translator and the outcomes it is answered with, and the rendering of a
+//! notice from the Nexus's Wording into the words it sends. With `emitting`, the
 //! translator's end: how each emission is carried out, which the Nexus, using
 //! the vocabulary alone, does not link.
 #![forbid(unsafe_code)]
@@ -18,7 +19,9 @@ mod live;
 mod opus;
 #[cfg(feature = "emitting")]
 mod transcription;
+mod wording;
 pub use generated::*;
+pub use wording::{CheckingWording, Rendering};
 
 /// A position is an absolute boundary on the unpadded recording timeline.
 /// Preserve its zero origin when a later backend has a different sample rate.

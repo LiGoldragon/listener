@@ -1,6 +1,6 @@
 [package]
 name = "listener-wire"
-version = "1.2.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,6 +12,8 @@ build = "build.rs"
 default = []
 datom = [
   "dep:datom-codec",
+  "dep:protos",
+  "dep:translator-contract",
   "signal-listener/datom",
   "meta-signal-listener/datom",
   "shared-translator/datom",
@@ -22,11 +24,12 @@ datom-codec = { workspace = true, optional = true }
 listener-place = { path = "../listener-place" }
 meta-signal-listener.workspace = true
 nexus-exchange.workspace = true
+protos = { workspace = true, optional = true }
 rkyv.workspace = true
 shared-translator.workspace = true
 signal.workspace = true
 signal-listener.workspace = true
-translator-contract.workspace = true
+translator-contract = { workspace = true, optional = true }
 
 [build-dependencies]
 ethos-zero.workspace = true

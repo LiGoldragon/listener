@@ -200,13 +200,38 @@ pub struct Copy_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct NoticeTitle(pub listener_library::Text);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct NoticeBody(pub listener_library::Text);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Notify_Data {
+    pub application_name: listener_library::ApplicationName,
+    pub notice_title: NoticeTitle,
+    pub notice_body: NoticeBody,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Emission {
     Listen(Listen_Data),
     Transcribe(Transcribe_Data),
     TranscribeSpan(TranscribeSpan_Data),
     Paste(Paste_Data),
     Copy(Copy_Data),
-    Notify(Notice),
+    Notify(Notify_Data),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -343,6 +368,6 @@ impl Emitted for Copy_Data {
     type Outcome = Copying_Data;
 }
 #[rustfmt::skip]
-impl Emitted for Notice {
+impl Emitted for Notify_Data {
     type Outcome = Notifying_Data;
 }

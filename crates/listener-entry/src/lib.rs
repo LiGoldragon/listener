@@ -2,6 +2,8 @@
 //! launch the Nexus is started from.
 #![forbid(unsafe_code)]
 
+use listener_library::Detail;
+use listener_place::StartFailure;
 use listener_wire::ListenerNexus;
 use translator_serving::{Translating, Translator};
 
@@ -19,27 +21,29 @@ impl Translating for ListenerTranslator {
     type Emission = listener_emission::Emission;
 }
 
+/// The launch read from the one datom argument; a launch that cannot be
+/// read is a typed start failure, printed as its datom.
 pub trait ReadingLaunch: Sized {
-    fn read_launch() -> Result<Self, Box<dyn std::error::Error>>;
+    fn read_launch() -> Result<Self, StartFailure>;
 }
 impl<T: datom_codec::Composing> ReadingLaunch for T {
-    fn read_launch() -> Result<T, Box<dyn std::error::Error>> {
+    fn read_launch() -> Result<T, StartFailure> {
         use datom_codec::{Actualizing, Budget, Potential};
-        use std::io::{Error, ErrorKind};
         let mut arguments = std::env::args().skip(1);
         let (Some(source), None) = (arguments.next(), arguments.next()) else {
-            return Err(Error::from(ErrorKind::InvalidInput).into());
+            return Err(StartFailure::StartupUnreadable);
         };
         let steps = source.len().saturating_add(1);
         let mut budget = Budget {
-            remaining: i64::try_from(steps)?,
+            remaining: i64::try_from(steps)
+                .map_err(|error| StartFailure::StartupInvalid(Detail(error.to_string())))?,
             reader: protos::ReaderBudget::try_from(steps)
-                .map_err(|_| Error::from(ErrorKind::InvalidInput))?,
+                .map_err(|error| StartFailure::StartupInvalid(Detail(format!("{error:?}"))))?,
             depth: 0,
             maximum_depth: signal::MAXIMUM_SIGNAL_DEPTH as i64,
         };
         Potential::<T>::from(source)
             .actualize(&mut budget)
-            .map_err(|error| Error::new(ErrorKind::InvalidInput, format!("{error:?}")).into())
+            .map_err(|error| StartFailure::StartupInvalid(Detail(format!("{error:?}"))))
     }
 }

@@ -1220,7 +1220,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.59.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_System_Diagnostics_Debug" ];
           }
@@ -1930,7 +1930,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.2.0";
+        version = "1.3.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1970,7 +1970,6 @@ rec {
           {
             name = "nexus";
             packageId = "nexus";
-            optional = true;
             usesDefaultFeatures = false;
           }
           {
@@ -2057,13 +2056,13 @@ rec {
         ];
         features = {
           "datom" = [ "dep:datom-codec" "listener-library/datom" ];
-          "emitting" = [ "dep:base64" "dep:futures-util" "dep:listener-place" "dep:listener-recording" "dep:nexus" "dep:ogg" "dep:rustls" "dep:serde_json" "dep:signal" "dep:tokio" "dep:tokio-rustls" "dep:tokio-tungstenite" "dep:translator-contract" "dep:ureq" "dep:webpki-roots" "dep:zbus" ];
+          "emitting" = [ "dep:base64" "dep:futures-util" "dep:listener-place" "dep:listener-recording" "dep:ogg" "dep:rustls" "dep:serde_json" "dep:signal" "dep:tokio" "dep:tokio-rustls" "dep:tokio-tungstenite" "dep:translator-contract" "dep:ureq" "dep:webpki-roots" "dep:zbus" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.2.0";
+        version = "1.3.0";
         edition = "2024";
         crateBin = [
           {
@@ -2109,6 +2108,11 @@ rec {
             features = [ "emitting" ];
           }
           {
+            name = "listener-library";
+            packageId = "listener-library";
+            usesDefaultFeatures = false;
+          }
+          {
             name = "listener-place";
             packageId = "listener-place";
             features = [ "datom" ];
@@ -2145,13 +2149,13 @@ rec {
       };
       "listener-library" = rec {
         crateName = "listener-library";
-        version = "0.3.0";
+        version = "0.4.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/listener-library";
-          rev = "4e4d3ca4696b3836d56446fbef347c3ce5dc8a26";
-          sha256 = "1sj242jr45lcxgs9a9shifl4gw8haj6h6m59b1nmy3vmzk6iaa9h";
+          rev = "25e2d2b13bc8b54f889cbfe0191915e5c5ce22bb";
+          sha256 = "0n1n8jcbk01mlp7vs8fq7liadvr8xpdsya144fbvz84dcf8xf5x8";
         };
         libName = "listener_library";
         dependencies = [
@@ -2213,7 +2217,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.2.2";
+        version = "1.3.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2221,12 +2225,16 @@ rec {
           {
             name = "datom-codec";
             packageId = "datom-codec";
-            optional = true;
+          }
+          {
+            name = "listener-emission";
+            packageId = "listener-emission";
           }
           {
             name = "listener-library";
             packageId = "listener-library";
             usesDefaultFeatures = false;
+            features = [ "datom" ];
           }
           {
             name = "matrix-engine";
@@ -2241,6 +2249,10 @@ rec {
             name = "nexus";
             packageId = "nexus";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "protos";
+            packageId = "protos";
           }
           {
             name = "rkyv";
@@ -2264,14 +2276,20 @@ rec {
             packageId = "ethos-zero";
           }
         ];
+        devDependencies = [
+          {
+            name = "matrix";
+            packageId = "matrix";
+          }
+        ];
         features = {
-          "datom" = [ "dep:datom-codec" "listener-library/datom" "signal-listener/datom" "meta-signal-listener/datom" ];
+          "datom" = [ "signal-listener/datom" "meta-signal-listener/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.2.3";
+        version = "1.3.0";
         edition = "2024";
         crateBin = [
           {
@@ -2308,6 +2326,7 @@ rec {
           {
             name = "listener-place";
             packageId = "listener-place";
+            features = [ "datom" ];
           }
           {
             name = "listener-recording";
@@ -2370,7 +2389,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.2.0";
+        version = "1.3.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2384,6 +2403,11 @@ rec {
             name = "listener-library";
             packageId = "listener-library";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
           }
           {
             name = "rkyv";
@@ -2409,7 +2433,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "listener-library/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "listener-library/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
@@ -2469,7 +2493,7 @@ rec {
       };
       "listener-wire" = rec {
         crateName = "listener-wire";
-        version = "1.2.0";
+        version = "1.3.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-wire; };
         libName = "listener_wire";
@@ -2492,6 +2516,11 @@ rec {
             name = "nexus-exchange";
             packageId = "nexus-exchange";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
           }
           {
             name = "rkyv";
@@ -2519,6 +2548,7 @@ rec {
           {
             name = "translator-contract";
             packageId = "translator-contract";
+            optional = true;
             usesDefaultFeatures = false;
           }
         ];
@@ -2529,7 +2559,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "signal-listener/datom" "meta-signal-listener/datom" "shared-translator/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "dep:translator-contract" "signal-listener/datom" "meta-signal-listener/datom" "shared-translator/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
@@ -2662,13 +2692,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "1.1.0";
+        version = "1.2.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "97780247c36fab6b53111c549a707f65d6051c8f";
-          sha256 = "0xfykbq8a0x8qyah2dmfc0alxkwmyyn48mzhp6kxzkp24lmzgx3j";
+          rev = "a947283df2808b760ebed5f05f21f6d66b209b11";
+          sha256 = "02q6qzqssykkq2ffjxl08yhhijqr4vksz0diqv4fis2hx0kja3w6";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -3943,7 +3973,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.59.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_Networking_WinSock" ];
           }
@@ -4416,13 +4446,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "1.0.2";
+        version = "1.0.4";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "bd55cabe7bf894e50ac8aeca86525b9fdb7015d2";
-          sha256 = "0bijfa743px93wx3c6md14nrgdw2d8ax0lfs10fhzf2pm8yrr89b";
+          rev = "3ae9093540aba1dcc163cf2ede19522cc80f8078";
+          sha256 = "0b1y3xpkxn3fwraxbq1rnlmk46ppdvm1kgsh6m2jnx571203g1dx";
         };
         libName = "signal_listener";
         dependencies = [
@@ -4665,7 +4695,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.59.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Storage_FileSystem" "Win32_Foundation" ];
           }
@@ -6280,7 +6310,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_Memory" "Win32_System_Threading" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_System" "Win32_System_Memory" "Win32_System_Threading" "default" ];
       };
       "windows-sys 0.59.0" = rec {
         crateName = "windows-sys";
@@ -6539,7 +6569,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_System" "Win32_System_Com" "Win32_UI" "Win32_UI_Shell" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Com" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_UI" "Win32_UI_Shell" "default" ];
       };
       "windows-sys 0.61.2" = rec {
         crateName = "windows-sys";

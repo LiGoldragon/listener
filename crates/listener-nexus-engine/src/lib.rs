@@ -1,4 +1,6 @@
-//! Listener's typed runtime, without a dependency on a text codec.
+//! Listener's typed runtime. Its words are the Wording it keeps; what it
+//! cannot start for is a typed `StartFailure`, which its `main` prints as a
+//! datom.
 #![forbid(unsafe_code)]
 mod effects;
 mod journal;
@@ -7,8 +9,9 @@ mod readiness;
 mod serving;
 
 use effects::Effects;
-use listener_memory::{CreatingMemory, MemoryDefinition, OpeningMemory};
-use listener_place::{Preparing, STORE_FILE, Startup};
+use listener_library::Detail;
+use listener_memory::{CreatingMemory, InspectingMemory, MemoryDefinition, OpeningMemory};
+use listener_place::{Preparing, STORE_FILE, StartFailure, Startup};
 use listener_wire::ListenerNexus;
 use nexus::Capacity;
 use nexus_exchange::ValidAdmission;
@@ -20,8 +23,18 @@ use owner::{Owner, Running};
 use readiness::TranslatorWatch;
 use serving::{Bounds, Dispatcher};
 use signal::{Capacious, FrameCapacity};
-use std::{io, os::unix::fs::DirBuilderExt, os::unix::net::UnixStream, path::Path, sync::Arc};
-use tokio::sync::{Mutex, mpsc};
+use std::{os::unix::fs::DirBuilderExt, os::unix::net::UnixStream, path::Path, sync::Arc};
+use tokio::sync::{Mutex, mpsc, watch};
+
+/// A refusal of the store, as the failure to start it is.
+pub(crate) trait Refusing {
+    fn refused(self) -> StartFailure;
+}
+impl Refusing for listener_memory::Error {
+    fn refused(self) -> StartFailure {
+        StartFailure::StoreRefused(Detail(format!("{self:?}")))
+    }
+}
 
 pub trait StartingNexus {
     /// Starts the Nexus the pair launcher bootstrapped: its place, its admission
@@ -29,21 +42,21 @@ pub trait StartingNexus {
     fn start(
         self,
         bootstrap: NexusBootstrap,
-    ) -> impl std::future::Future<Output = Result<(), Box<dyn std::error::Error>>> + Send;
+    ) -> impl std::future::Future<Output = Result<(), StartFailure>> + Send;
 }
 impl StartingNexus for Startup {
-    async fn start(self, bootstrap: NexusBootstrap) -> Result<(), Box<dyn std::error::Error>> {
+    async fn start(self, bootstrap: NexusBootstrap) -> Result<(), StartFailure> {
         let place = bootstrap.place.clone();
         let backlog = match &self {
             Self::Create(create) => &create.publication_capacity,
             Self::Open(capacity) => capacity,
         };
         if usize::try_from(backlog.0).ok().is_none_or(|size| size == 0) {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput).into());
+            return Err(StartFailure::StartupUnreadable);
         }
         let capacity = Capacity(backlog.0);
         let admission = ValidAdmission::try_from(&bootstrap.admission)
-            .map_err(|message| format!("invalid bootstrap admission: {message}"))?;
+            .map_err(|message| StartFailure::AdmissionInvalid(Detail(message.to_owned())))?;
         place.prepare()?;
         let definition = MemoryDefinition {
             path: Path::new(&place.state.0).join(STORE_FILE),
@@ -54,10 +67,21 @@ impl StartingNexus for Startup {
                     .recursive(true)
                     .mode(0o700)
                     .create(&place.state.0)?;
-                definition.create(create.configuration)?
+                definition
+                    .create(create.configuration)
+                    .map_err(Refusing::refused)?
             }
-            Startup::Open(_) => definition.open()?,
+            Startup::Open(_) => definition.open().map_err(Refusing::refused)?,
         };
+        // The words the next notice is said in: the Wording kept, as the owner
+        // changes it.
+        let wording = watch::Sender::new(
+            memory
+                .inspect()
+                .map_err(Refusing::refused)?
+                .configuration
+                .wording,
+        );
         let listeners = Arc::new(Listeners::<ListenerNexus>::bind(
             &place,
             admission,
@@ -65,13 +89,16 @@ impl StartingNexus for Startup {
         )?);
         listeners.publish_public(listeners.stage_public()?);
         let (failed, mut failure) = mpsc::unbounded_channel();
-        let translator = TranslatorWatch::arm(&listeners.paths().translator)?.spawn(failed.clone());
+        let translator = TranslatorWatch::arm(&listeners.paths().translator)
+            .map_err(|error| StartFailure::TranslatorUnobservable(Detail(error.to_string())))?
+            .spawn(failed.clone());
         let effects = Effects {
             emission: Arc::new(EmissionLane::from(listeners.paths().translator.clone())),
             translator,
             frame_capacity: FrameCapacity::from(admission.frame_capacity).capacity_bytes(),
             frame_deadline: admission.deadline,
             desktop: Mutex::new(()),
+            wording,
         };
         let (events, inbox) = mpsc::unbounded_channel();
         let (owner, recovery) = Owner::recover(memory, capacity, events.clone(), effects)?;
@@ -101,7 +128,7 @@ impl StartingNexus for Startup {
                         ));
                     }
                     Err(error) => {
-                        let _ = meta_failed.send(error);
+                        let _ = meta_failed.send(StartFailure::from(error));
                         return;
                     }
                 }
@@ -119,14 +146,14 @@ impl StartingNexus for Startup {
                         ));
                     }
                     Err(error) => {
-                        let _ = failed.send(error);
+                        let _ = failed.send(StartFailure::from(error));
                         return;
                     }
                 }
             }
         });
         tokio::select! {
-            Some(error) = failure.recv() => Err(error.into()),
+            Some(error) = failure.recv() => Err(error),
             () = owner.run(recovery, inbox) => Ok(()),
         }
     }
@@ -138,8 +165,16 @@ fn stream_is_own(stream: &UnixStream) -> bool {
     match rustix::net::sockopt::socket_peercred(stream) {
         Ok(peer) => peer.uid == rustix::process::geteuid(),
         Err(error) => {
-            eprintln!("listener meta peer credentials unreadable: {error}");
+            report(&StartFailure::PeerCredentialsUnreadable(Detail(
+                error.to_string(),
+            )));
             false
         }
     }
+}
+
+/// A failure printed on standard error as its datom.
+pub fn report(failure: &StartFailure) {
+    use listener_place::Reporting;
+    eprintln!("{}", failure.datom());
 }

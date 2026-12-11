@@ -174,16 +174,15 @@ impl MetaAnswering for Dispatcher {
     ) -> Serving<meta_call::Output, Self::State, Self::Change> {
         let meta_call::Input::Call(call) = query;
         if !call.caller.is_own() {
-            return Serving::Once(meta_call::Output::Failed(format!(
-                "caller {:?} is not the user of this Nexus",
-                call.caller.user_id
-            )));
+            return Serving::Once(meta_call::Output::Refused(
+                meta_call::Refused_Data::ForeignCaller(call.caller.user_id),
+            ));
         }
         let Some(crate::owner::MetaReply { answer, after }) =
             self.ask(|reply| Event::Meta(call.meta_input, reply))
         else {
-            return Serving::Once(meta_call::Output::Failed(
-                "the Nexus has no owner".to_owned(),
+            return Serving::Once(meta_call::Output::Refused(
+                meta_call::Refused_Data::Ownerless,
             ));
         };
         match answer {

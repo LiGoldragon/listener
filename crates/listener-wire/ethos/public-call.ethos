@@ -1,8 +1,8 @@
 Signal
-[ :shared_translator:[ Caller ]                         ; imports
+[ :shared_translator:[ Caller UserId ]                  ; imports
   :signal_listener:PublicInput.Input
   :signal_listener:PublicOutput.Output ]
 [ Call.{ Caller PublicInput } ]                        ; inputs
 [ Answered.PublicOutput                                ; outputs
-  Failed.String ]
+  Refused.[ ForeignCaller.UserId Ownerless ] ]
 []                                                     ; types

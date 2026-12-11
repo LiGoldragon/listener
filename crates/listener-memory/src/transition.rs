@@ -2,6 +2,7 @@ use crate::{
     ApplyingConfiguration, Error, Transitioning, ValidatingConfiguration, ViewingJob,
     operations::*, state::*,
 };
+use listener_emission::CheckingWording;
 use listener_library::*;
 use meta_signal_listener::Set;
 use std::path::Path;
@@ -110,7 +111,9 @@ impl ValidatingConfiguration for Configuration {
             || settings.pending_pcm_frames.0 <= 0
             || settings.page_packets.0 <= 0
             || !(0..=10).contains(&settings.encoding_complexity.0)
-            || !(0..=100).contains(&settings.expected_packet_loss.0);
+            || !(0..=100).contains(&settings.expected_packet_loss.0)
+            // Every phrase holds only the slots its context can fill.
+            || !self.wording.fillable();
         if bad {
             return Err(Error::InvalidConfiguration);
         }
@@ -164,6 +167,7 @@ impl ApplyingConfiguration for Configuration {
             Set::DesktopDeadline(value) => self.desktop_deadline = *value,
             Set::Budget(budget) => self.budget = Budget(budget.clone()),
             Set::RecordingSettings(settings) => self.recording_settings = settings.clone(),
+            Set::Wording(wording) => self.wording = wording.clone(),
         }
         self.validate()
     }
