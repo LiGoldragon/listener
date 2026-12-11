@@ -1,5 +1,16 @@
 # Upgrades
 
+## 1.2.2 — the 1.1.0 types are frozen; the 1.1.0 fixture lives in listener-tests
+
+The upgrade reads a 1.1.0 row with Listener 1.1.0's own types, declared in
+`previous.ethos` and importing nothing, and converts them field by field into
+the current types: every struct field is named and no enum match has a
+wildcard arm, so a later change to a current type breaks the upgrade at
+compile time instead of misreading the old row. The stored format is
+unchanged. The 1.1.0 store fixture, its writer and the tests that read it
+moved to listener-tests. Only `listener-memory` changes, to 1.2.2; the other
+crates stay at 1.2.0.
+
 ## 1.2.1 — the single crate from before version 1 is removed
 
 The root `src/` and `tests/` held the single crate Listener was before its

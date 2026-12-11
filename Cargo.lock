@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "1.2.0"
+version = "1.2.2"
 dependencies = [
  "datom-codec",
  "ethos-zero",

@@ -1,14 +1,61 @@
+; Listener 1.1.0's store types, frozen: the shapes the 1.1.0 row was written
+; in, imported from nothing and read only by the upgrade (src/store/upgrade.rs).
+; Same names, field order and arm order as 1.1.0 wrote them, except that
+; 1.1.0's `Audio` is `AudioKeeping` here: a type named `Audio` would turn the
+; unit arm `OpusApplication.Audio` into a payload arm and change the layout.
 Library
-[ :listener_library:JobId :listener_library:Moment :listener_library:State
-  :listener_library:Delivery :listener_library:BackendName :listener_library:Transcript
-  :listener_library:Failure :listener_library:Handing :listener_library:Configuration
-  :listener_library:LiveLocation :listener_library:RecordingSettings
-  :crate:state:[ Audio ImportedText DeliveryClaim ] ]
-[ Unobserved.[ Unsubmitted Unanswered ]
+[]
+[ JobId.String Text.String Moment.Integer BackendName.String ModelName.String
+  Milliseconds.Integer Decibels.Integer Stall.Seconds Reopenings.Integer StartDeadline.Seconds DesktopDeadline.Seconds
+  ServiceAddress.String SecretEntry.String Language.String Instruction.String
+  Term.String Failure.String Program.String SourceName.String ProviderId.String
+  Seconds.Integer Days.Integer Kilobits.Integer HistoryLength.Integer
+  Directory.String
+  LiveLocation.{ Directory JobId }
+  Streaming.{ SampleRate Chunk.Milliseconds Shortest.Milliseconds }
+  Segmenting.{ Quiet.Decibels Pause.Milliseconds Longest.Seconds Joiner.Text }
+  AudioServerAddress.String PulseApplicationName.String SampleRate.Integer
+  CaptureFragmentBytes.Integer CaptureBufferBytes.Integer PendingPcmFrames.Integer
+  EncodingComplexity.Integer ExpectedPacketLoss.Integer PagePackets.Integer
+  PulseServer.[ Default Named.AudioServerAddress ]
+  Channels.[ Mono Stereo ]
+  OpusFrameDuration.[ TwoAndHalfMilliseconds FiveMilliseconds TenMilliseconds
+    TwentyMilliseconds FortyMilliseconds SixtyMilliseconds ]
+  OpusApplication.[ Voice Audio RestrictedLowDelay ]
+  BitrateControl.[ Constant Variable ConstrainedVariable ]
+  AudioSignal.[ Automatic Voice Music ]
+  AudioBandwidth.[ Automatic Narrowband Mediumband Wideband Superwideband Fullband ]
+  DiscontinuousTransmission.[ Enabled Disabled ]
+  ForwardErrorCorrection.[ Enabled Disabled ]
+  AudioDurability.[ SyncEachPage SyncAtStop ]
+  GapHandling.[ Silence Interrupt ]
+  RecordingSettings.{ PulseServer PulseApplicationName SampleRate Channels
+    CaptureFragmentBytes CaptureBufferBytes PendingPcmFrames OpusFrameDuration
+    OpusApplication BitrateControl EncodingComplexity AudioSignal AudioBandwidth
+    DiscontinuousTransmission ForwardErrorCorrection ExpectedPacketLoss PagePackets
+    AudioDurability GapHandling }
+  Protocol.[ OpenAiTranscription Gemini OpenAiRealtimeTranscription.Streaming ]
+  Backend.{ BackendName Protocol ServiceAddress ModelName SecretEntry Language Instruction Timeout.Seconds }
+  Delivery.[ Pasted Copied Kept ]
+  Sequence.[ AsRecorded AsReady ] Retention.[ Forever Days ]
+  Source.[ Default Named.SourceName ]
+  Transcript.{ BackendName Option<ProviderId> Text }
+  State.[ Recording Transcribing Waiting Delivered Failed Cancelled ]
+  Handing.[ Pasted Copied Kept ]
+  ReadingSteps.Integer ReadingDepth.Integer DatomReadingBudget.{ ReadingSteps ReadingDepth }
+  Configuration.{ ⟦Backend⟧ Order.⟦BackendName⟧ Delivery Sequence
+    AudioKept.Retention TextKept.Retention ⟦Term⟧ Kilobits Source HistoryLength
+    PasteProgram.Program CopyProgram.Program SecretProgram.Program
+    AudioDirectory.Directory LiveDirectory.Directory Segmenting Stall Reopenings
+    StartDeadline DesktopDeadline Budget.DatomReadingBudget RecordingSettings }
+  AudioKeeping.[ Kept.Directory Erased ]
+  ImportedText.Option<Text>
+  DeliveryClaim.Option<JobId>
+  Unobserved.[ Unsubmitted Unanswered ]
   Failing.[ Failure Unobserved ]
   Try.{ BackendName Failing }
   Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
-    ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText }
+    ⟦Try⟧ Option<Handing> AudioKeeping Option<LiveLocation> RecordingSettings ImportedText }
   Record.{ ⟦Job⟧ Configuration DeliveryClaim } ]
 []
 []

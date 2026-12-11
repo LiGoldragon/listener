@@ -6,6 +6,8 @@
 #[allow(clippy::large_enum_variant)]
 #[path = "generated/operations.rs"]
 pub mod operations;
+// 1.1.0's `OpusFrameDuration` arms all end in `Milliseconds`; the frozen names stay.
+#[allow(clippy::enum_variant_names)]
 #[path = "generated/previous.rs"]
 mod previous;
 #[path = "generated/state.rs"]
