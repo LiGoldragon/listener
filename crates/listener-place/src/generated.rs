@@ -51,3 +51,8 @@ pub enum StartFailure {
     PeerCredentialsUnreadable(listener_library::Detail),
     Io(listener_library::Detail),
 }
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(-4752441961917669058i64),
+    &[::listener_library::DIGEST],
+);

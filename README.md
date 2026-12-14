@@ -1,10 +1,10 @@
-# Listener 1.3.0
+# Listener 1.3.1
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling. The Translator owns text, credentials, HTTP and desktop calls, and keeps no settings: every setting is the Nexus's and reaches the Translator inside the emission that needs it. The clients speak text to the Translator. It carries each call, with its caller, as typed Signal to the Nexus. The audio stays on disk.
 
 ## Run an isolated place
 
-Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. Deploy the Nexus, the Translator and the clients together: the emission, the call answers and the stored format changed in 1.3.0. Listener is not to be deployed until the hang-up ruling is built: UPGRADES.md, 1.2.0, says what it loses until then; 1.3.0 does not build it.
+Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: the emission, the call answers and the stored format changed in 1.3.0, and the public and meta greetings changed in 1.2.5 and again in 1.3.1 (they now compose the typed Failure and Wording); do not mix peers of different releases. Listener is not to be deployed until the hang-up ruling is built: UPGRADES.md, 1.2.0, says what it loses until then; neither 1.3.0 nor 1.3.1 builds it.
 
 The Nexus and the Translator are started together by `listener-pair`, the shared pair launcher:
 

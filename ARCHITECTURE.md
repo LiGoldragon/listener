@@ -20,7 +20,7 @@ press need not wait for its audio to finish syncing or for text to arrive.
 
 ## The pair
 
-`listener-pair` starts the Nexus and the translator together, hands each its bootstrap and stops both when either ends. A client sends one datom as text to the translator, which reads it within the bootstrap's text limits and carries it, with the caller it saw on its socket, to the Nexus. The Nexus answers a call only when that caller is its own user. The Nexus keeps every setting, the text budget included, and the translator keeps none: each emission carries what its body needs. The Nexus sends emissions to the translator's public socket, `listener-translator.sock`, and reads each outcome back. It sends none before that socket listens: at its start it watches its runtime directory and reads the kernel's table of Unix sockets until the socket is there, listening, so the jobs it recovers are not refused for a translator still starting. The Nexus tells its owner a reply is made as the answer is made, before the serving writes it to the client, so an action that follows a reply (BeginHearing, a retranscription, a prune) can begin before the client has its answer; 1.1.0 began it after the write. A second Nexus in the same place is refused by the store's lock, which the Nexus takes before it binds either socket. The sockets a stopped pair left behind are replaced when it starts again, by the serving both processes share (nexus-serving 0.10.1, through translator-serving 0.9.6); a socket that still answers is never replaced. Deploy the two together.
+`listener-pair` starts the Nexus and the translator together, hands each its bootstrap and stops both when either ends. A client sends one datom as text to the translator, which reads it within the bootstrap's text limits and carries it, with the caller it saw on its socket, to the Nexus. The Nexus answers a call only when that caller is its own user. The Nexus keeps every setting, the text budget included, and the translator keeps none: each emission carries what its body needs. The Nexus sends emissions to the translator's public socket, `listener-translator.sock`, and reads each outcome back. It sends none before that socket listens: at its start it watches its runtime directory and reads the kernel's table of Unix sockets until the socket is there, listening, so the jobs it recovers are not refused for a translator still starting. The Nexus tells its owner a reply is made as the answer is made, before the serving writes it to the client, so an action that follows a reply (BeginHearing, a retranscription, a prune) can begin before the client has its answer; 1.1.0 began it after the write. A second Nexus in the same place is refused by the store's lock, which the Nexus takes before it binds either socket. The sockets a stopped pair left behind are replaced when it starts again, by the serving both processes share (nexus-serving 0.12.0, through translator-serving 0.12.0); a socket that still answers is never replaced. Deploy the two together.
 
 ## Hearing
 
@@ -57,6 +57,10 @@ it also returns the first sample beyond those spans. The next live backend
 can follow that suffix while capture continues; a file backend reads it from
 the finalized Opus, even if the raw writer failed.
 
+The two readers share file locations, not audio messages. Ordinary Signal
+carries job operations; meta Signal changes configuration; neither carries PCM.
+See [the run and configuration examples](README.md).
+
 ## The words
 
 No sentence a person reads is written in the code. The Nexus keeps the words
@@ -74,6 +78,11 @@ may hold, and the store refuses a Wording with any other, whether it is set or
 brought in by a Create. The calls refused before their contract and the
 failures to start are typed too, printed as their datoms.
 
-The two readers share file locations, not audio messages. Ordinary Signal
-carries job operations; meta Signal changes configuration; neither carries PCM.
-See [the run and configuration examples](README.md).
+## What is checked at the greeting
+
+`listener-wire` owns two generated Signal Inputs. Each greets with its
+composed public- or meta-call digest, not a hash of the outer file alone.
+The translator and any direct query client must agree with the Nexus on the
+wrapper, Caller and inner contract; a changed listener-library thus reaches
+both greetings. Ordinary and meta still have separate roots. See UPGRADES.md
+for the old and new values and the joint deployment boundary.

@@ -15,6 +15,8 @@ fn main() {
     for dependency in ["libpulse", "opus", "ogg"] {
         pkg_config::probe_library(dependency).expect("native recording dependency");
     }
+    println!("cargo:rerun-if-changed=ethos/recording.ethos");
+    println!("cargo:rerun-if-changed=src/generated.rs");
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest"));
     let source = std::fs::read_to_string(root.join("ethos/recording.ethos")).expect("source");
     let file = Potential::<File>::from(source)
@@ -22,7 +24,7 @@ fn main() {
         .expect("checked Ethos");
     let generated = file.generate().expect("generated contract");
     assert_eq!(
-        generated,
+        generated.rust,
         std::fs::read_to_string(root.join("src/generated.rs")).expect("committed generation")
     );
 }

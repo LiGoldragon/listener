@@ -140,3 +140,8 @@ pub struct Record {
     pub configuration: Configuration,
     pub delivery_claim: super::previous::DeliveryClaim,
 }
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(4803272707501631442i64),
+    &[super::previous::DIGEST],
+);

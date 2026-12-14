@@ -66,3 +66,8 @@ pub struct Stopped {}
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Erased(pub alloc::vec::Vec<listener_library::AudioLocation>);
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(-2988712864578118888i64),
+    &[::listener_library::DIGEST],
+);

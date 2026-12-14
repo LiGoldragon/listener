@@ -15,6 +15,7 @@ default = []
 datom = ["dep:datom-codec", "dep:protos", "listener-library/datom"]
 
 [dependencies]
+signal.workspace = true
 datom-codec = { workspace = true, optional = true }
 listener-library.workspace = true
 protos = { workspace = true, optional = true }

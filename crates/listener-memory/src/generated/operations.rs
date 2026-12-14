@@ -252,3 +252,12 @@ pub enum Applying {
     UnknownBackend(listener_library::UnknownBackend),
     InvalidValue,
 }
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(-4984367880877975193i64),
+    &[
+        ::listener_library::DIGEST,
+        ::meta_signal_listener::DIGEST,
+        ::signal_listener::DIGEST,
+    ],
+);

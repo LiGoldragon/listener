@@ -7,7 +7,7 @@ fn main() {
         .expect("checked Ethos");
     let generated = file.generate().expect("generated contract");
     assert_eq!(
-        generated,
+        generated.rust,
         std::fs::read_to_string(root.join("src/generated.rs")).expect("committed generation")
     );
 }

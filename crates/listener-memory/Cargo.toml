@@ -13,6 +13,7 @@ default = []
 datom = ["signal-listener/datom", "meta-signal-listener/datom"]
 
 [dependencies]
+signal.workspace = true
 # The upgrade decodes the words 1.2.0 showed from their frozen datom.
 listener-library = { workspace = true, features = ["datom"] }
 listener-emission = { path = "../listener-emission" }

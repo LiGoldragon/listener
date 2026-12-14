@@ -1,9 +1,59 @@
 # Upgrades
 
+## 1.3.1 — the j820 and m83j lines meet
+
+This merges the j820 line (1.3.0, `be9d604`: the Wording, typed Failure, typed
+refusals and start failures, Matrix format 2 with its upgrade chain, the 1.2.3
+readiness gate, the removed root `src/` and `tests/`) with the m83j line
+(1.2.5, `9ac31b4`: the composed socket greetings on the cohort below). The
+j820 snapshot 1.3.0 was never gated: its pins could not build (see 1.3.0), so
+it was never a release and nothing was deployed from it. Every crate is 1.3.1,
+one `[workspace.package]` version. The root `src/` and `tests/` stay removed,
+and the 1.1.0 writer stays in listener-tests.
+
+**Cohort pins.** Signal 16.0.0 (f8483cd), nexus 0.17.0 and its exchange,
+querying and serving crates (7708f8f), shared-translator 0.13.0 (ec49803),
+translator-contract 0.4.0, translator-serving 0.12.0 and translator-client
+0.9.0 from one revision (2d7f0e5), datom-codec f95ddde, protos e1d7e966, and
+Ethos Zero 41.0.0 (ab7a180) alone. The contracts are the merged lines:
+listener-library 0.4.2 (6abf835), signal-listener 1.0.8 (1796f19),
+meta-signal-listener 1.2.3 (1664c8b), which carry both lines' changes (the
+library's typed Failure and Wording beside m83j's composed `DIGEST`).
+
+**The greetings move again.** The typed Failure, the Wording and the meta
+`Set.Wording` arm are imported declarations, so the library's digest and both
+payloads' digests changed, and with them the two socket greetings. The values
+of 1.2.5 are void:
+
+| Nexus socket | 1.2.5 | 1.3.1 (composed `DIGEST` of the outer Input) |
+| --- | ---: | ---: |
+| public (`public_call::Input`) | -3355462473732241356 | -8825309290544124026 |
+| meta (`meta_call::Input`) | -8532141056540860922 | 7374499263739556963 |
+
+The inner payloads' composed digests are signal-listener -8848538009228306974
+and meta-signal-listener 2569532915521211254 (the library 4584414928507636790).
+The Nexus, the translator, the packaged CLIs and every direct wire client move
+together: a mixed pair is refused at the greeting before dispatch. The
+stored format is 1.3.0's (see 1.3.0).
+
+**Omitted digest edges.** None, in any generated module: the two socket
+Inputs, the payloads, emission, startup, recording and the four store modules
+(`state`, `previous`, `previous-1-2`, `operations`). `previous.ethos`, the
+frozen 1.1.0 types, imports nothing now, so the three edges 1.2.5 reported
+from it (`:crate:state:Audio`, `ImportedText`, `DeliveryClaim`) are gone;
+`previous-1-2.ethos` imports only `previous`, a sibling, and reports none.
+
 ## 1.3.0 — the words are data: the Wording, typed failures and typed refusals
 
-On listener-library 0.4.0 (25e2d2b), signal-listener 1.0.4 (3ae9093) and
-meta-signal-listener 1.2.0 (a947283); every other pin is 1.2's. Every crate
+This snapshot (be9d604) was never gated, and its pins could not build: it
+pinned listener-library 0.4.0 (25e2d2b), signal-listener 1.0.4 (3ae9093) and
+meta-signal-listener 1.2.0 (a947283), where 0.4.0's `NoticeWording.Copied`
+turned `Delivery.Copied` and `Handing.Copied` into payload arms. The fix is
+listener-library 0.4.1 (885c77c, `TextCopied`), with signal-listener 1.0.6
+(0e9cfdd) and meta-signal-listener 1.2.2 (fa23db3) repinned to it. Its green
+gate ran only on a patched mirror; no release was built from the snapshot,
+and 1.3.1 below is the first build of the merged pins. Every
+other pin of the snapshot was 1.2's. Every crate
 of the workspace is 1.3.0, `listener-recording` among them though its source
 did not change: the version is now written once, in the workspace's
 `[workspace.package]`, and every crate takes it, so every binary built from
@@ -68,6 +118,49 @@ For an operator:
   words. Change them afterwards with `Configure.Wording`.
 - Deploy the Nexus, the translator and the clients together: the emission,
   the call answers and the stored format changed.
+
+## 1.2.5 — the public and meta greetings include their imports
+
+The archived payloads and the Matrix format do not change. The two greetings
+**do**: the old wire Inputs hashed only the authored text of the wrapper.
+Ethos Zero 41.0.0 now generates `Contracted` for each Input. Its `DIGEST`
+composes the wrapper's own declaration with the caller namespace and its
+ordinary or meta contract, in that order. The inner contract includes
+listener-library, which includes nexus. Regenerating listener-library alone
+did not move either greeting.
+
+| Nexus socket | 1.2.0 (source only) | 1.2.5 (composed) |
+| --- | ---: | ---: |
+| ordinary | -260514252220520317 | -3355462473732241356 |
+| meta | 2062735310682770123 | -8532141056540860922 |
+
+Move the whole pair, translator and both CLIs together. Rebuild any direct
+wire client against the same public/meta call contracts. Old/new Signal peers
+on either Nexus socket refuse the mixed greeting before dispatch. The
+client-to-translator text lane and emission payloads are not new protocols.
+This is a release instruction, not a deployment or Home pin change.
+
+The cohort is Signal 16.0.0 (f8483cd), nexus 0.17.0 (7708f8f),
+shared-translator 0.13.0 (ec49803), translator-contract/serving/client from
+one revision (2d7f0e5), datom-codec f95ddde and protos e1d7e966. The
+Listener projections are regenerated with ethos-zero 41.0.0 (ab7a180).
+The 1.2.4 review build had the same two greetings but a second generator
+revision. It was never deployed; 1.2.5 uses the cohort’s single generator.
+All seven Listener workspace members have the same release number. The pair
+launcher inherits translator-serving’s clean SIGTERM/SIGINT exit (status 0);
+a child ending first still fails the pair.
+
+**Omitted digest edges.** No edge is omitted from either greeting. In the
+store's historical reader, the generator reports three imports from
+`previous.ethos`: `:crate:state:Audio`, `:crate:state:ImportedText` and
+`:crate:state:DeliveryClaim`. Their Rust definitions come from
+`state.ethos`, a Matrix, not a digest-exporting Signal or Library. The
+names remain in the historical declaration; there is no fabricated digest
+for that module and no claim that its Rust layout is attested. No other
+omissions were reported.
+
+(1.3.1 supersedes this entry's greeting values and omission list: the numbers
+here are those of the m83j line alone.)
 
 ## 1.2.3 — no emission before the translator listens
 
