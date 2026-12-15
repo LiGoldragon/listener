@@ -13,6 +13,7 @@ use listener_library::{Backend, Failure, LiveFormat, Segmenting, Streaming, Term
 use provider::{Event, Provider};
 use segment::{SegmentAction, Segmenter};
 use source::Reader;
+pub use source::Withdrawal;
 use std::{path::PathBuf, time::Duration};
 use tokio::time::Instant;
 
@@ -37,6 +38,19 @@ impl Service<'_> {
             .filter(|seconds| *seconds > 0)
             .map(Duration::from_secs)
             .ok_or(Failure::LiveDeadlineReached)
+    }
+}
+/// How often a growing stream is looked at: once a chunk.
+pub trait Cadence {
+    fn cadence(&self) -> Result<Duration, Failure>;
+}
+impl Cadence for Streaming {
+    fn cadence(&self) -> Result<Duration, Failure> {
+        u64::try_from(self.chunk.0.0)
+            .ok()
+            .filter(|milliseconds| *milliseconds > 0)
+            .map(Duration::from_millis)
+            .ok_or(Failure::LiveAudioUnreadable)
     }
 }
 pub enum Source {
@@ -197,10 +211,7 @@ pub async fn run(source: Source, c: Configuration, key: String) -> Result<Hearin
         None => 0,
     };
     let mut segmenter = Segmenter::new(reader.format(), &c.streaming, &c.segmenting, first)?;
-    let cadence = Duration::from_millis(
-        u64::try_from(c.streaming.chunk.0.0).map_err(|_| Failure::LiveAudioUnreadable)?,
-    );
-    let input = reader.samples(cadence);
+    let input = reader.samples(c.streaming.cadence()?);
     tokio::pin!(input);
     let service = Service {
         backend: &c.backend,
@@ -212,12 +223,9 @@ pub async fn run(source: Source, c: Configuration, key: String) -> Result<Hearin
         let step = tokio::select! {
             audio = input.next() => match audio {
                 Some(Ok(samples)) => session.write(segmenter.accept(&samples)).await,
-                // The sound ended without its end: the stream was withdrawn or
-                // stalled. The service has no more to hear.
-                Some(Err(error)) => {
-                    session.provider.close().await;
-                    Err(error)
-                }
+                // The sound stalled or could not be read: the service has no
+                // more to hear, and its connection closes with the session.
+                Some(Err(error)) => Err(error),
                 None => break,
             },
             event = session.provider.event() => session.received(event).await,

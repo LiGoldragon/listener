@@ -1,7 +1,40 @@
 use super::{Failure, Source};
 use listener_library::{Channels, LiveFormat};
-use std::time::Duration;
+use std::{future::Future, path::PathBuf, time::Duration};
 use tokio::{fs::File, io::AsyncReadExt, time::Instant};
+
+/// A job's sound is made before its Listen is sent, and erased only when the
+/// job is heard or cancelled. While the job is being heard, then, a sound that
+/// is gone means the job was withdrawn.
+pub struct Withdrawal {
+    pcm: PathBuf,
+    cadence: Duration,
+}
+impl Withdrawal {
+    pub fn new(pcm: PathBuf, cadence: Duration) -> Self {
+        Self { pcm, cadence }
+    }
+    /// Looked for at the stream's own cadence, from the first moment. A
+    /// sound that cannot be looked at is the reader's to report.
+    async fn withdrawn(&self) {
+        while !matches!(tokio::fs::try_exists(&self.pcm).await, Ok(false)) {
+            tokio::time::sleep(self.cadence).await;
+        }
+    }
+    /// The work runs until it ends or the job is withdrawn. A withdrawn job's
+    /// work is dropped wherever it stands: its credential call, the service's
+    /// handshake, a write or a reconnection. Its connection closes with it,
+    /// and nothing more is sent.
+    pub async fn guarding<T>(
+        &self,
+        work: impl Future<Output = Result<T, Failure>>,
+    ) -> Result<T, Failure> {
+        tokio::select! {
+            outcome = work => outcome,
+            () = self.withdrawn() => Err(Failure::LiveAudioUnreadable),
+        }
+    }
+}
 pub(super) struct Reader {
     source: Source,
     file: Option<File>,
@@ -44,15 +77,6 @@ impl Reader {
                 stall,
                 read_bytes,
             } => {
-                // A stream whose sound was erased under the reader was
-                // withdrawn: the job was cancelled, and nothing more is read.
-                if self.file.is_some()
-                    && !tokio::fs::try_exists(&*pcm)
-                        .await
-                        .map_err(|_| Failure::LiveAudioUnreadable)?
-                {
-                    return Err(Failure::LiveAudioUnreadable);
-                }
                 let ended = tokio::fs::try_exists(end)
                     .await
                     .map_err(|_| Failure::LiveAudioUnreadable)?;
@@ -165,22 +189,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_stream_whose_sound_is_erased_ends_at_once_and_not_by_stall() {
-        let (directory, source) = growing("erased", Duration::from_secs(60));
+    async fn a_withdrawal_is_seen_at_once_while_the_writer_still_grows_the_erased_sound() {
+        let (directory, _) = growing("erased", Duration::from_secs(60));
         let pcm = directory.join("job.pcm");
         let mut writer = std::fs::File::create(&pcm).unwrap();
         writer.write_all(&[0; 16]).unwrap();
-        let mut reader = Reader::new(source);
-        assert_eq!(samples(reader.next().await), 4);
+        let withdrawal = Withdrawal::new(pcm.clone(), Duration::from_millis(20));
+        let work = withdrawal.guarding(std::future::pending::<Result<(), Failure>>());
+        tokio::pin!(work);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), &mut work)
+                .await
+                .is_err(),
+            "a sound that stays is no withdrawal"
+        );
         std::fs::remove_file(&pcm).unwrap();
         // The writer still holds the erased file and is still growing it.
         writer.write_all(&[0; 16]).unwrap();
-        let started = Instant::now();
-        assert!(matches!(
-            reader.next().await,
-            Err(Failure::LiveAudioUnreadable)
-        ));
-        assert!(started.elapsed() < Duration::from_secs(1));
+        let ended = tokio::time::timeout(Duration::from_secs(1), work)
+            .await
+            .expect("the withdrawal ended the work at once");
+        assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn work_that_ends_before_a_withdrawal_keeps_its_outcome() {
+        let (directory, _) = growing("kept", Duration::from_secs(60));
+        let pcm = directory.join("job.pcm");
+        std::fs::write(&pcm, [0; 8]).unwrap();
+        let withdrawal = Withdrawal::new(pcm, Duration::from_millis(20));
+        assert!(matches!(withdrawal.guarding(async { Ok(7) }).await, Ok(7)));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

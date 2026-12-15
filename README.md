@@ -121,7 +121,7 @@ When a selected backend can stream, the recorder writes interleaved f32le sample
 
 If a live connection fails before hearing any spans, the next live backend can start from the beginning. A batch backend waits for the recording to finish. If the provider rejects an individual span, the walk keeps completed text in place and sends only the missing spans to the next backend. Each adapter receives original audio, not the first adapter’s padding. A streaming adapter adds its own silence only to finish a short final commit; a batch adapter receives the unpadded span as a PCM WAV. If a live session stops after some spans were heard, a later live backend can follow the unheard suffix before you stop. A file backend reads that suffix from the finalized Opus recording, even if the raw stream stalled. A final tail that was quiet throughout is not uploaded. Mixed results are joined in stream order; the transcript names the backend that finished the walk, with no single provider item ID.
 
-A desktop call ends by its deadline. `Configure.DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a paste or copy program that has not ended is killed, with everything it started (it runs in a process group of its own), and a notification call that has not been answered is dropped; the emission then answers `DeadlineReached`. A paste ended so is not known to have reached the desktop, so it is never replayed or copied in its place; a copy ended so is a failed copy. A program left running when the Translator or the Nexus is killed is not killed, and completes. Cancel erases the job's live stream; the Translator, which is following it, sees it gone, ends the session at once with a close frame to the service and sends it no more sound.
+A desktop call ends by its deadline. `Configure.DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a paste or copy program that has not ended is killed, with everything it started (it runs in a process group of its own), and a notification call that has not been answered is dropped; the emission then answers `DeadlineReached`. A paste ended so is not known to have reached the desktop, so it is never replayed or copied in its place; a copy ended so is a failed copy. A program left running when the Translator or the Nexus is killed is not killed, and completes. Cancel erases the job's live stream; the Translator, which watches it from the start of the Listen, sees it gone and drops the Listen at once, whether it is still fetching its key, still opening the service, or streaming: its connection closes, no more sound is sent, and it is not opened again.
 
 `Retranscribe` and crash recovery use kept Opus, not an abandoned live stream. Neither fallback, a hung desktop call, nor a previous recording's finalization prevents the next press from starting a job. The translator decodes Opus in-process; no Python helper or FFmpeg executable is needed.
 
@@ -138,8 +138,9 @@ arguments and the transcript on standard input; so a wrapper fixes the choices
 (below). It copies the transcript to the clipboard byte for byte (`wl-copy`),
 then asks Niri for the focused window's app id and sends a paste chord with the
 configured injector. Exit 0 means the chord was sent; exit 3 means no
-window is focused, so Listener runs its CopyProgram (the text is on the
-clipboard already); exit 2 is a refused argument.
+window is focused and exit 5 that the focus moved before the chord, so
+Listener runs its CopyProgram (the text is on the clipboard already); exit 2
+is a refused argument, checked before the clipboard is touched.
 
 Every choice is an argument; nothing has a default:
 
@@ -162,7 +163,12 @@ Every choice is an argument; nothing has a default:
   joined by `+`, e.g. `ctrl+v`.
 - `--chord-for APP_ID=CHORD` (repeatable) — the chord for one application, e.g.
   `foot=ctrl+shift+v` (terminals paste with ctrl+shift+v).
-- `--settle MILLISECONDS` (paste mode) — wait between the clipboard and the chord; may be 0.
+- `--settle MILLISECONDS` (paste mode) — wait between the clipboard and the chord; may be 0,
+  read as decimal digits (`008` is eight milliseconds). The chord is chosen for
+  the window focused when the text arrives; after the settle the focus is asked
+  again, just before the chord, and if another window has it nothing is sent
+  (exit 5). This narrows the race and does not close it: the chord is not bound
+  to a window.
 
 The wrapper a Home module points PasteProgram at (one path, no arguments):
 

@@ -1,5 +1,49 @@
 # Upgrades
 
+## 1.3.3 — a Cancel ends a Listen wherever it stands
+
+Every crate is 1.3.3. The stored format and the contracts are unchanged.
+These are the findings of audit 489d, Assistance Sol's part two. The 1.3.2
+entry below says the deployment hold is lifted. The audit kept it, because a
+Cancel during the opening still left a connection open, and so the hold lifts
+with this version.
+
+- **High: a Listen withdrawn while the service was still opening stayed connected.**
+  In 1.3.2 the reader noticed an erased stream only once it had opened it, and
+  only between reads. The Listen first waited out the provider's handshake, its
+  writes and its reconnections. So a Cancel that came while the service was
+  still opening left the connection open until the handshake ended: about five
+  seconds against a service that held back its acknowledgement.
+  - Withdrawal is now its own watch, `Withdrawal`, in
+    `listener-emission/src/live/source.rs`. The job's stream is made before the
+    Listen is sent and is erased only when the job is heard or cancelled, so a
+    stream that is gone while the Listen runs means the job was withdrawn.
+  - The Listen is guarded by that watch from its first moment, at the stream's
+    cadence (`Streaming.chunk`). A withdrawal drops the Listen wherever it
+    stands, whether that is the credential call (its program is killed), the
+    handshake, a write or a reconnection. It answers `LiveAudioUnreadable`.
+  - The connection closes when the Listen is dropped, with no close frame and
+    no wait. That replaces 1.3.2's one-second close frame and its fixed bound.
+  - The reader no longer looks for erasure.
+  - New tests in `live/tests.rs`, each against a loopback service that reports
+    what it receives:
+    - withdrawn while streaming;
+    - withdrawn while the service holds back its acknowledgement for five
+      seconds: the connection closes within a second, and no sound and no
+      second connection follow, though two reopenings were allowed;
+    - withdrawn during a credential call that would take thirty seconds: it
+      ends at once and connects nowhere.
+- **Medium: listener-paste could send one window's chord to another.** It chose
+  the chord for the focused window and then waited out the settle. Now it asks
+  the focus again after the settle, just before the chord. If another window has
+  the focus, it sends nothing and exits 5, so Listener runs its CopyProgram;
+  the text is already on the clipboard. This narrows the race and does not
+  close it, because the chord is not bound to a window.
+- **Low: listener-paste read a settle with a leading zero as octal** (`008`
+  failed after the clipboard was written, and `010` was eight). The seconds for
+  `sleep` are now written from the decimal digits themselves, with no
+  arithmetic, during argument checking and before the clipboard is touched.
+
 ## 1.3.2 — readiness, the deployment hold closed, and a Niri paste program
 
 One version of three works, with a few audit fixes. Every crate is 1.3.2; the

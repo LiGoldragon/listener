@@ -41,7 +41,7 @@ configured pauses or the length limit, and sends chunks over one connection.
 Commit acknowledgements give spans their provider item IDs. Text can arrive in
 any order; it is joined in recording order. On reconnect, the ledger resends
 unheard spans and the uncommitted tail. The handshake is time-bounded; an open
-session may last the whole recording. The end mark starts the final wait. A Cancel erases the live files, the stream and its end mark; the reader, which has the stream open, checks at each read that the file is still there, and a stream gone ends the session at once as `LiveAudioUnreadable`, without waiting out the stall: the service connection is closed with a close frame and no sound is sent after. The credential program that starts a Listen is bounded by the backend's timeout, as in Transcribe.
+session may last the whole recording. The end mark starts the final wait. A Cancel erases the live files, the stream and its end mark. The stream is made before the Listen is sent and erased only when the job is heard or cancelled, so while a Listen runs, a stream gone means the job was withdrawn. The Listen watches for it at the stream's cadence, from its first moment, and a withdrawal drops the Listen wherever it stands: in its credential call, in the service's handshake, in a write or a reconnection. It answers `LiveAudioUnreadable` at once, without waiting out the stall; its connection closes, no sound is sent after, and it is not opened again. The credential program that starts a Listen is bounded by the backend's timeout, as in Transcribe.
 Listen is one emission, and its outcome is the whole result. The Nexus starts
 its response timer, the backend's timeout, at the end of the recording.
 

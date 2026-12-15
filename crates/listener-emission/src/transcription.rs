@@ -1,3 +1,4 @@
+use crate::live::Cadence;
 use crate::{
     Listen_Data, Listening_Data, Listening_Data_Heard_Data as ListeningHeard,
     SpanTranscription_Data_Heard_Data as SpanHeard, Transcribe_Data, TranscribeSpan_Data,
@@ -202,39 +203,47 @@ impl Listening for Listen_Data {
         else {
             return Err(Failure::LiveUnsupported);
         };
-        let key = timeout(
-            self.backend.bound()?,
-            credential(&self.program, &self.backend),
-        )
-        .await
-        .map_err(|_| BackendFailure::Timeout)??;
-        let source = crate::live::Source::Growing {
-            pcm: self.live_location.pcm_path(),
-            end: self.live_location.end_path(),
-            read_bytes: live_read_bytes(&self.live_format, &streaming)
-                .map_err(|_| Failure::FormatInvalid)?,
-            format: self.live_format,
-            stall: Duration::from_secs(
-                u64::try_from(self.stall.0.0).map_err(|_| Failure::StallInvalid)?,
-            ),
-        };
-        let configuration = crate::live::Configuration {
-            backend: self.backend,
-            streaming,
-            terms: self.term_vector,
-            start: self.sample_position_option,
-            segmenting: self.segmenting,
-            reopenings: usize::try_from(self.reopenings.0)
-                .map_err(|_| Failure::ReopeningsInvalid)?,
-        };
-        let hearing = crate::live::run(source, configuration, key.0).await?;
-        Ok(match hearing {
-            crate::live::Hearing::Whole(heard) => Listening_Data::Heard(ListeningHeard {
-                text: Text(heard.text),
-                provider_id_option: heard.provider_id.map(ProviderId),
-            }),
-            crate::live::Hearing::Partial(incomplete) => Listening_Data::Partial(incomplete),
-        })
+        let withdrawal =
+            crate::live::Withdrawal::new(self.live_location.pcm_path(), streaming.cadence()?);
+        withdrawal
+            .guarding(async move {
+                let key = timeout(
+                    self.backend.bound()?,
+                    credential(&self.program, &self.backend),
+                )
+                .await
+                .map_err(|_| BackendFailure::Timeout)??;
+                let source = crate::live::Source::Growing {
+                    pcm: self.live_location.pcm_path(),
+                    end: self.live_location.end_path(),
+                    read_bytes: live_read_bytes(&self.live_format, &streaming)
+                        .map_err(|_| Failure::FormatInvalid)?,
+                    format: self.live_format,
+                    stall: Duration::from_secs(
+                        u64::try_from(self.stall.0.0).map_err(|_| Failure::StallInvalid)?,
+                    ),
+                };
+                let configuration = crate::live::Configuration {
+                    backend: self.backend,
+                    streaming,
+                    terms: self.term_vector,
+                    start: self.sample_position_option,
+                    segmenting: self.segmenting,
+                    reopenings: usize::try_from(self.reopenings.0)
+                        .map_err(|_| Failure::ReopeningsInvalid)?,
+                };
+                let hearing = crate::live::run(source, configuration, key.0).await?;
+                Ok::<_, Failure>(match hearing {
+                    crate::live::Hearing::Whole(heard) => Listening_Data::Heard(ListeningHeard {
+                        text: Text(heard.text),
+                        provider_id_option: heard.provider_id.map(ProviderId),
+                    }),
+                    crate::live::Hearing::Partial(incomplete) => {
+                        Listening_Data::Partial(incomplete)
+                    }
+                })
+            })
+            .await
     }
 }
 
