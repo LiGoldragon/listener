@@ -1,5 +1,33 @@
 # Upgrades
 
+## 1.3.6 — an absent stream begins no work
+
+Every crate is 1.3.6, and the stored format and the contracts are unchanged.
+These are the findings of audit c5bl, Assistance Sol's part five. The 1.3.5
+entry below answers u00z; the audit kept the hold for the first finding here.
+
+- **Medium: "already missing means no connection" was a race, not an
+  order.** 1.3.5 raced the Listen's work against the withdrawal's first look,
+  so a slow look let the credential call and the connection begin; with the
+  look delayed 450 ms, the audit saw the provider connected and sent the
+  session update, though never audio, before the Listen answered
+  `LiveAudioUnreadable`.
+  - `Withdrawal::guarding` now arms the watch and looks for the stream before
+    it polls the work. A stream already gone, its directory with it, answers
+    `LiveAudioUnreadable` with no credential call and no connection. The
+    watch then guards the work as before. Nothing is promised for a stream
+    that goes after that first look, beyond its being seen.
+  - New test: a job whose stream, or whose stream's directory, is gone begins
+    no work.
+- **Low: listener-paste judged the window id by its value.** jq read
+  `Infinity` and rounded a tiny fraction, so both passed as whole numbers, and
+  Bash dropped a NUL inside an app id. Now the id must be spelled in decimal
+  digits alone, at most twenty (`tojson`, which keeps jq 1.8's literal), and it
+  is that spelling which forms the comparison key; the app id must hold no
+  control character (below U+0020, or U+007F).
+- **The degraded look** is about once a chunk: the chunk and the time a look
+  takes. The README says so.
+
 ## 1.3.5 — a withdrawal seen however the watch fares
 
 Every crate is 1.3.5, and the stored format and the contracts are unchanged.

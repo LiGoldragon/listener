@@ -35,28 +35,44 @@ impl Withdrawal {
             cadence,
         }
     }
+    /// Before any work: the watch is armed, then the sound is looked for.
+    /// A sound already gone, its directory with it, is a withdrawal before the
+    /// work begins, so nothing of it is started: no credential call and no
+    /// connection. A watch that cannot be armed leaves the sound to be looked
+    /// for.
+    async fn watch(&self) -> Option<Watching<'_>> {
+        let watching = match SoundWatch::arm(&self.sound) {
+            Ok(watch) => Watching::Watched(watch),
+            Err(error) => Watching::Looking(WatchLoss::WatchUnarmed(WatchUnarmed_Data {
+                job_id: self.job.clone(),
+                detail: Detail(error.to_string()),
+            })),
+        };
+        if self.sound.vanished().await {
+            None
+        } else {
+            Some(watching)
+        }
+    }
     /// Seen when it happens, whatever the stream's cadence: the sound's
     /// directory is watched for the sound's name leaving it, erased or moved,
-    /// and for the directory's own end. The sound is looked for once the watch
-    /// is armed, and again whenever the kernel's queue of events overflowed,
-    /// so an erasure the watch did not see is seen too.
+    /// and for the directory's own end, and the sound is looked for again
+    /// whenever the kernel's queue of events overflowed, so an erasure the
+    /// watch did not see is seen too.
     ///
     /// A watch that cannot be armed or read is reported on standard error as
-    /// a `WatchLoss`, and the sound is then looked for once a chunk; a sound
-    /// already gone, its directory with it, is a withdrawal at once.
-    async fn withdrawn(&self) {
-        let loss = match SoundWatch::arm(&self.sound) {
-            Ok(watch) => match watch.gone().await {
+    /// a `WatchLoss`, unless the sound is found gone, and the sound is then
+    /// looked for once a chunk.
+    async fn withdrawn(&self, watching: Watching<'_>) {
+        let loss = match watching {
+            Watching::Watched(watch) => match watch.gone().await {
                 Ok(()) => return,
                 Err(error) => WatchLoss::WatchUnread(WatchUnread_Data {
                     job_id: self.job.clone(),
                     detail: Detail(error.to_string()),
                 }),
             },
-            Err(error) => WatchLoss::WatchUnarmed(WatchUnarmed_Data {
-                job_id: self.job.clone(),
-                detail: Detail(error.to_string()),
-            }),
+            Watching::Looking(loss) => loss,
         };
         if self.sound.vanished().await {
             return;
@@ -69,19 +85,31 @@ impl Withdrawal {
             }
         }
     }
-    /// The work runs until it ends or the job is withdrawn. A withdrawn job's
-    /// work is dropped wherever it stands: its credential call, the service's
+    /// The work runs until it ends or the job is withdrawn. A job already
+    /// withdrawn begins no work. A job withdrawn while its work runs has the
+    /// work dropped wherever it stands: its credential call, the service's
     /// handshake, a write or a reconnection. Its connection closes with it,
     /// and nothing more is sent.
     pub async fn guarding<T>(
         &self,
         work: impl Future<Output = Result<T, Failure>>,
     ) -> Result<T, Failure> {
+        let Some(watching) = self.watch().await else {
+            return Err(Failure::LiveAudioUnreadable);
+        };
         tokio::select! {
             outcome = work => outcome,
-            () = self.withdrawn() => Err(Failure::LiveAudioUnreadable),
+            () = self.withdrawn(watching) => Err(Failure::LiveAudioUnreadable),
         }
     }
+}
+
+/// What tells a running job's work that the job was withdrawn.
+enum Watching<'a> {
+    /// The kernel's word.
+    Watched(SoundWatch<'a>),
+    /// No watch could be armed: the sound is looked for once a chunk.
+    Looking(WatchLoss),
 }
 
 /// A job's sound on disk.
@@ -139,8 +167,8 @@ impl<'a> SoundWatch<'a> {
         })
     }
     /// Ends when the sound's name leaves the directory, or the directory
-    /// ends, or a look finds the sound gone: once the watch is armed, and
-    /// after the kernel's queue overflowed and events were lost.
+    /// ends, or a look after the kernel's queue overflowed, and events were
+    /// lost, finds the sound gone.
     async fn gone(&self) -> io::Result<()> {
         let leaving = inotify::ReadFlags::DELETE | inotify::ReadFlags::MOVED_FROM;
         let ending = inotify::ReadFlags::DELETE_SELF
@@ -148,9 +176,6 @@ impl<'a> SoundWatch<'a> {
             | inotify::ReadFlags::IGNORED
             | inotify::ReadFlags::UNMOUNT;
         let mut buffer = [MaybeUninit::uninit(); EVENT_BUFFER_BYTES];
-        if self.sound.vanished().await {
-            return Ok(());
-        }
         loop {
             let overflowed = {
                 let mut overflowed = false;
@@ -428,6 +453,26 @@ mod tests {
             .await
             .expect("a sound whose directory is gone is a withdrawal");
         assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+    }
+
+    #[tokio::test]
+    async fn a_job_already_withdrawn_begins_no_work() {
+        let (directory, _) = growing("unbegun-work", Duration::from_secs(60));
+        let begun = std::cell::Cell::new(false);
+        for pcm in [
+            directory.join("job.pcm"),
+            directory.join("absent").join("job.pcm"),
+        ] {
+            let ended = watching(pcm)
+                .guarding(async {
+                    begun.set(true);
+                    Ok(())
+                })
+                .await;
+            assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+        }
+        assert!(!begun.get(), "a withdrawn job's work never began");
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[tokio::test]

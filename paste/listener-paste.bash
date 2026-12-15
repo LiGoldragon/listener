@@ -86,19 +86,21 @@ if [ "$mode" = paste ]; then
 fi
 
 # The focused window: "none" when nothing is focused, else "<id><TAB><app_id>".
-# The answer must be one JSON value: null, or a window whose id is a whole
-# number and whose app_id is a string without tab or newline, or null. Any
-# other answer, empty, several, malformed or mistyped, is a failed query:
-# nothing is sent to a window that was not named.
+# The answer must be one JSON value: null, or a window whose id is written as
+# decimal digits alone, at most twenty, and whose app_id is a string with no
+# control character, or null. Any other answer, empty, several, malformed or
+# mistyped, is a failed query: nothing is sent to a window that was not named.
+# The id is judged by its JSON spelling, not by its value, so a fraction, an
+# exponent or an infinity is refused rather than rounded.
 focused() {
   niri msg --json focused-window | jq -rs '
     if length != 1 then error("not one answer") else .[0] end
     | if . == null then "none"
       elif type == "object"
-        and (.id | type) == "number" and .id >= 0 and (.id | floor) == .id
-        and ((.app_id | type) == "string" and (.app_id | test("[\t\n]") | not)
+        and (.id | type) == "number" and (.id | tojson | test("^[0-9]{1,20}$"))
+        and ((.app_id | type) == "string" and (.app_id | explode | all(. >= 32 and . != 127))
              or .app_id == null)
-      then "\(.id)\t\(.app_id // "")"
+      then "\(.id | tojson)\t\(.app_id // "")"
       else error("not a window") end'
 }
 
