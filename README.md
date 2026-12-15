@@ -1,10 +1,10 @@
-# Listener 1.3.6
+# Listener 1.3.7
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling. The Translator owns text, credentials, HTTP and desktop calls, and keeps no settings: every setting is the Nexus's and reaches the Translator inside the emission that needs it. The clients speak text to the Translator. It carries each call, with its caller, as typed Signal to the Nexus. The audio stays on disk.
 
 ## Run an isolated place
 
-Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: the emission, the call answers and the stored format changed in 1.3.0, the public and meta greetings changed in 1.2.5 and again in 1.3.1 (they now compose the typed Failure and Wording), and the emission changed again in 1.3.2 (the desktop deadline); do not mix peers of different releases. The deployment hold of 1.2.0 was kept through 1.3.5 by its audits; 1.3.6 answers the last of them (c5bl). A paste past its desktop deadline is killed (1.3.2). A Cancel ends the live session wherever it stands, the opening among them, as soon as the kernel reports the stream erased: within about a tenth of a second in the rig, whatever the chunk (1.3.4). See UPGRADES.md, 1.3.2 to 1.3.6. A direct client of the emission makes a job's live stream before it sends the Listen, as the Nexus does: since 1.3.3 a Listen whose stream is missing has been withdrawn and answers `LiveAudioUnreadable`, and since 1.3.5 so has one whose stream's directory is missing; since 1.3.6 such a Listen makes no credential call and no connection.
+Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: the emission, the call answers and the stored format changed in 1.3.0, the public and meta greetings changed in 1.2.5 and again in 1.3.1 (they now compose the typed Failure and Wording), and the emission changed again in 1.3.2 (the desktop deadline); do not mix peers of different releases. The deployment hold of 1.2.0 was kept through 1.3.5 by its audits and is lifted by 1.3.6, whose withdrawal audit yaxr passed. A paste past its desktop deadline is killed (1.3.2). A Cancel ends the live session wherever it stands, the opening among them, as soon as the kernel reports the stream erased: within about a tenth of a second in the rig, whatever the chunk (1.3.4). See UPGRADES.md, 1.3.2 to 1.3.7. A direct client of the emission makes a job's live stream before it sends the Listen, as the Nexus does: since 1.3.3 a Listen whose stream is missing has been withdrawn and answers `LiveAudioUnreadable`, and since 1.3.5 so has one whose stream's directory is missing; since 1.3.6 such a Listen makes no credential call and no connection.
 
 The Nexus and the Translator are started together by `listener-pair`, the shared pair launcher:
 
@@ -138,12 +138,15 @@ arguments and the transcript on standard input; so a wrapper fixes the choices
 (below). It copies the transcript to the clipboard byte for byte (`wl-copy`),
 then asks Niri for the focused window's app id and sends a paste chord with the
 configured injector. Exit 0 means the chord was sent; exit 3 means no
-window is focused, exit 4 that Niri's answer was not one JSON value, `null` or
-a window whose id is spelled in decimal digits alone (at most twenty) and whose
-app id is a string with no control character, and exit 5 that the focus moved
-before the chord, so
+window is focused, exit 4 that Niri's answer, as jq reads it, was not one value,
+`null` or a window whose id jq spells in decimal digits alone (at most twenty)
+and whose app id is a string with no control character, and exit 5 that the
+focus moved before the chord, so
 Listener runs its CopyProgram (the text is on the clipboard already); exit 2
-is a refused argument, checked before the clipboard is touched.
+is a refused argument, checked before the clipboard is touched. The check of
+Niri's answer is of jq's reading: jq takes a few spellings JSON forbids (a
+leading plus, a leading zero, a bare trailing point) for the plain number, so an
+id so spelled passes as that number.
 
 Every choice is an argument; nothing has a default:
 

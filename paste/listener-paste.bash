@@ -86,12 +86,15 @@ if [ "$mode" = paste ]; then
 fi
 
 # The focused window: "none" when nothing is focused, else "<id><TAB><app_id>".
-# The answer must be one JSON value: null, or a window whose id is written as
-# decimal digits alone, at most twenty, and whose app_id is a string with no
-# control character, or null. Any other answer, empty, several, malformed or
-# mistyped, is a failed query: nothing is sent to a window that was not named.
-# The id is judged by its JSON spelling, not by its value, so a fraction, an
-# exponent or an infinity is refused rather than rounded.
+# The answer must be one value as jq reads it: null, or a window whose id jq
+# spells in decimal digits alone, at most twenty, and whose app_id is a string
+# with no control character, or null. Any other answer, empty, several,
+# unreadable or mistyped, is a failed query: nothing is sent to a window that
+# was not named. The id is judged by jq's spelling of the number it read
+# (`tojson`), so a fraction, an exponent or an infinity is refused rather than
+# rounded. jq reads a few spellings JSON forbids, a leading plus, a leading zero
+# or a bare trailing point, as the plain number, and such an id passes as that
+# number: the check is of jq's reading, not of the bytes Niri wrote.
 focused() {
   niri msg --json focused-window | jq -rs '
     if length != 1 then error("not one answer") else .[0] end

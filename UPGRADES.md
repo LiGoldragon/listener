@@ -1,5 +1,22 @@
 # Upgrades
 
+## 1.3.7 — the paste check said as it is
+
+Every crate is 1.3.7; only words changed: the stored format, the contracts
+and the code are those of 1.3.6. Audit yaxr, Assistance Sol's part six,
+passed 1.3.6's withdrawal, so the deployment hold of 1.2.0 is lifted by 1.3.6,
+and the README now says so.
+
+- **Low, from yaxr: listener-paste's stated check was broader than its
+  check.** The id is judged by jq's spelling of the number it read, and jq
+  takes a few spellings JSON forbids, a leading plus, a leading zero or a bare
+  trailing point, for the plain number; such an id passes as that number. The
+  script's comment and the README now say this, in place of "spelled in decimal
+  digits alone" of the bytes. Niri writes its answer with serde_json, which
+  writes none of these spellings.
+- The focus race is unchanged: narrowed, not removed, and the helper is
+  opt-in.
+
 ## 1.3.6 — an absent stream begins no work
 
 Every crate is 1.3.6, and the stored format and the contracts are unchanged.
