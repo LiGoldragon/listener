@@ -134,6 +134,36 @@ pub enum InterruptionCause {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct WatchUnarmed_Data {
+    pub job_id: listener_library::JobId,
+    pub detail: listener_library::Detail,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct WatchUnread_Data {
+    pub job_id: listener_library::JobId,
+    pub detail: listener_library::Detail,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum WatchLoss {
+    WatchUnarmed(WatchUnarmed_Data),
+    WatchUnread(WatchUnread_Data),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Listen_Data {
     pub program: listener_library::Program,
     pub live_location: listener_library::LiveLocation,

@@ -10,11 +10,11 @@ build = "build.rs"
 
 [features]
 default = []
-datom = ["dep:datom-codec", "listener-library/datom"]
+datom = ["dep:datom-codec", "dep:protos", "listener-library/datom"]
 # How each emission is carried out in the world: the translator's end. The
 # Nexus takes the vocabulary alone and links none of these.
 emitting = [
-  "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording",
+  "datom", "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording",
   "dep:ogg", "dep:rustix", "dep:rustls", "dep:serde_json", "dep:signal", "dep:tokio", "dep:tokio-rustls",
   "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq", "dep:webpki-roots", "dep:zbus",
 ]
@@ -28,6 +28,7 @@ futures-util = { workspace = true, features = ["sink", "std"], optional = true }
 listener-place = { path = "../listener-place", optional = true }
 listener-recording = { path = "../listener-recording", optional = true }
 nexus.workspace = true
+protos = { workspace = true, optional = true }
 ogg = { version = "0.9", optional = true }
 rustix = { workspace = true, optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }

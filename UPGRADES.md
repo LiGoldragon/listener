@@ -1,5 +1,46 @@
 # Upgrades
 
+## 1.3.5 — a withdrawal seen however the watch fares
+
+Every crate is 1.3.5, and the stored format and the contracts are unchanged.
+These are the findings of audit u00z, Assistance Sol's part four. The 1.3.4
+entry below says the deployment hold is lifted; the audit kept it, for the
+first finding here.
+
+- **Medium, regression in 1.3.4: a stream whose directory was gone before the
+  watch was mistaken for an unwatchable one.** The watch could not be set on a
+  missing directory, the withdrawal waited forever, and the Listen opened the
+  service and ran to its stall (3 s in the audit's probe); 1.3.3 answered
+  `LiveAudioUnreadable` at once.
+  - The stream is now looked for whether or not the watch is set. A stream
+    known to be gone, its name or a directory on its path missing (`NotFound`,
+    `NotADirectory`), is a withdrawal at once; a look that is refused or fails
+    otherwise knows nothing.
+  - New tests: a stream whose directory is gone before the watch, and a
+    stream whose directory is moved after it.
+- **Medium: a watch that could not be set or read lost the withdrawal
+  silently, and an overflow of the kernel's queue was not recognised.**
+  - After `IN_Q_OVERFLOW` the stream is looked for again, so an erasure lost
+    in the overflow is seen. New test: more erasures than the kernel queues,
+    then the stream's own.
+  - A watch that cannot be set or read is printed on the Translator's standard
+    error as a `WatchLoss` datom, `WatchUnarmed.{ JobId Detail }` or
+    `WatchUnread.{ JobId Detail }`, a new type of `emission.ethos` that no
+    emission carries. The stream is then looked for once a chunk
+    (`Streaming.chunk`), the cadence 1.3.3 used, so a withdrawal is seen within
+    one chunk. New test: a stream that cannot be watched is seen gone by the
+    look.
+  - `listener-emission`'s `emitting` feature now takes its `datom` feature,
+    which takes `protos`, to print the datom.
+- **Low: listener-paste read Niri's answer through jq's rendering.** A string
+  id or a boolean app id passed as text. Now the answer must be exactly one
+  JSON value: `null`, or an object whose id is a whole number and whose app id
+  is a string without tab or newline, or null. Anything else is a failed query
+  (exit 4), and nothing is sent.
+- **Low: the README's missing-stream line** now says that a missing directory
+  is a withdrawal too (since this version), and no longer says the hold was
+  lifted by 1.3.4.
+
 ## 1.3.4 — withdrawal seen when it happens
 
 Every crate is 1.3.4, and the stored format and the contracts are unchanged.

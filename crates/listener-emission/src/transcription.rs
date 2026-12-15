@@ -202,7 +202,11 @@ impl Listening for Listen_Data {
         else {
             return Err(Failure::LiveUnsupported);
         };
-        let withdrawal = crate::live::Withdrawal::new(self.live_location.pcm_path());
+        let withdrawal = crate::live::Withdrawal::new(
+            self.live_location.pcm_path(),
+            self.live_location.job_id.clone(),
+            crate::live::Cadence::cadence(&streaming)?,
+        );
         withdrawal
             .guarding(async move {
                 let key = timeout(

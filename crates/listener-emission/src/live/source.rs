@@ -1,5 +1,6 @@
 use super::{Failure, Source};
-use listener_library::{Channels, LiveFormat};
+use crate::{WatchLoss, WatchUnarmed_Data, WatchUnread_Data};
+use listener_library::{Channels, Detail, JobId, LiveFormat};
 use rustix::{fs::inotify, io::Errno};
 use std::{
     ffi::OsString,
@@ -7,7 +8,7 @@ use std::{
     io,
     mem::MaybeUninit,
     os::{fd::OwnedFd, unix::ffi::OsStrExt},
-    path::{Path, PathBuf},
+    path::PathBuf,
     time::Duration,
 };
 use tokio::{fs::File, io::AsyncReadExt, io::unix::AsyncFd, time::Instant};
@@ -20,28 +21,53 @@ const EVENT_BUFFER_BYTES: usize = 4096;
 /// job is heard or cancelled. While the job is being heard, then, a sound that
 /// is gone means the job was withdrawn.
 pub struct Withdrawal {
-    pcm: PathBuf,
+    sound: Sound,
+    job: JobId,
+    cadence: Duration,
 }
 impl Withdrawal {
-    pub fn new(pcm: PathBuf) -> Self {
-        Self { pcm }
+    /// The cadence is the stream's own, once a chunk: how often the sound is
+    /// looked for when it cannot be watched.
+    pub fn new(pcm: PathBuf, job: JobId, cadence: Duration) -> Self {
+        Self {
+            sound: Sound(pcm),
+            job,
+            cadence,
+        }
     }
     /// Seen when it happens, whatever the stream's cadence: the sound's
     /// directory is watched for the sound's name leaving it, erased or moved,
-    /// and for the directory's own end. The sound is looked for once the
-    /// watch is armed, so an erasure before the watch is seen too. A watch
-    /// that cannot be made or read sees no withdrawal, and the work runs to
-    /// its own end.
+    /// and for the directory's own end. The sound is looked for once the watch
+    /// is armed, and again whenever the kernel's queue of events overflowed,
+    /// so an erasure the watch did not see is seen too.
+    ///
+    /// A watch that cannot be armed or read is reported on standard error as
+    /// a `WatchLoss`, and the sound is then looked for once a chunk; a sound
+    /// already gone, its directory with it, is a withdrawal at once.
     async fn withdrawn(&self) {
-        if let Ok(watch) = SoundWatch::arm(&self.pcm) {
-            if matches!(tokio::fs::try_exists(&self.pcm).await, Ok(false)) {
-                return;
-            }
-            if watch.gone().await.is_ok() {
+        let loss = match SoundWatch::arm(&self.sound) {
+            Ok(watch) => match watch.gone().await {
+                Ok(()) => return,
+                Err(error) => WatchLoss::WatchUnread(WatchUnread_Data {
+                    job_id: self.job.clone(),
+                    detail: Detail(error.to_string()),
+                }),
+            },
+            Err(error) => WatchLoss::WatchUnarmed(WatchUnarmed_Data {
+                job_id: self.job.clone(),
+                detail: Detail(error.to_string()),
+            }),
+        };
+        if self.sound.vanished().await {
+            return;
+        }
+        loss.report();
+        loop {
+            tokio::time::sleep(self.cadence).await;
+            if self.sound.vanished().await {
                 return;
             }
         }
-        std::future::pending().await
     }
     /// The work runs until it ends or the job is withdrawn. A withdrawn job's
     /// work is dropped wherever it stands: its credential call, the service's
@@ -58,16 +84,42 @@ impl Withdrawal {
     }
 }
 
+/// A job's sound on disk.
+struct Sound(PathBuf);
+impl Sound {
+    /// Known to be gone: its name, or a directory on its path, is not there.
+    /// A look that fails in any other way, refused or broken, knows nothing.
+    async fn vanished(&self) -> bool {
+        match tokio::fs::metadata(&self.0).await {
+            Ok(_) => false,
+            Err(error) => matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ),
+        }
+    }
+}
+
+/// The loss of a withdrawal's watch, printed on standard error as its datom.
+impl WatchLoss {
+    fn report(&self) {
+        use datom_codec::Datomizable;
+        use protos::{Protosizable, Textualizable};
+        eprintln!("{}", self.datomize(Vec::new()).protosize().textualize());
+    }
+}
+
 /// The kernel's word that a sound left its directory.
-struct SoundWatch {
+struct SoundWatch<'a> {
     events: AsyncFd<OwnedFd>,
+    sound: &'a Sound,
     name: OsString,
 }
-impl SoundWatch {
-    fn arm(pcm: &Path) -> io::Result<Self> {
+impl<'a> SoundWatch<'a> {
+    fn arm(sound: &'a Sound) -> io::Result<Self> {
         let unwatchable = || io::Error::from(io::ErrorKind::InvalidInput);
-        let directory = pcm.parent().ok_or_else(unwatchable)?;
-        let name = pcm.file_name().ok_or_else(unwatchable)?.to_owned();
+        let directory = sound.0.parent().ok_or_else(unwatchable)?;
+        let name = sound.0.file_name().ok_or_else(unwatchable)?.to_owned();
         let events = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK)
             .map_err(io::Error::from)?;
         inotify::add_watch(
@@ -82,10 +134,13 @@ impl SoundWatch {
         .map_err(io::Error::from)?;
         Ok(Self {
             events: AsyncFd::new(events)?,
+            sound,
             name,
         })
     }
-    /// Ends when the sound's name leaves the directory, or the directory ends.
+    /// Ends when the sound's name leaves the directory, or the directory
+    /// ends, or a look finds the sound gone: once the watch is armed, and
+    /// after the kernel's queue overflowed and events were lost.
     async fn gone(&self) -> io::Result<()> {
         let leaving = inotify::ReadFlags::DELETE | inotify::ReadFlags::MOVED_FROM;
         let ending = inotify::ReadFlags::DELETE_SELF
@@ -93,26 +148,36 @@ impl SoundWatch {
             | inotify::ReadFlags::IGNORED
             | inotify::ReadFlags::UNMOUNT;
         let mut buffer = [MaybeUninit::uninit(); EVENT_BUFFER_BYTES];
+        if self.sound.vanished().await {
+            return Ok(());
+        }
         loop {
-            let mut ready = self.events.readable().await?;
-            let mut events = inotify::Reader::new(self.events.get_ref(), &mut buffer);
-            loop {
-                match events.next() {
-                    Ok(event) => {
-                        let flags = event.events();
-                        let ours = event
-                            .file_name()
-                            .is_some_and(|name| name.to_bytes() == self.name.as_bytes());
-                        if flags.intersects(ending) || (flags.intersects(leaving) && ours) {
-                            return Ok(());
+            let overflowed = {
+                let mut overflowed = false;
+                let mut ready = self.events.readable().await?;
+                let mut events = inotify::Reader::new(self.events.get_ref(), &mut buffer);
+                loop {
+                    match events.next() {
+                        Ok(event) => {
+                            let flags = event.events();
+                            let ours = event
+                                .file_name()
+                                .is_some_and(|name| name.to_bytes() == self.name.as_bytes());
+                            if flags.intersects(ending) || (flags.intersects(leaving) && ours) {
+                                return Ok(());
+                            }
+                            overflowed |= flags.contains(inotify::ReadFlags::QUEUE_OVERFLOW);
                         }
+                        Err(error) if error == Errno::AGAIN => {
+                            ready.clear_ready();
+                            break overflowed;
+                        }
+                        Err(error) => return Err(error.into()),
                     }
-                    Err(error) if error == Errno::AGAIN => {
-                        ready.clear_ready();
-                        break;
-                    }
-                    Err(error) => return Err(error.into()),
                 }
+            };
+            if overflowed && self.sound.vanished().await {
+                return Ok(());
             }
         }
     }
@@ -261,6 +326,21 @@ mod tests {
         (directory, source)
     }
 
+    /// A withdrawal whose fallback look is too slow to end any test: what
+    /// ends one is the watch, or the look made when the watch cannot be armed.
+    fn watching(pcm: PathBuf) -> Withdrawal {
+        Withdrawal::new(pcm, JobId("job".into()), Duration::from_secs(60))
+    }
+
+    async fn ended_within(withdrawal: &Withdrawal, limit: Duration) -> Option<Result<(), Failure>> {
+        tokio::time::timeout(
+            limit,
+            withdrawal.guarding(std::future::pending::<Result<(), Failure>>()),
+        )
+        .await
+        .ok()
+    }
+
     fn samples(reading: Result<Reading, Failure>) -> usize {
         match reading {
             Ok(Reading::Samples(samples)) => samples.len(),
@@ -276,7 +356,7 @@ mod tests {
         let pcm = directory.join("job.pcm");
         let mut writer = std::fs::File::create(&pcm).unwrap();
         writer.write_all(&[0; 16]).unwrap();
-        let withdrawal = Withdrawal::new(pcm.clone());
+        let withdrawal = watching(pcm.clone());
         let work = withdrawal.guarding(std::future::pending::<Result<(), Failure>>());
         tokio::pin!(work);
         assert!(
@@ -300,7 +380,7 @@ mod tests {
         let (directory, _) = growing("kept", Duration::from_secs(60));
         let pcm = directory.join("job.pcm");
         std::fs::write(&pcm, [0; 8]).unwrap();
-        let withdrawal = Withdrawal::new(pcm);
+        let withdrawal = watching(pcm);
         assert!(matches!(withdrawal.guarding(async { Ok(7) }).await, Ok(7)));
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -308,7 +388,7 @@ mod tests {
     #[tokio::test]
     async fn a_sound_erased_before_the_watch_is_a_withdrawal_at_once() {
         let (directory, _) = growing("before", Duration::from_secs(60));
-        let withdrawal = Withdrawal::new(directory.join("job.pcm"));
+        let withdrawal = watching(directory.join("job.pcm"));
         let ended = tokio::time::timeout(
             Duration::from_secs(1),
             withdrawal.guarding(std::future::pending::<Result<(), Failure>>()),
@@ -324,7 +404,7 @@ mod tests {
         let (directory, _) = growing("removed", Duration::from_secs(60));
         let pcm = directory.join("job.pcm");
         std::fs::write(&pcm, [0; 8]).unwrap();
-        let withdrawal = Withdrawal::new(pcm);
+        let withdrawal = watching(pcm);
         let work = withdrawal.guarding(std::future::pending::<Result<(), Failure>>());
         tokio::pin!(work);
         assert!(
@@ -337,6 +417,103 @@ mod tests {
             .await
             .expect("the directory's end is the sound's");
         assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+    }
+
+    #[tokio::test]
+    async fn a_sound_whose_directory_is_gone_before_the_watch_is_a_withdrawal_at_once() {
+        let (directory, _) = growing("parentless", Duration::from_secs(60));
+        std::fs::remove_dir_all(&directory).unwrap();
+        let withdrawal = watching(directory.join("job.pcm"));
+        let ended = ended_within(&withdrawal, Duration::from_secs(1))
+            .await
+            .expect("a sound whose directory is gone is a withdrawal");
+        assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+    }
+
+    #[tokio::test]
+    async fn a_sound_whose_directory_is_moved_is_withdrawn() {
+        let (directory, _) = growing("moved", Duration::from_secs(60));
+        let pcm = directory.join("job.pcm");
+        std::fs::write(&pcm, [0; 8]).unwrap();
+        let withdrawal = watching(pcm);
+        let work = withdrawal.guarding(std::future::pending::<Result<(), Failure>>());
+        tokio::pin!(work);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), &mut work)
+                .await
+                .is_err()
+        );
+        let moved = directory.with_extension("moved");
+        let _ = std::fs::remove_dir_all(&moved);
+        std::fs::rename(&directory, &moved).unwrap();
+        let ended = tokio::time::timeout(Duration::from_secs(1), work)
+            .await
+            .expect("the directory's move is the sound's");
+        assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+        std::fs::remove_dir_all(&moved).unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_erasure_lost_in_an_overflowed_queue_is_seen_by_looking() {
+        let (directory, _) = growing("overflow", Duration::from_secs(60));
+        let pcm = directory.join("job.pcm");
+        std::fs::write(&pcm, [0; 8]).unwrap();
+        let sound = Sound(pcm.clone());
+        let watch = SoundWatch::arm(&sound).unwrap();
+        let gone = watch.gone();
+        tokio::pin!(gone);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), &mut gone)
+                .await
+                .is_err(),
+            "the watch waits on the kernel"
+        );
+        // More erasures than the kernel queues, then the sound's own: its
+        // event is lost behind the overflow.
+        let queued: usize = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        for index in 0..=queued {
+            let other = directory.join(format!("other-{index}"));
+            std::fs::write(&other, []).unwrap();
+            std::fs::remove_file(&other).unwrap();
+        }
+        std::fs::remove_file(&pcm).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), gone)
+            .await
+            .expect("the overflow is followed by a look")
+            .unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unwatchable_sound_is_looked_for_once_a_chunk() {
+        let (directory, _) = growing("unwatchable", Duration::from_secs(60));
+        let below = directory.join("below");
+        std::fs::create_dir(&below).unwrap();
+        // A path that names no file in a directory cannot be watched, and
+        // stands while `below` does.
+        let withdrawal = Withdrawal::new(
+            below.join(".."),
+            JobId("job".into()),
+            Duration::from_millis(50),
+        );
+        let work = withdrawal.guarding(std::future::pending::<Result<(), Failure>>());
+        tokio::pin!(work);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), &mut work)
+                .await
+                .is_err(),
+            "a sound that stands is no withdrawal"
+        );
+        std::fs::remove_dir(&below).unwrap();
+        let ended = tokio::time::timeout(Duration::from_secs(1), work)
+            .await
+            .expect("the look once a chunk saw the sound gone");
+        assert!(matches!(ended, Err(Failure::LiveAudioUnreadable)));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[tokio::test]
