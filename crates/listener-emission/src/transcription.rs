@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::{io::Write, net::IpAddr, process::Stdio, time::Duration};
 use tokio::{
     process::Command,
-    time::{Instant, timeout_at},
+    time::{Instant, timeout, timeout_at},
 };
 use ureq::{
     Agent,
@@ -79,18 +79,27 @@ async fn credential(
     Ok(Credential(key.to_owned()))
 }
 
+/// The time the backend has, from its timeout.
+trait Bounded {
+    fn bound(&self) -> Result<Duration, BackendFailure>;
+}
+impl Bounded for Backend {
+    fn bound(&self) -> Result<Duration, BackendFailure> {
+        u64::try_from(self.timeout.0.0)
+            .ok()
+            .filter(|seconds| *seconds > 0)
+            .map(Duration::from_secs)
+            .ok_or(BackendFailure::Timeout)
+    }
+}
+
 pub trait Transcribing {
     async fn transcribe(self) -> Result<Transcription_Data, Failure>;
 }
 impl Transcribing for Transcribe_Data {
     async fn transcribe(self) -> Result<Transcription_Data, Failure> {
-        let duration = u64::try_from(self.backend.timeout.0.0)
-            .ok()
-            .filter(|seconds| *seconds > 0)
-            .map(Duration::from_secs)
-            .ok_or(BackendFailure::Timeout)?;
         let deadline = Instant::now()
-            .checked_add(duration)
+            .checked_add(self.backend.bound()?)
             .ok_or(BackendFailure::Timeout)?;
         let protocol = match self.backend.protocol.clone() {
             Protocol::OpenAiRealtimeTranscription(streaming) => {
@@ -193,9 +202,12 @@ impl Listening for Listen_Data {
         else {
             return Err(Failure::LiveUnsupported);
         };
-        let key = credential(&self.program, &self.backend)
-            .await
-            .map_err(Failure::from)?;
+        let key = timeout(
+            self.backend.bound()?,
+            credential(&self.program, &self.backend),
+        )
+        .await
+        .map_err(|_| BackendFailure::Timeout)??;
         let source = crate::live::Source::Growing {
             pcm: self.live_location.pcm_path(),
             end: self.live_location.end_path(),
@@ -231,13 +243,8 @@ pub trait TranscribingSpan {
 }
 impl TranscribingSpan for TranscribeSpan_Data {
     async fn transcribe_span(self) -> Result<SpanHeard, Failure> {
-        let duration = u64::try_from(self.backend.timeout.0.0)
-            .ok()
-            .filter(|seconds| *seconds > 0)
-            .map(Duration::from_secs)
-            .ok_or(BackendFailure::Timeout)?;
         let deadline = Instant::now()
-            .checked_add(duration)
+            .checked_add(self.backend.bound()?)
             .ok_or(BackendFailure::Timeout)?;
         let output_rate = match &self.backend.protocol {
             Protocol::OpenAiRealtimeTranscription(streaming) => streaming.sample_rate,

@@ -1,5 +1,4 @@
 //! Operations that await other programs. Workers cannot access Memory.
-use crate::readiness::TranslatorReadiness;
 use listener_emission::*;
 use listener_library::*;
 use listener_memory::operations::Trial_Data;
@@ -25,8 +24,6 @@ impl AudioEnd {
 
 pub struct Effects {
     pub emission: Arc<EmissionLane>,
-    /// Whether the translator listens; no emission is sent before it does.
-    pub translator: TranslatorReadiness,
     pub frame_capacity: usize,
     /// The admission's deadline, the bound of every frame the lane writes or
     /// reads; the per-job timers bound the operations around the call.
@@ -72,9 +69,12 @@ impl Effects {
         });
         async move { carrying.await.unwrap_or(Err(Unobserved::Unanswered)) }
     }
-    /// The deadline starts once the translator listens.
+    /// The Nexus bounds the transcriptions by the backend's timeout. A desktop
+    /// emission (paste, copy, notify) carries its own deadline and is not
+    /// bounded here: the translator answers by it, having killed what it
+    /// started, and the Nexus awaits that answer through `emitted`. A call
+    /// the Nexus stopped awaiting would leave the program it started running.
     async fn before_deadline(&self, request: Emission, deadline: Seconds) -> Exchange {
-        self.translator.listening().await;
         let deadline = duration(deadline);
         timeout(deadline, self.emitted(request))
             .await
@@ -83,7 +83,6 @@ impl Effects {
     // A live session can last the entire recording. Its response timer starts
     // at the end of recording (or immediately for a completed replay).
     async fn listen(&self, request: Listen_Data, end: &mut AudioEnd) -> Exchange {
-        self.translator.listening().await;
         let deadline = duration(request.backend.timeout.0);
         let call = self.emitted(Emission::Listen(request));
         tokio::pin!(call);
@@ -96,10 +95,8 @@ impl Effects {
 impl Notifying for Effects {
     /// The notice is said in the words kept when it is sent.
     async fn notify(&self, notice: Notice, deadline: DesktopDeadline) {
-        let words = notice.rendered(&self.wording.borrow());
-        let _ = self
-            .before_deadline(Emission::Notify(words), deadline.0)
-            .await;
+        let words = notice.rendered(&self.wording.borrow(), deadline);
+        let _ = self.emitted(Emission::Notify(words)).await;
     }
 }
 enum WholeAttempt {
@@ -344,13 +341,11 @@ trait CopyingText {
 impl CopyingText for Effects {
     async fn copy(&self, program: Program, ready: Ready, deadline: DesktopDeadline) -> Handing {
         let sent = self
-            .before_deadline(
-                Emission::Copy(Copy_Data {
-                    program,
-                    text: ready.text,
-                }),
-                deadline.0,
-            )
+            .emitted(Emission::Copy(Copy_Data {
+                program,
+                text: ready.text,
+                desktop_deadline: deadline,
+            }))
             .await;
         let failing = match sent {
             Ok(Outcome::Copying(Copying_Data::Copied)) => {
@@ -397,13 +392,11 @@ impl HandingText for Effects {
             Delivery::Copied => self.copy(copy_program, ready, deadline).await,
             Delivery::Pasted => {
                 let sent = self
-                    .before_deadline(
-                        Emission::Paste(Paste_Data {
-                            program: paste_program,
-                            text: ready.text.clone(),
-                        }),
-                        deadline.0,
-                    )
+                    .emitted(Emission::Paste(Paste_Data {
+                        program: paste_program,
+                        text: ready.text.clone(),
+                        desktop_deadline: deadline,
+                    }))
                     .await;
                 let failing = match sent {
                     Ok(Outcome::Pasting(Pasting_Data::Pasted)) => return Handing::Pasted,
@@ -413,7 +406,13 @@ impl HandingText for Effects {
                     Err(unobserved) => Failing::Unobserved(unobserved),
                     Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
                 };
-                let uncertain = matches!(failing, Failing::Unobserved(Unobserved::Unanswered));
+                // The program may have reached the desktop: one unanswered, or one
+                // killed at its deadline, is never replayed or copied in its place.
+                let uncertain = matches!(
+                    failing,
+                    Failing::Unobserved(Unobserved::Unanswered)
+                        | Failing::Failure(Failure::DeadlineReached)
+                );
                 self.delivery_failed(ready.job_id.clone(), Delivery::Pasted, failing, deadline)
                     .await;
                 if uncertain {

@@ -16,8 +16,18 @@
               -print0 | xargs -0 rustfmt --edition 2024 --check
             touch "$out"
           '';
+          listener-paste = pkgs.callPackage ./paste/listener-paste.nix { };
         };
       };
     in
-    workspace;
+    workspace
+    // {
+      packages = builtins.mapAttrs (
+        system: packages:
+        packages
+        // {
+          listener-paste = base.inputs.nixpkgs.legacyPackages.${system}.callPackage ./paste/listener-paste.nix { };
+        }
+      ) workspace.packages;
+    };
 }

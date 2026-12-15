@@ -150,7 +150,12 @@ fn notify(title: &str, body: &str) -> Notify_Data {
         application_name: ApplicationName(words("Hearing")),
         notice_title: NoticeTitle(Text(title.into())),
         notice_body: NoticeBody(Text(body.into())),
+        desktop_deadline: deadline(),
     }
+}
+
+fn deadline() -> DesktopDeadline {
+    DesktopDeadline(Seconds(5))
 }
 
 fn job() -> JobId {
@@ -164,7 +169,7 @@ fn a_try_is_said_with_its_backend_and_its_failure() {
             backend_name: BackendName("whisper".into()),
             failing,
         })
-        .rendered(&wording())
+        .rendered(&wording(), deadline())
     };
     assert_eq!(
         attempt(Failing::Failure(Failure::ServiceStatus(503))),
@@ -206,11 +211,11 @@ fn a_try_is_said_with_its_backend_and_its_failure() {
 #[test]
 fn a_job_notice_is_said_with_its_job() {
     assert_eq!(
-        Notice::Exhausted(job()).rendered(&wording()),
+        Notice::Exhausted(job()).rendered(&wording(), deadline()),
         notify("none", "job j1")
     );
     assert_eq!(
-        Notice::Copied(job()).rendered(&wording()),
+        Notice::Copied(job()).rendered(&wording(), deadline()),
         notify("copied", "j1 copied")
     );
 }
@@ -228,7 +233,7 @@ fn a_failed_delivery_is_said_by_how_it_was_to_be_delivered() {
                 delivery,
                 failing: Failing::Failure(Failure::ProgramEnded(Detail("exit 1".into()))),
             })
-            .rendered(&wording()),
+            .rendered(&wording(), deadline()),
             notify(title, "j1 / ProgramEndedexit 1")
         );
     }
@@ -246,7 +251,7 @@ fn an_interruption_is_said_with_its_cause() {
                 job_id: job(),
                 interruption_cause,
             })
-            .rendered(&wording()),
+            .rendered(&wording(), deadline()),
             notify("interrupted", &format!("j1 because {said}"))
         );
     }

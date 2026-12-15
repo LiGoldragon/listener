@@ -364,7 +364,7 @@ fn the_frozen_words_say_what_1_2_0_said() {
     assert!(wording.fillable());
     assert_eq!(wording.application_name.0.0.0, "Listener");
     let said = |notice: Notice| {
-        let words = notice.rendered(&wording);
+        let words = notice.rendered(&wording, library::DesktopDeadline(library::Seconds(5)));
         (words.notice_title.0.0, words.notice_body.0.0)
     };
     let job = || library::JobId("j1".into());

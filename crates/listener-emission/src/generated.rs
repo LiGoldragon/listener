@@ -183,6 +183,7 @@ pub struct TranscribeSpan_Data {
 pub struct Paste_Data {
     pub program: listener_library::Program,
     pub text: listener_library::Text,
+    pub desktop_deadline: listener_library::DesktopDeadline,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -193,6 +194,7 @@ pub struct Paste_Data {
 pub struct Copy_Data {
     pub program: listener_library::Program,
     pub text: listener_library::Text,
+    pub desktop_deadline: listener_library::DesktopDeadline,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -218,6 +220,7 @@ pub struct Notify_Data {
     pub application_name: listener_library::ApplicationName,
     pub notice_title: NoticeTitle,
     pub notice_body: NoticeBody,
+    pub desktop_deadline: listener_library::DesktopDeadline,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

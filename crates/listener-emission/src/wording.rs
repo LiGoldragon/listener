@@ -7,8 +7,9 @@
 //! Create brings it in.
 use crate::{InterruptionCause, Notice, NoticeBody, NoticeTitle, Notify_Data};
 use listener_library::{
-    BackendName, Delivery, Detail, Failing, Failure, FailureWording, InterruptionWording, JobId,
-    NoticeWording, Notification, Part, Phrase, Text, UnobservedWording, Wording,
+    BackendName, Delivery, DesktopDeadline, Detail, Failing, Failure, FailureWording,
+    InterruptionWording, JobId, NoticeWording, Notification, Part, Phrase, Text, UnobservedWording,
+    Wording,
 };
 
 /// A slot a phrase may hold, named for what fills it.
@@ -308,12 +309,13 @@ impl Notifications for NoticeWording {
     }
 }
 
-/// A notice turned into the finished words the translator shows.
+/// A notice turned into the finished words the translator shows, within the
+/// deadline it has to show them.
 pub trait Rendering {
-    fn rendered(&self, wording: &Wording) -> Notify_Data;
+    fn rendered(&self, wording: &Wording, desktop_deadline: DesktopDeadline) -> Notify_Data;
 }
 impl Rendering for Notice {
-    fn rendered(&self, wording: &Wording) -> Notify_Data {
+    fn rendered(&self, wording: &Wording, desktop_deadline: DesktopDeadline) -> Notify_Data {
         let notices = &wording.notice_wording;
         // Each arm: the notification, then what fills it, as `every` lists.
         let (notification, filling) = match self {
@@ -368,6 +370,7 @@ impl Rendering for Notice {
             application_name: wording.application_name.clone(),
             notice_title: NoticeTitle(Text(notification.summary.0.said(&filling))),
             notice_body: NoticeBody(Text(notification.body.0.said(&filling))),
+            desktop_deadline,
         }
     }
 }

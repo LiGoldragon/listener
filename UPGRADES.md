@@ -1,5 +1,90 @@
 # Upgrades
 
+## 1.3.2 — readiness, the deployment hold closed, and a Niri paste program
+
+One version of three works, with a few audit fixes. Every crate is 1.3.2; the
+stored format is unchanged. The Nexus, the Translator, the packaged CLIs and
+every direct wire client move together: the emission contract changed.
+
+**Readiness (against audit logb).** 1.2.3 held each emission until the
+translator listened, but recovery ran before that: it claimed the next waiting
+delivery at once, so a pair stopped during the wait settled that delivery as
+kept on the next start, though it was never tried. A watcher that failed let
+the held emissions go. And any process listening at the translator's path
+counted, a translator of an earlier pair among them. Now the wait is in
+`start()`, after the Nexus binds its own sockets and before its recovery and
+its serving, and it is tied to the paired translator's process: a socket
+listening at the translator's path counts only when it is held by the process
+the launcher named in the bootstrap, whose open files the Nexus reads in
+`/proc`. The emissions no longer wait on their own. A watch that cannot be made
+or read fails the start as `TranslatorUnobservable`, and a runtime directory
+removed, moved or unmounted during the wait fails it as `RuntimeUnwatched`, a
+new arm of `StartFailure` (`listener-place`'s `startup.ethos`). A translator
+socket at a path holding a newline is not found, since the kernel's table gives
+one line to each socket (the newline limit). The wait assumes the translator
+execs and does not fork.
+
+**The deployment hold closed.** The two bypasses that held 1.2.0 and everything
+after it from deployment (the hang-up ruling, 1.2.0 below) both came of an
+emission being one blocking round trip, the Nexus able to stop waiting but
+never to stop the work. The deployment hold of 1.2.0 is lifted by this version.
+The listener-tests rig scenarios that failed for them, `desktop_deadline` and
+`cancel_disconnects_live`, are the ones it answers (`desktop_deadline` passes
+6 of 6 and failed on 1.3.0; `cancel_disconnects_live` passes).
+
+- **The deadline travels in the emission.** `Paste`, `Copy` and `Notify` carry
+  the `DesktopDeadline`: `Paste.{ Program Text DesktopDeadline }`,
+  `Copy.{ Program Text DesktopDeadline }`, `Notify.{ ApplicationName
+  NoticeTitle NoticeBody DesktopDeadline }`.
+- **The translator kills at the deadline.** A paste or copy program is spawned
+  in a process group of its own. Its input is written and its end awaited
+  within the deadline; when the deadline passes the whole group is killed
+  (SIGKILL), the program is reaped and the emission answers `DeadlineReached`.
+  A notification's bus call is bounded by the same deadline. Only the deadline
+  kills: a program left running when the translator or the Nexus is killed
+  completes, as the rig's `uncertain_paste_*` and `restart_settles_paste_*`
+  scenarios require.
+- **The Nexus awaits the answer.** Paste, Copy and Notify are no longer wrapped
+  in the Nexus's own timeout, which dropped the call and left the program
+  running; the desktop lock is held until the translator answers, so no second
+  paste starts while the first program lives. A paste that ends
+  `DeadlineReached` is uncertain, exactly as one unanswered: the job is Kept
+  and not copied. A copy that ends so is a failed copy, Kept.
+- **A Listen ends when Cancel withdraws its audio.** Cancel erases the live
+  files. The reader of a growing stream, once it has opened it, checks at each
+  read that the file is still there and ends at once, as `LiveAudioUnreadable`,
+  where it waited out the stall. The session closes the provider session with a
+  close frame (bounded to one second) and sends no more sound.
+- **The credential call of a Listen is bounded** by the backend's timeout, as
+  in Transcribe: a secret program that hangs no longer holds the Listen.
+- `Rendering::rendered` takes the deadline the notification is shown within.
+
+Known limit: the lane has no idle bound on the first answer byte, so for a
+desktop emission the translator's deadline is the only bound. A translator that
+hangs alive, not killed, would hold the desktop mutex.
+
+**Audit fixes.**
+- A startup argument that is not UTF-8 is read as `StartupInvalid` and printed
+  as a `StartFailure`, where it panicked (the argument is read with
+  `args_os`).
+- The "Typed refusals" note of 1.3.0 below is corrected: the refusals are of a
+  call already admitted, and a meta peer of another user is closed at
+  admission, not answered.
+
+**A Niri paste program.** `paste/listener-paste.bash`, packaged by
+`paste/listener-paste.nix` as `packages.<system>.listener-paste` and built as a
+flake check: a PasteProgram that copies the transcript to the clipboard, then
+sends a paste chord to the focused window under Niri (or types it), and exits 3
+when no window is focused so the CopyProgram runs. It is a configured choice,
+never the default; README.md, "Desktop paste under Niri", describes its
+arguments and IDEAS.md records the ruling (Direction System whv7).
+
+**Known limit (audit jwbw, finding 1).** Across a change of the meta contract's
+shape a mixed pair still fails closed, but the meta lane reports an archive
+fault or `ContractMismatch(0)` rather than the typed mismatch. The cause is in
+the shared transport, filed as bead primary-eaey. Move the Nexus, the
+translator and the clients together.
+
 ## 1.3.1 — the j820 and m83j lines meet
 
 This merges the j820 line (1.3.0, `be9d604`: the Wording, typed Failure, typed
@@ -89,10 +174,15 @@ No sentence a person reads is written in the code any more.
   body's markup characters.
 - **Typed refusals.** `listener-wire`'s two call answers are
   `Answered` or `Refused.[ ForeignCaller.UserId Ownerless ]`, where they were
-  `Answered` or `Failed.String`. A meta call from another user is refused
-  `ForeignCaller.<user id>`, and one the Nexus cannot hand its owner
-  `Ownerless`. The translator answers the client with the refusal's datom as
-  its failure, and the client exits 1.
+  `Answered` or `Failed.String`. These refuse a call already admitted: the
+  meta answer is `ForeignCaller.<user id>` when the caller it carries is
+  another user, and `Ownerless` when the Nexus cannot hand it its owner. A
+  meta peer of another user is not answered at all: the socket closes it at
+  admission, before dispatch. The public envelope declares the same two arms,
+  but its dispatcher sends neither: a peer it does not admit is closed, and an
+  ownerless public call is answered inside, `Refused.Unwritable`. The
+  translator answers the client with an outer refusal's datom as its failure,
+  and the client exits 1.
 - **Typed start failures.** `listener-nexus` and `listener-nexus-engine` print
   what stops them on standard error as a `StartFailure` datom, such as
   `RuntimeForeign`, or `StoreRefused` with the store's error as its detail,
@@ -284,7 +374,7 @@ and 1.2.0 loses them:
   discarded.
 
 Until the ruling, Stall, Listen's own Timeout and the long emission wait are
-kept as they were.
+kept as they were. 1.3.2 builds the ruling.
 
 The store changed from a `memory` file to a Matrix, `<State>/listener.matrix`
 (matrix-engine, kernel schema 2). A 1.1.0 store, `<State>/listener.memory`,

@@ -8,6 +8,8 @@ use tokio_tungstenite::{
     connect_async,
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
 };
+/// How long the close frame has to be sent.
+const CLOSING: std::time::Duration = std::time::Duration::from_secs(1);
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 pub(super) struct Provider {
@@ -122,6 +124,11 @@ impl Provider {
                 _ => {}
             }
         }
+    }
+    /// Ends the connection with a close frame. The session ended without the
+    /// service having finished, and the service is not waited on.
+    pub(super) async fn close(&mut self) {
+        let _ = tokio::time::timeout(CLOSING, self.socket.close(None)).await;
     }
     pub(super) async fn append(&mut self, samples: &[i16], chunk: usize) -> Result<(), Failure> {
         for part in samples.chunks(chunk.max(1)) {

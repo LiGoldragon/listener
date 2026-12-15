@@ -55,7 +55,7 @@ impl translator_contract::Emittable for Emission {
                 request
                     .program
                     .clone()
-                    .deliver(request.text.clone())
+                    .deliver(request.text.clone(), request.desktop_deadline)
                     .driven()
                     .map_or_else(Pasting_Data::Failure, |()| Pasting_Data::Pasted),
             ),
@@ -63,7 +63,7 @@ impl translator_contract::Emittable for Emission {
                 request
                     .program
                     .clone()
-                    .deliver(request.text.clone())
+                    .deliver(request.text.clone(), request.desktop_deadline)
                     .driven()
                     .map_or_else(Copying_Data::Failure, |()| Copying_Data::Copied),
             ),

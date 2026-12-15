@@ -82,19 +82,21 @@ impl StartingNexus for Startup {
                 .configuration
                 .wording,
         );
+        let translator = bootstrap.peer_identity.process_id;
         let listeners = Arc::new(Listeners::<ListenerNexus>::bind(
             &place,
             admission,
             bootstrap.peer_identity,
         )?);
         listeners.publish_public(listeners.stage_public()?);
+        // Nothing begins before the paired translator listens: recovery would
+        // otherwise claim a delivery and send emissions no translator takes.
+        TranslatorWatch::arm(&listeners.paths().translator, translator)?
+            .listening()
+            .await?;
         let (failed, mut failure) = mpsc::unbounded_channel();
-        let translator = TranslatorWatch::arm(&listeners.paths().translator)
-            .map_err(|error| StartFailure::TranslatorUnobservable(Detail(error.to_string())))?
-            .spawn(failed.clone());
         let effects = Effects {
             emission: Arc::new(EmissionLane::from(listeners.paths().translator.clone())),
-            translator,
             frame_capacity: FrameCapacity::from(admission.frame_capacity).capacity_bytes(),
             frame_deadline: admission.deadline,
             desktop: Mutex::new(()),

@@ -5,6 +5,6 @@ Library
   PublicationCapacity.Integer
   StartFailure.[ StartupUnreadable StartupInvalid.Detail BootstrapUnreadable.Detail
     AdmissionInvalid.Detail RuntimeForeign StoreRefused.Detail
-    TranslatorUnobservable.Detail PeerCredentialsUnreadable.Detail Io.Detail ] ]
+    TranslatorUnobservable.Detail RuntimeUnwatched PeerCredentialsUnreadable.Detail Io.Detail ] ]
 []
 []

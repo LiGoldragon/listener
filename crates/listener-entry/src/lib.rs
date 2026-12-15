@@ -29,10 +29,13 @@ pub trait ReadingLaunch: Sized {
 impl<T: datom_codec::Composing> ReadingLaunch for T {
     fn read_launch() -> Result<T, StartFailure> {
         use datom_codec::{Actualizing, Budget, Potential};
-        let mut arguments = std::env::args().skip(1);
-        let (Some(source), None) = (arguments.next(), arguments.next()) else {
+        let mut arguments = std::env::args_os().skip(1);
+        let (Some(argument), None) = (arguments.next(), arguments.next()) else {
             return Err(StartFailure::StartupUnreadable);
         };
+        let source = argument.into_string().map_err(|argument| {
+            StartFailure::StartupInvalid(Detail(argument.to_string_lossy().into_owned()))
+        })?;
         let steps = source.len().saturating_add(1);
         let mut budget = Budget {
             remaining: i64::try_from(steps)

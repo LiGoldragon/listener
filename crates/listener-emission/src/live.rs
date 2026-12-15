@@ -4,6 +4,8 @@ mod provider;
 use ledger::Ledger;
 mod segment;
 mod source;
+#[cfg(test)]
+mod tests;
 
 use crate::{OnSampleClock, SamplePosition};
 use futures_util::StreamExt;
@@ -210,7 +212,12 @@ pub async fn run(source: Source, c: Configuration, key: String) -> Result<Hearin
         let step = tokio::select! {
             audio = input.next() => match audio {
                 Some(Ok(samples)) => session.write(segmenter.accept(&samples)).await,
-                Some(Err(error)) => Err(error),
+                // The sound ended without its end: the stream was withdrawn or
+                // stalled. The service has no more to hear.
+                Some(Err(error)) => {
+                    session.provider.close().await;
+                    Err(error)
+                }
                 None => break,
             },
             event = session.provider.event() => session.received(event).await,

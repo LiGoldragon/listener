@@ -1,10 +1,10 @@
-# Listener 1.3.1
+# Listener 1.3.2
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling. The Translator owns text, credentials, HTTP and desktop calls, and keeps no settings: every setting is the Nexus's and reaches the Translator inside the emission that needs it. The clients speak text to the Translator. It carries each call, with its caller, as typed Signal to the Nexus. The audio stays on disk.
 
 ## Run an isolated place
 
-Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: the emission, the call answers and the stored format changed in 1.3.0, and the public and meta greetings changed in 1.2.5 and again in 1.3.1 (they now compose the typed Failure and Wording); do not mix peers of different releases. Listener is not to be deployed until the hang-up ruling is built: UPGRADES.md, 1.2.0, says what it loses until then; neither 1.3.0 nor 1.3.1 builds it.
+Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: the emission, the call answers and the stored format changed in 1.3.0, the public and meta greetings changed in 1.2.5 and again in 1.3.1 (they now compose the typed Failure and Wording), and the emission changed again in 1.3.2 (the desktop deadline); do not mix peers of different releases. The deployment hold of 1.2.0 is lifted by 1.3.2: a paste past its desktop deadline is killed, and Cancel ends the live session (UPGRADES.md, 1.3.2).
 
 The Nexus and the Translator are started together by `listener-pair`, the shared pair launcher:
 
@@ -26,7 +26,7 @@ The startup datom of `listener-nexus` is one of:
 - `Create.{ <publication-capacity> <configuration> }` creates a fresh store and starts serving. It refuses to replace an existing store, a Listener 1.1.0 store included.
 - `Open.<publication-capacity>` serves an existing store with its persisted configuration.
 
-A launch that cannot start prints what stopped it on standard error as a `StartFailure` datom (`listener-place`'s `startup.ethos`: an unreadable or invalid startup, an unreadable bootstrap, an invalid admission, a runtime directory another user owns, a store refused with its error as detail, an unobservable translator, or another I/O failure with the system's words) and exits 1.
+A launch that cannot start prints what stopped it on standard error as a `StartFailure` datom (`listener-place`'s `startup.ethos`: an unreadable or invalid startup, an unreadable bootstrap, an invalid admission, a runtime directory another user owns, a store refused with its error as detail, an unobservable translator, a runtime directory lost while waiting for it, or another I/O failure with the system's words) and exits 1.
 
 The publication capacity is a positive in-memory backlog setting, independent of the store. The place is the pair's place; the startup datom names none. A wrapper that is started again after a stop uses `Open`.
 
@@ -121,6 +121,8 @@ When a selected backend can stream, the recorder writes interleaved f32le sample
 
 If a live connection fails before hearing any spans, the next live backend can start from the beginning. A batch backend waits for the recording to finish. If the provider rejects an individual span, the walk keeps completed text in place and sends only the missing spans to the next backend. Each adapter receives original audio, not the first adapter’s padding. A streaming adapter adds its own silence only to finish a short final commit; a batch adapter receives the unpadded span as a PCM WAV. If a live session stops after some spans were heard, a later live backend can follow the unheard suffix before you stop. A file backend reads that suffix from the finalized Opus recording, even if the raw stream stalled. A final tail that was quiet throughout is not uploaded. Mixed results are joined in stream order; the transcript names the backend that finished the walk, with no single provider item ID.
 
+A desktop call ends by its deadline. `Configure.DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a paste or copy program that has not ended is killed, with everything it started (it runs in a process group of its own), and a notification call that has not been answered is dropped; the emission then answers `DeadlineReached`. A paste ended so is not known to have reached the desktop, so it is never replayed or copied in its place; a copy ended so is a failed copy. A program left running when the Translator or the Nexus is killed is not killed, and completes. Cancel erases the job's live stream; the Translator, which is following it, sees it gone, ends the session at once with a close frame to the service and sends it no more sound.
+
 `Retranscribe` and crash recovery use kept Opus, not an abandoned live stream. Neither fallback, a hung desktop call, nor a previous recording's finalization prevents the next press from starting a job. The translator decodes Opus in-process; no Python helper or FFmpeg executable is needed.
 
 For the service's expected session and event fields see the [OpenAI Realtime transcription guide](https://developers.openai.com/api/docs/guides/realtime-transcription).
@@ -128,3 +130,55 @@ For the service's expected session and event fields see the [OpenAI Realtime tra
 ## Recovery
 
 Open repairs the tail of an interrupted Ogg recording through the last complete sound page and re-hears retained Recording and Transcribing jobs. Unfinished attempts may recur; a completed hearing commits its transcript and preceding failures together. A persisted outstanding delivery claim is atomically settled as Kept on open: the desktop effect may already have happened. It is never replayed automatically; Recall is explicit. When several jobs are already Waiting behind an occupied claim, they drain in recording order even under AsReady; AsReady can claim an idle handoff without waiting for an earlier transcription.
+
+## Desktop paste under Niri
+
+`listener-paste` is a PasteProgram for Niri (Wayland). Listener runs it with no
+arguments and the transcript on standard input; so a wrapper fixes the choices
+(below). It copies the transcript to the clipboard byte for byte (`wl-copy`),
+then asks Niri for the focused window's app id and sends a paste chord with the
+configured injector. Exit 0 means the chord was sent; exit 3 means no
+window is focused, so Listener runs its CopyProgram (the text is on the
+clipboard already); exit 2 is a refused argument.
+
+Every choice is an argument; nothing has a default:
+
+- `--mode paste|type` — `paste`: clipboard then chord. `type`: `wtype -` types
+  the text into the focused window, the clipboard is untouched; a newline is
+  typed as Return, which submits many single-line fields and chat boxes, and
+  typing takes time in proportion to the length (about 4 ms a character was
+  measured), so mind DesktopDeadline.
+- `--injector wtype|dotool` — how the keys are sent. `wtype` uses Wayland's
+  virtual keyboard with a keymap of its own; it was proven in a real Niri 26.04
+  (nested, headless), but in one run a window focused after an earlier wtype run
+  decoded the chord with the wrong keymap (Escape instead of `v`). `dotool` sends
+  key positions through a `/dev/uinput` device, read with the seat's own keymap,
+  the way Wispr Flow's helper pastes; it needs write access to `/dev/uinput`
+  (the `uinput` group), keys are positions of dotool's layout unless
+  `DOTOOL_XKB_LAYOUT` names the seat's, and it cannot type text (`--mode type`
+  needs `wtype`). `--settle` then also covers the moment the compositor takes
+  dotool's new device.
+- `--chord CHORD` (paste mode) — the default paste chord, modifiers and a key
+  joined by `+`, e.g. `ctrl+v`.
+- `--chord-for APP_ID=CHORD` (repeatable) — the chord for one application, e.g.
+  `foot=ctrl+shift+v` (terminals paste with ctrl+shift+v).
+- `--settle MILLISECONDS` (paste mode) — wait between the clipboard and the chord; may be 0.
+
+The wrapper a Home module points PasteProgram at (one path, no arguments):
+
+```nix
+pasteProgram = pkgs.writeShellScript "listener-paste-niri" ''
+  exec ${pkgs.callPackage ./listener-paste.nix { }}/bin/listener-paste \
+    --mode paste --injector dotool --chord ctrl+v \
+    --chord-for foot=ctrl+shift+v --chord-for kitty=ctrl+shift+v \
+    --chord-for Alacritty=ctrl+shift+v --settle 200
+'';
+```
+
+The chord goes to whatever window is focused when the transcript arrives, which
+can differ from the window that was focused when the recording began (transcription
+takes seconds). This is focus-following injection, chosen for Niri as text into the focused
+application (IDEAS.md): it is a configured choice, never the default. The
+clipboard is always set first, and CopyProgram is the fallback. It needs the
+environment of the translator service to carry WAYLAND_DISPLAY, XDG_RUNTIME_DIR and
+NIRI_SOCKET.

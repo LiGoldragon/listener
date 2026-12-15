@@ -48,11 +48,12 @@ pub enum StartFailure {
     RuntimeForeign,
     StoreRefused(listener_library::Detail),
     TranslatorUnobservable(listener_library::Detail),
+    RuntimeUnwatched,
     PeerCredentialsUnreadable(listener_library::Detail),
     Io(listener_library::Detail),
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-4752441961917669058i64),
+    ::signal::ContractDigest(-2994955263041722367i64),
     &[::listener_library::DIGEST],
 );

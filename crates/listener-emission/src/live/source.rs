@@ -44,6 +44,15 @@ impl Reader {
                 stall,
                 read_bytes,
             } => {
+                // A stream whose sound was erased under the reader was
+                // withdrawn: the job was cancelled, and nothing more is read.
+                if self.file.is_some()
+                    && !tokio::fs::try_exists(&*pcm)
+                        .await
+                        .map_err(|_| Failure::LiveAudioUnreadable)?
+                {
+                    return Err(Failure::LiveAudioUnreadable);
+                }
                 let ended = tokio::fs::try_exists(end)
                     .await
                     .map_err(|_| Failure::LiveAudioUnreadable)?;
@@ -120,5 +129,79 @@ impl Reader {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use listener_library::{Channels, SampleRate};
+    use std::{io::Write, path::PathBuf};
+
+    fn growing(name: &str, stall: Duration) -> (PathBuf, Source) {
+        let directory = std::env::temp_dir().join(format!("source-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = Source::Growing {
+            pcm: directory.join("job.pcm"),
+            end: directory.join("job.end"),
+            format: LiveFormat {
+                sample_rate: SampleRate(16000),
+                channels: Channels::Mono,
+            },
+            stall,
+            read_bytes: 64,
+        };
+        (directory, source)
+    }
+
+    fn samples(reading: Result<Reading, Failure>) -> usize {
+        match reading {
+            Ok(Reading::Samples(samples)) => samples.len(),
+            Ok(Reading::Waiting(_)) => 0,
+            Ok(Reading::End) => panic!("ended"),
+            Err(failure) => panic!("{failure:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stream_whose_sound_is_erased_ends_at_once_and_not_by_stall() {
+        let (directory, source) = growing("erased", Duration::from_secs(60));
+        let pcm = directory.join("job.pcm");
+        let mut writer = std::fs::File::create(&pcm).unwrap();
+        writer.write_all(&[0; 16]).unwrap();
+        let mut reader = Reader::new(source);
+        assert_eq!(samples(reader.next().await), 4);
+        std::fs::remove_file(&pcm).unwrap();
+        // The writer still holds the erased file and is still growing it.
+        writer.write_all(&[0; 16]).unwrap();
+        let started = Instant::now();
+        assert!(matches!(
+            reader.next().await,
+            Err(Failure::LiveAudioUnreadable)
+        ));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_stream_not_yet_begun_is_waited_for() {
+        let (directory, source) = growing("unbegun", Duration::from_secs(60));
+        let mut reader = Reader::new(source);
+        assert!(matches!(reader.next().await, Ok(Reading::Waiting(_))));
+        std::fs::write(directory.join("job.pcm"), [0; 8]).unwrap();
+        assert_eq!(samples(reader.next().await), 2);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_stays_and_ends_is_read_to_its_end() {
+        let (directory, source) = growing("ended", Duration::from_secs(60));
+        std::fs::write(directory.join("job.pcm"), [0; 8]).unwrap();
+        let mut reader = Reader::new(source);
+        assert_eq!(samples(reader.next().await), 2);
+        std::fs::write(directory.join("job.end"), []).unwrap();
+        assert!(matches!(reader.next().await, Ok(Reading::End)));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }
