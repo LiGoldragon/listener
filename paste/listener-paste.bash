@@ -86,8 +86,18 @@ if [ "$mode" = paste ]; then
 fi
 
 # The focused window: "none" when nothing is focused, else "<id><TAB><app_id>".
+# Any other answer, empty or malformed, is a failed query: nothing is sent to
+# a window that was not named.
 focused() {
-  niri msg --json focused-window | jq -r 'if . == null then "none" else "\(.id)\t\(.app_id // "")" end'
+  local answer
+  answer=$(niri msg --json focused-window | jq -r 'if . == null then "none" else "\(.id)\t\(.app_id // "")" end') || return 1
+  case "$answer" in
+    none) ;;
+    *$'\n'*) return 1 ;;
+    *$'\t'*) [[ ${answer%%$'\t'*} =~ ^[0-9]+$ ]] || return 1 ;;
+    *) return 1 ;;
+  esac
+  printf '%s\n' "$answer"
 }
 
 target=$(focused) || exit 4

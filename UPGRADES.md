@@ -1,5 +1,38 @@
 # Upgrades
 
+## 1.3.4 — withdrawal seen when it happens
+
+Every crate is 1.3.4, and the stored format and the contracts are unchanged.
+These are the findings of audit kv2o, Assistance Sol's part three. With
+them, the deployment hold of 1.2.0 is lifted by this version.
+
+- **High, residual from 489d: withdrawal was seen only once a chunk.** 1.3.3
+  looked for the stream at the stream's cadence (`Streaming.chunk`). A valid
+  10-second chunk therefore left a cancelled connection open for 9.7 s.
+  - The watch is now the kernel's word. `Withdrawal` watches the stream's
+    directory with inotify (`DELETE`, `MOVED_FROM`, and the directory's own
+    end), read through tokio's `AsyncFd`, and looks for the stream once after
+    the watch is armed. A withdrawal is therefore seen when it happens,
+    whatever the chunk, and nothing polls.
+  - A watch that cannot be made or read sees no withdrawal, and the Listen then
+    runs to its own end or its stall.
+  - The `Cadence` trait stays, for the reader alone.
+  - New tests:
+    - the opening test again, with 10-second chunks;
+    - a stream already erased before the watch is armed;
+    - a stream whose directory is removed.
+- **Low: listener-paste failed open on an unexpected focus answer.** If Niri
+  answered with success and an empty or malformed reply, the default chord was
+  sent. Now each answer must be `null` or a window with a numeric id on one
+  line. Anything else is a failed query (exit 4), and nothing is sent.
+- **Low: the README's first section said 1.3.2 lifted the hold.** It now names
+  1.3.4 and gives the measured timing, about a tenth of a second from the
+  Cancel reply to the end of the connection, in place of "at once". It also says
+  what 1.3.3 changed for direct emission clients, which this entry restates:
+  the Translator takes a Listen whose stream is missing for withdrawn, and
+  answers `LiveAudioUnreadable` at once, where 1.3.2 waited for the stream. A
+  direct client makes the stream before it sends the Listen, as the Nexus does.
+
 ## 1.3.3 — a Cancel ends a Listen wherever it stands
 
 Every crate is 1.3.3. The stored format and the contracts are unchanged.

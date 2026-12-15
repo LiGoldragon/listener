@@ -94,19 +94,21 @@ fn directory(name: &str) -> PathBuf {
     directory
 }
 
-/// A Listen of the job `job` in `directory`. Its credential program is called
-/// with the secret entry as its one argument: `echo` answers at once, and
-/// `sleep` with the entry `30` does not answer for half a minute.
+/// A Listen of the job `job` in `directory`, sent in chunks of `chunk`
+/// milliseconds. Its credential program is called with the secret entry as
+/// its one argument: `echo` answers at once, and `sleep` with the entry `30`
+/// does not answer for half a minute.
 fn listening(
     directory: &Path,
     address: String,
     program: &str,
     entry: &str,
     reopenings: i64,
+    chunk: i64,
 ) -> Listen_Data {
     let streaming = Streaming {
         sample_rate: SampleRate(16000),
-        chunk: Chunk(Milliseconds(100)),
+        chunk: Chunk(Milliseconds(chunk)),
         shortest: Shortest(Milliseconds(100)),
     };
     Listen_Data {
@@ -152,7 +154,7 @@ async fn nothing_more(seen: &mut mpsc::UnboundedReceiver<Seen>) {
 async fn a_withdrawn_stream_closes_its_connection_and_sends_no_more_sound() {
     let (address, mut seen) = service(Duration::ZERO).await;
     let directory = directory("streaming");
-    let request = listening(&directory, address, "echo", "entry", 2);
+    let request = listening(&directory, address, "echo", "entry", 2, 100);
     let pcm = request.live_location.pcm_path();
     let mut writer = std::fs::File::create(&pcm).unwrap();
     // 100 ms of sound at 16 kHz, three times.
@@ -186,12 +188,12 @@ async fn a_withdrawn_stream_closes_its_connection_and_sends_no_more_sound() {
     std::fs::remove_dir_all(&directory).unwrap();
 }
 
-#[tokio::test]
-async fn a_job_withdrawn_while_the_service_is_still_opening_closes_at_once() {
-    // The service would acknowledge the session only after five seconds.
+/// The service would acknowledge the session only after five seconds. The
+/// withdrawal is seen when it happens, whatever the chunk.
+async fn withdrawn_while_the_service_is_still_opening(name: &str, chunk: i64) {
     let (address, mut seen) = service(Duration::from_secs(5)).await;
-    let directory = directory("opening");
-    let request = listening(&directory, address, "echo", "entry", 2);
+    let directory = directory(name);
+    let request = listening(&directory, address, "echo", "entry", 2, chunk);
     let pcm = request.live_location.pcm_path();
     std::fs::File::create(&pcm)
         .unwrap()
@@ -222,10 +224,20 @@ async fn a_job_withdrawn_while_the_service_is_still_opening_closes_at_once() {
 }
 
 #[tokio::test]
+async fn a_job_withdrawn_while_the_service_is_still_opening_closes_at_once() {
+    withdrawn_while_the_service_is_still_opening("opening", 100).await;
+}
+
+#[tokio::test]
+async fn a_job_withdrawn_while_opening_closes_at_once_with_ten_second_chunks() {
+    withdrawn_while_the_service_is_still_opening("opening-long", 10_000).await;
+}
+
+#[tokio::test]
 async fn a_job_withdrawn_during_its_credential_call_ends_at_once_and_connects_nowhere() {
     let (address, mut seen) = service(Duration::ZERO).await;
     let directory = directory("credential");
-    let request = listening(&directory, address, "sleep", "30", 2);
+    let request = listening(&directory, address, "sleep", "30", 2, 100);
     let pcm = request.live_location.pcm_path();
     std::fs::File::create(&pcm)
         .unwrap()

@@ -1948,7 +1948,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -2086,7 +2086,7 @@ rec {
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         crateBin = [
           {
@@ -2241,7 +2241,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2318,7 +2318,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         crateBin = [
           {
@@ -2418,7 +2418,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2473,7 +2473,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -2532,7 +2532,7 @@ rec {
       };
       "listener-wire" = rec {
         crateName = "listener-wire";
-        version = "1.3.3";
+        version = "1.3.4";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-wire; };
         libName = "listener_wire";

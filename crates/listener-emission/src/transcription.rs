@@ -1,4 +1,3 @@
-use crate::live::Cadence;
 use crate::{
     Listen_Data, Listening_Data, Listening_Data_Heard_Data as ListeningHeard,
     SpanTranscription_Data_Heard_Data as SpanHeard, Transcribe_Data, TranscribeSpan_Data,
@@ -203,8 +202,7 @@ impl Listening for Listen_Data {
         else {
             return Err(Failure::LiveUnsupported);
         };
-        let withdrawal =
-            crate::live::Withdrawal::new(self.live_location.pcm_path(), streaming.cadence()?);
+        let withdrawal = crate::live::Withdrawal::new(self.live_location.pcm_path());
         withdrawal
             .guarding(async move {
                 let key = timeout(
