@@ -1,12 +1,12 @@
 use super::sample::{
-    configuration, configuration_1_1_0, configuration_1_3, level_interval, recording_settings_1_3,
-    wording,
+    configuration, configuration_1_1_0, configuration_1_3, configuration_1_4, level_interval,
+    nothing_heard_words, recording_settings_1_3, retranscription_delivery, wording,
 };
 use super::upgrade::{Advancing as _, LEGACY, LEGACY_KEY};
 use super::{Asserting as _, STATE_FAMILY, STATE_KEY, STATE_TABLE, StagedMemory, StagingMemory};
 use crate::{
     CreatingMemory as _, Error, ExecutingMemory as _, InspectingMemory as _, MemoryDefinition,
-    OpeningMemory as _, operations, previous, previous_1_2, previous_1_3, state,
+    OpeningMemory as _, operations, previous, previous_1_2, previous_1_3, previous_1_4, state,
 };
 use listener_emission::{
     CheckingWording as _, DeliveryFailed_Data, InterruptionCause, Notice,
@@ -201,6 +201,21 @@ impl EngineRecord for previous_1_2::Record {
     }
 }
 
+/// The delivery and the words an upgrade gives, written out as they were frozen:
+/// a store from before either was kept has them.
+fn assert_additions(configuration: &library::Configuration) {
+    assert_eq!(
+        configuration.retranscription_delivery,
+        library::RetranscriptionDelivery(library::Delivery::Copied)
+    );
+    assert_eq!(
+        configuration.wording.failure_wording.nothing_heard_words,
+        library::NothingHeardWords(library::Phrase(vec![library::Part::Said(library::Words(
+            library::Text("No speech was heard in the audio.".into())
+        ))]))
+    );
+}
+
 /// A job as 1.1.0 kept it, heard once after three failed tries.
 fn job_1_1_0(id: &str) -> previous::Job {
     let configuration = configuration_1_1_0();
@@ -268,6 +283,27 @@ fn upgraded_tries() -> Vec<library::Try> {
     ]
 }
 
+/// The tries of `job_1_1_0`, as 1.4 kept them.
+fn tries_1_4() -> Vec<previous_1_4::Try> {
+    let realtime = || library::BackendName("realtime".into());
+    vec![
+        previous_1_4::Try {
+            backend_name: realtime(),
+            failing: previous_1_4::Failing::Unobserved(nexus::Unobserved::Unanswered),
+        },
+        previous_1_4::Try {
+            backend_name: realtime(),
+            failing: previous_1_4::Failing::Unobserved(nexus::Unobserved::Unsubmitted),
+        },
+        previous_1_4::Try {
+            backend_name: realtime(),
+            failing: previous_1_4::Failing::Failure(previous_1_4::Failure::Described(
+                library::Detail("closed".into()),
+            )),
+        },
+    ]
+}
+
 /// Writes `record` as 1.2.x kept it: Matrix format 1 in `listener.matrix`.
 fn write_1_2(directory: &Path, record: previous_1_2::Record) {
     let descriptor = || {
@@ -304,6 +340,7 @@ fn a_1_2_store_is_upgraded_its_prose_described_and_its_words_those_1_2_0_showed(
     let upgraded = memory.inspect().unwrap();
     assert_eq!(upgraded.configuration, configuration());
     assert_eq!(upgraded.configuration.wording, wording());
+    assert_additions(&upgraded.configuration);
     assert_eq!(
         upgraded.job_vector[0].recording_settings.level_interval,
         level_interval()
@@ -355,6 +392,7 @@ fn a_1_1_0_row_is_read_through_1_2_into_the_current_record() {
     let memory = definition(directory.path()).open().unwrap();
     let record = memory.inspect().unwrap();
     assert_eq!(record.configuration, configuration());
+    assert_additions(&record.configuration);
     assert_eq!(record.job_vector.len(), 1);
     assert_eq!(
         record.job_vector[0].recording_settings.level_interval,
@@ -406,7 +444,7 @@ fn job_1_3(id: &str) -> previous_1_3::Job {
         delivery: library::Delivery::Kept,
         backend_name_vector: vec![library::BackendName("realtime".into())],
         transcript_vector: Vec::new(),
-        try_vector: upgraded_tries(),
+        try_vector: tries_1_4(),
         handing_option: Some(library::Handing::Kept),
         audio: previous_1_3::Audio::Kept(library::Directory("/a".into())),
         live_location_option: None,
@@ -430,6 +468,7 @@ fn a_1_3_store_is_upgraded_each_recording_settings_taking_the_level_interval() {
     let memory = definition(directory.path()).open().unwrap();
     let upgraded = memory.inspect().unwrap();
     assert_eq!(upgraded.configuration, configuration());
+    assert_additions(&upgraded.configuration);
     assert_eq!(
         upgraded.configuration.recording_settings.level_interval,
         library::LevelInterval(library::Milliseconds(50))
@@ -467,6 +506,24 @@ fn the_frozen_level_interval_is_fifty_milliseconds() {
     assert_eq!(
         level_interval(),
         library::LevelInterval(library::Milliseconds(50))
+    );
+}
+
+#[test]
+fn the_frozen_retranscription_delivery_is_copied() {
+    assert_eq!(
+        retranscription_delivery(),
+        library::RetranscriptionDelivery(library::Delivery::Copied)
+    );
+}
+
+#[test]
+fn the_frozen_nothing_heard_words_say_no_speech_was_heard() {
+    assert_eq!(
+        nothing_heard_words(),
+        library::NothingHeardWords(library::Phrase(vec![library::Part::Said(library::Words(
+            library::Text("No speech was heard in the audio.".into())
+        ))]))
     );
 }
 
@@ -612,4 +669,293 @@ fn a_wording_with_a_slot_its_phrase_cannot_fill_is_refused() {
         definition(elsewhere.path()).create(brought),
         Err(Error::InvalidConfiguration)
     ));
+}
+
+/// The 1.4 record sits under the one key, as the 1.4 store kept it.
+impl EngineRecord for previous_1_4::Record {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(STATE_KEY)
+    }
+}
+
+/// Writes `record` as 1.4.x kept it: Matrix format 3 in `listener.matrix`.
+fn write_1_4(directory: &Path, record: previous_1_4::Record) {
+    let descriptor = || {
+        TableDescriptor::<previous_1_4::Record>::new(
+            STATE_TABLE,
+            FamilyName::new(STATE_FAMILY),
+            previous_1_4::Record::schema_hash(),
+        )
+    };
+    let mut engine = Engine::open(
+        EngineOpen::new(directory.join("listener.matrix"), SchemaVersion::new(2))
+            .with_family(&descriptor()),
+    )
+    .unwrap();
+    let table = engine.register_table(descriptor()).unwrap();
+    let commit = engine.begin_atomic_commit().assert(table, record);
+    engine.commit_atomic(commit).unwrap();
+}
+
+/// A failed job as 1.4 kept it, delivered by paste, with recording settings
+/// of its own and a failure of each kind of try.
+fn job_1_4(id: &str) -> previous_1_4::Job {
+    let mut settings = configuration().recording_settings;
+    settings.sample_rate = library::SampleRate(16000);
+    let mut tries = tries_1_4();
+    tries.push(previous_1_4::Try {
+        backend_name: library::BackendName("realtime".into()),
+        failing: previous_1_4::Failing::Failure(previous_1_4::Failure::ServiceStatus(503)),
+    });
+    tries.push(previous_1_4::Try {
+        backend_name: library::BackendName("realtime".into()),
+        failing: previous_1_4::Failing::Failure(previous_1_4::Failure::Service(library::Detail(
+            "quota".into(),
+        ))),
+    });
+    previous_1_4::Job {
+        job_id: library::JobId(id.into()),
+        moment: library::Moment(100),
+        state: library::State::Failed,
+        delivery: library::Delivery::Pasted,
+        backend_name_vector: vec![library::BackendName("realtime".into())],
+        transcript_vector: vec![library::Transcript {
+            backend_name: library::BackendName("realtime".into()),
+            provider_id_option: Some(library::ProviderId("p1".into())),
+            text: library::Text("kept text".into()),
+        }],
+        try_vector: tries,
+        handing_option: None,
+        audio: previous_1_4::Audio::Kept(library::Directory("/a".into())),
+        live_location_option: None,
+        recording_settings: settings,
+        imported_text: previous_1_4::ImportedText(Some(library::Text("imported".into()))),
+    }
+}
+
+/// The job `job_1_4` is, as the store keeps it now.
+fn upgraded_job_1_4(id: &str) -> state::Job {
+    let mut settings = configuration().recording_settings;
+    settings.sample_rate = library::SampleRate(16000);
+    let mut tries = upgraded_tries();
+    tries.push(library::Try {
+        backend_name: library::BackendName("realtime".into()),
+        failing: library::Failing::Failure(library::Failure::ServiceStatus(503)),
+    });
+    tries.push(library::Try {
+        backend_name: library::BackendName("realtime".into()),
+        failing: library::Failing::Failure(library::Failure::Service(library::Detail(
+            "quota".into(),
+        ))),
+    });
+    state::Job {
+        job_id: library::JobId(id.into()),
+        moment: library::Moment(100),
+        state: library::State::Failed,
+        delivery: library::Delivery::Pasted,
+        backend_name_vector: vec![library::BackendName("realtime".into())],
+        transcript_vector: vec![library::Transcript {
+            backend_name: library::BackendName("realtime".into()),
+            provider_id_option: Some(library::ProviderId("p1".into())),
+            text: library::Text("kept text".into()),
+        }],
+        try_vector: tries,
+        handing_option: None,
+        audio: state::Audio::Kept(library::Directory("/a".into())),
+        live_location_option: None,
+        recording_settings: settings,
+        imported_text: state::ImportedText(Some(library::Text("imported".into()))),
+    }
+}
+
+#[test]
+fn a_1_4_store_is_upgraded_its_configuration_taking_the_retranscription_delivery_and_the_words() {
+    let directory = tempfile::tempdir().unwrap();
+    write_1_4(
+        directory.path(),
+        previous_1_4::Record {
+            job_vector: vec![job_1_4("kept")],
+            configuration: configuration_1_4(library::Delivery::Pasted),
+            delivery_claim: previous_1_4::DeliveryClaim(Some(library::JobId("kept".into()))),
+        },
+    );
+
+    let memory = definition(directory.path()).open().unwrap();
+    let upgraded = memory.inspect().unwrap();
+    assert_eq!(upgraded.configuration.delivery, library::Delivery::Pasted);
+    assert_additions(&upgraded.configuration);
+    assert_eq!(
+        upgraded.configuration.retranscription_delivery,
+        retranscription_delivery()
+    );
+    assert_eq!(
+        upgraded
+            .configuration
+            .wording
+            .failure_wording
+            .nothing_heard_words,
+        nothing_heard_words()
+    );
+    // Every other value is the 1.4 record's.
+    let mut kept = configuration();
+    kept.delivery = library::Delivery::Pasted;
+    assert_eq!(upgraded.configuration, kept);
+    assert_eq!(upgraded.job_vector, vec![upgraded_job_1_4("kept")]);
+    assert_eq!(
+        upgraded.delivery_claim,
+        state::DeliveryClaim(Some(library::JobId("kept".into())))
+    );
+
+    // The record is kept in the current format: it opens as it is.
+    import(&memory, "later", "later text");
+    let written = memory.inspect().unwrap();
+    drop(memory);
+    let engine = Engine::open(
+        EngineOpen::new(
+            directory.path().join("listener.matrix"),
+            SchemaVersion::new(2),
+        )
+        .with_family(&<state::Record as super::Familial>::descriptor()),
+    )
+    .unwrap();
+    assert_eq!(
+        engine
+            .catalog()
+            .family_identity(&STATE_TABLE)
+            .map(|identity| identity.schema_hash()),
+        Some(state::Record::schema_hash())
+    );
+    drop(engine);
+    let reopened = definition(directory.path()).open().unwrap();
+    assert_eq!(reopened.inspect().unwrap(), written);
+}
+
+/// A job ended in `ending`, admitted to be delivered by paste: failed, or
+/// heard and then handed over.
+fn ended(memory: &crate::Memory, id: &str, ending: library::State) {
+    execute(
+        memory,
+        operations::Input::Admit(library::Options {
+            delivery_option: Some(library::Delivery::Pasted),
+            backend_name_vector_option: None,
+        }),
+        300,
+        Some(id),
+    );
+    let job_id = || library::JobId(id.into());
+    execute(memory, operations::Input::Seal, 301, None);
+    let hearing = match ending {
+        library::State::Failed => library::Hearing::Exhausted(Vec::new()),
+        _ => library::Hearing::Heard(library::Heard_Data {
+            transcript: library::Transcript {
+                backend_name: library::BackendName("realtime".into()),
+                provider_id_option: None,
+                text: library::Text("heard".into()),
+            },
+            try_vector: Vec::new(),
+        }),
+    };
+    execute(
+        memory,
+        operations::Input::Record(operations::Record_Data {
+            job_id: job_id(),
+            hearing,
+        }),
+        302,
+        None,
+    );
+    if ending == library::State::Delivered {
+        execute(
+            memory,
+            operations::Input::Finish(operations::Finish_Data {
+                job_id: job_id(),
+                handing: library::Handing::Pasted,
+            }),
+            303,
+            None,
+        );
+    }
+}
+
+fn job_of(memory: &crate::Memory, id: &str) -> state::Job {
+    memory
+        .inspect()
+        .unwrap()
+        .job_vector
+        .into_iter()
+        .find(|job| job.job_id.0 == id)
+        .unwrap()
+}
+
+#[test]
+fn a_requeued_job_takes_the_retranscription_delivery() {
+    let directory = tempfile::tempdir().unwrap();
+    let memory = definition(directory.path())
+        .create(configuration())
+        .unwrap();
+    for (id, ending) in [
+        ("delivered", library::State::Delivered),
+        ("failed", library::State::Failed),
+    ] {
+        ended(&memory, id, ending.clone());
+        let before = job_of(&memory, id);
+        assert_eq!(before.state, ending);
+        assert_eq!(before.delivery, library::Delivery::Pasted);
+
+        let requeued = execute(
+            &memory,
+            operations::Input::Requeue(library::JobId(id.into())),
+            400,
+            None,
+        );
+        assert!(matches!(
+            requeued.output,
+            operations::Output::Requeueing(operations::Requeueing::Requeued(_))
+        ));
+        let after = job_of(&memory, id);
+        assert_eq!(after.state, library::State::Transcribing);
+        assert_eq!(after.delivery, library::Delivery::Copied);
+        assert_eq!(after.handing_option, None);
+        assert!(after.try_vector.is_empty());
+    }
+}
+
+#[test]
+fn the_retranscription_delivery_is_set_and_changes_what_a_requeue_takes() {
+    let directory = tempfile::tempdir().unwrap();
+    let memory = definition(directory.path())
+        .create(configuration())
+        .unwrap();
+    let applied = execute(
+        &memory,
+        operations::Input::Apply(meta_signal_listener::Set::RetranscriptionDelivery(
+            library::Delivery::Pasted,
+        )),
+        300,
+        None,
+    );
+    assert!(matches!(
+        applied.output,
+        operations::Output::Applying(operations::Applying::Applied(
+            meta_signal_listener::Set::RetranscriptionDelivery(library::Delivery::Pasted)
+        ))
+    ));
+    let mut expected = configuration();
+    expected.retranscription_delivery = library::RetranscriptionDelivery(library::Delivery::Pasted);
+    let configured = memory.inspect().unwrap().configuration;
+    assert_eq!(configured, expected);
+    // The delivery of a new job is its own setting.
+    assert_eq!(configured.delivery, library::Delivery::Kept);
+
+    ended(&memory, "failed", library::State::Failed);
+    execute(
+        &memory,
+        operations::Input::Requeue(library::JobId("failed".into())),
+        400,
+        None,
+    );
+    assert_eq!(
+        job_of(&memory, "failed").delivery,
+        library::Delivery::Pasted
+    );
 }

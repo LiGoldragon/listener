@@ -1,0 +1,82 @@
+; Listener 1.4's store types, frozen: the shapes the 1.4.x record was written
+; in, Matrix format 3 (schema `listener-state-v3`), read only by the upgrade
+; (src/store/upgrade.rs). What 1.4 kept as the library still keeps it is
+; imported from the library; only what the library or the state has since
+; changed, and what holds it, is declared here, in 1.4's field and arm order:
+; `Failure` without `NothingHeard`, the `Failing` and `Try` that hold it, the
+; `FailureWording` without `NothingHeardWords`, the `Wording` that holds it,
+; and the `Configuration` without `RetranscriptionDelivery` that holds that,
+; with the `Job` and `Record`. `Audio` and `ImportedText` and `DeliveryClaim`
+; are the state's own types of 1.4, kept here as 1.4 kept them.
+Library
+[ :nexus:Unobserved
+  :listener_library:JobId :listener_library:Moment :listener_library:State
+  :listener_library:Delivery :listener_library:BackendName :listener_library:Transcript
+  :listener_library:Text :listener_library:Handing
+  :listener_library:Directory :listener_library:LiveLocation
+  :listener_library:Detail :listener_library:Backend :listener_library:Order
+  :listener_library:Sequence :listener_library:AudioKept :listener_library:TextKept
+  :listener_library:Term :listener_library:Kilobits :listener_library:Source
+  :listener_library:HistoryLength :listener_library:PasteProgram
+  :listener_library:CopyProgram :listener_library:SecretProgram
+  :listener_library:AudioDirectory :listener_library:LiveDirectory
+  :listener_library:Segmenting :listener_library:Stall :listener_library:Reopenings
+  :listener_library:StartDeadline :listener_library:DesktopDeadline
+  :listener_library:Budget :listener_library:RecordingSettings
+  :listener_library:ApplicationName :listener_library:NoticeWording
+  :listener_library:UnobservedWording :listener_library:InterruptionWording
+  :listener_library:ProgramUnstartedWords :listener_library:ProgramWithoutInputWords
+  :listener_library:ProgramUnobservedWords :listener_library:TextUnsuppliedWords
+  :listener_library:ProgramEndedWords :listener_library:KeyUnsuppliedWords
+  :listener_library:AudioUnreadableWords :listener_library:DeadlineReachedWords
+  :listener_library:AddressRefusedWords :listener_library:ModelInvalidWords
+  :listener_library:ExchangeIncompleteWords :listener_library:ServiceStatusWords
+  :listener_library:ResponseMalformedWords :listener_library:LiveUnsupportedWords
+  :listener_library:FormatInvalidWords :listener_library:StallInvalidWords
+  :listener_library:ReopeningsInvalidWords :listener_library:LiveAudioUnreadableWords
+  :listener_library:LiveAddressRefusedWords :listener_library:LiveEventMalformedWords
+  :listener_library:StreamStalledWords :listener_library:LiveDeadlineReachedWords
+  :listener_library:ServiceClosedOpeningWords :listener_library:ServiceClosedSegmentsWords
+  :listener_library:SessionRejectedWords :listener_library:NetworkWords
+  :listener_library:ServiceWords :listener_library:RuntimeUnbuiltWords
+  :listener_library:BusUnreachableWords :listener_library:NotificationFailedWords
+  :listener_library:NotificationUnidentifiedWords :listener_library:DescribedWords ]
+[ Failure.[
+    ProgramUnstarted.Detail ProgramWithoutInput ProgramUnobserved.Detail
+    TextUnsupplied.Detail ProgramEnded.Detail
+    KeyUnsupplied AudioUnreadable DeadlineReached AddressRefused ModelInvalid
+    ExchangeIncomplete ServiceStatus.Integer ResponseMalformed
+    LiveUnsupported FormatInvalid StallInvalid ReopeningsInvalid
+    LiveAudioUnreadable LiveAddressRefused LiveEventMalformed StreamStalled
+    LiveDeadlineReached ServiceClosedOpening ServiceClosedSegments SessionRejected
+    Network.Detail Service.Detail RuntimeUnbuilt.Detail
+    BusUnreachable.Detail NotificationFailed.Detail NotificationUnidentified
+    Described.Detail ]
+  Failing.[ Failure Unobserved ] Try.{ BackendName Failing }
+  FailureWording.{
+    ProgramUnstartedWords ProgramWithoutInputWords ProgramUnobservedWords
+    TextUnsuppliedWords ProgramEndedWords
+    KeyUnsuppliedWords AudioUnreadableWords DeadlineReachedWords
+    AddressRefusedWords ModelInvalidWords ExchangeIncompleteWords
+    ServiceStatusWords ResponseMalformedWords
+    LiveUnsupportedWords FormatInvalidWords StallInvalidWords
+    ReopeningsInvalidWords
+    LiveAudioUnreadableWords LiveAddressRefusedWords LiveEventMalformedWords
+    StreamStalledWords LiveDeadlineReachedWords ServiceClosedOpeningWords
+    ServiceClosedSegmentsWords SessionRejectedWords
+    NetworkWords ServiceWords RuntimeUnbuiltWords
+    BusUnreachableWords NotificationFailedWords NotificationUnidentifiedWords
+    DescribedWords }
+  Wording.{ ApplicationName NoticeWording FailureWording UnobservedWording
+    InterruptionWording }
+  Configuration.{ ⟦Backend⟧ Order Delivery Sequence
+    AudioKept TextKept ⟦Term⟧ Kilobits Source HistoryLength
+    PasteProgram CopyProgram SecretProgram
+    AudioDirectory LiveDirectory Segmenting Stall Reopenings
+    StartDeadline DesktopDeadline Budget RecordingSettings Wording }
+  Audio.[ Kept.Directory Erased ]
+  Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
+    ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText.Option<Text> }
+  Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> } ]
+[]
+[]

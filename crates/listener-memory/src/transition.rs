@@ -142,6 +142,9 @@ impl ApplyingConfiguration for Configuration {
             }
             Set::Order(order) => self.order = Order(order.clone()),
             Set::Delivery(delivery) => self.delivery = delivery.clone(),
+            Set::RetranscriptionDelivery(delivery) => {
+                self.retranscription_delivery = RetranscriptionDelivery(delivery.clone())
+            }
             Set::Sequence(sequence) => self.sequence = sequence.clone(),
             Set::AudioKept(retention) => self.audio_kept = AudioKept(retention.clone()),
             Set::TextKept(retention) => self.text_kept = TextKept(retention.clone()),
@@ -341,6 +344,7 @@ impl Transitioning for Record {
                     )));
                 }
                 job.state = State::Transcribing;
+                job.delivery = self.configuration.retranscription_delivery.0.clone();
                 job.handing_option = None;
                 job.try_vector.clear();
                 Ok(Output::Requeueing(Requeueing::Requeued(id.clone())))

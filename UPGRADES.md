@@ -1,5 +1,47 @@
 # Upgrades
 
+## 1.5.0 — Retranscribe by its own delivery, answering its outcome; the stored format is 4
+
+A new subversion, because the stored format changes. His word: "the
+retranscribe should only put it in the clipboard"; and, of the old answer,
+"that's not very good feedback".
+
+- **The retranscription delivery is configured.** The configuration gains
+  `RetranscriptionDelivery.Delivery`, right after `Delivery`. `Requeue` gives
+  the requeued job that delivery, so a retranscription is handed by it
+  (`Copied`: the clipboard only, with the "Text copied" notice) while fresh
+  dictations keep `Delivery` (`Pasted`). Meta's `Set.RetranscriptionDelivery`
+  changes it while the Listener runs.
+- **`Retranscribe` answers when its job settles.** The owner keeps each
+  Retranscribe by its job and answers it from the job's outcome:
+  `Retranscribed.Transcribed.{ «text» Copied }`, the transcript and how it was
+  handed (`Copied`, `Pasted`, or `Kept` when the hand failed, whose notice
+  says why), or `Retranscribed.Untranscribed.[ { backend Failure.… } ]`, each
+  backend's failure. It replaces `Retranscribing.<job>`. The refusals
+  (`NoSuchJob`, `NoAudio`, `InProgress`) are as before.
+- **Nothing heard is a failure.** A backend that answers with no words, as
+  for audio with no speech in it, is a failed try, `Failure.NothingHeard`,
+  said with the new last phrase of the failure wording. The next backend is
+  tried; with none left the job is Failed, as for any failure. Before, an
+  empty transcript was delivered as nothing.
+- **The store is format 4, schema `listener-state-v4`.** A 1.4.x store
+  (format 3, frozen as `ethos/previous-1-4.ethos`) is upgraded on open by its
+  own direct edge, beside the 1.3, 1.2 and 1.1.0 upgrades, which now reach
+  format 4. Every upgraded configuration takes the retranscription delivery
+  from `crates/listener-memory/upgrade/retranscription-1.5.datom` (`Copied`)
+  and the phrase from `crates/listener-memory/upgrade/nothing-heard-1.5.datom`
+  (`[ Said.«No speech was heard in the audio.» ]`); the stored `Delivery` is
+  kept. A file that cannot be read refuses the upgrade, and the store stands
+  as it was.
+- **Pins** move to listener-library 0.6.0 (`f9e0d521`), signal-listener 1.2.0
+  (`3619efbe`) and meta-signal-listener 1.4.0 (`3a500e35`). The public and meta
+  greetings change with the new digests.
+
+To upgrade: the Home's initial configuration gains `Copied` right after its
+delivery and the phrase at the end of its failure wording. Keep a sealed copy
+of the format 3 store before 1.5.0 first opens it. Move the Nexus,
+Translator, CLIs and outside clients together.
+
 ## 1.4.0 — Begin, End and Levels; the stored format is 3
 
 A new subversion, because the stored format changes. This is the Listener

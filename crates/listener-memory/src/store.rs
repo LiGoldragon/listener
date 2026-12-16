@@ -1,6 +1,7 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
-    ValidatingConfiguration, ViewingJob, operations, previous_1_2, previous_1_3, state,
+    ValidatingConfiguration, ViewingJob, operations, previous_1_2, previous_1_3, previous_1_4,
+    state,
 };
 use listener_library::Configuration;
 use matrix_engine::{
@@ -35,13 +36,38 @@ impl EngineRecord for state::Record {
     }
 }
 
+/// A frozen datom that did not decode is the error that names it.
+impl From<&upgrade::Unreadable> for Error {
+    fn from(unreadable: &upgrade::Unreadable) -> Self {
+        match unreadable {
+            upgrade::Unreadable::Wording => Self::WordingUnreadable,
+            upgrade::Unreadable::Level => Self::LevelUnreadable,
+            upgrade::Unreadable::Retranscription => Self::RetranscriptionUnreadable,
+            upgrade::Unreadable::NothingHeard => Self::NothingHeardUnreadable,
+        }
+    }
+}
+
 /// A family names itself once, so it is declared and registered alike.
 trait Familial: Sized {
     fn descriptor() -> TableDescriptor<Self>;
 }
 
-/// The record since 1.4.0: the level interval in each recording settings.
+/// The record since 1.5.0: the nothing-heard failure and its words, and the
+/// retranscription delivery in the configuration.
 impl MatrixDefinition for state::Record {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(4)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("listener-state-v4")
+    }
+}
+
+/// The record 1.4.x kept: the level interval in each recording settings, and
+/// no nothing-heard failure and no retranscription delivery.
+impl MatrixDefinition for previous_1_4::Record {
     fn matrix_version() -> MatrixVersion {
         MatrixVersion::new(3)
     }
@@ -74,33 +100,60 @@ impl MatrixDefinition for previous_1_2::Record {
     }
 }
 
-/// Every value kept, each recording settings with the level interval 1.3 did
-/// not keep. Refused, the 1.3 record stands as it was.
-impl UpgradeFrom<previous_1_3::Record> for state::Record {
+/// Every value kept, the configuration with the retranscription delivery and
+/// its Wording with the nothing-heard words 1.4 did not keep. Refused, the 1.4
+/// record stands as it was.
+impl UpgradeFrom<previous_1_4::Record> for state::Record {
     type Refusal = upgrade::Unreadable;
 
-    fn upgrade_from(before: previous_1_3::Record) -> Decision<Self, Self::Refusal> {
-        use upgrade::Leveling as _;
-        match upgrade::level_1_4() {
-            Ok(level_interval) => Decision::Ready(before.leveled(level_interval)),
+    fn upgrade_from(before: previous_1_4::Record) -> Decision<Self, Self::Refusal> {
+        use upgrade::Completing as _;
+        match upgrade::additions_1_5() {
+            Ok(additions) => Decision::Ready(before.completed(additions)),
             Err(unreadable) => Decision::Refused(unreadable),
         }
     }
 }
 
+/// Every value kept, each recording settings with the level interval 1.3 did
+/// not keep, and the two values 1.4 did not keep. Refused, the 1.3 record
+/// stands as it was.
+impl UpgradeFrom<previous_1_3::Record> for state::Record {
+    type Refusal = upgrade::Unreadable;
+
+    fn upgrade_from(before: previous_1_3::Record) -> Decision<Self, Self::Refusal> {
+        use upgrade::{Completing as _, Leveling as _};
+        match (upgrade::level_1_4(), upgrade::additions_1_5()) {
+            (Ok(level_interval), Ok(additions)) => {
+                Decision::Ready(before.leveled(level_interval).completed(additions))
+            }
+            (Err(unreadable), _) | (_, Err(unreadable)) => Decision::Refused(unreadable),
+        }
+    }
+}
+
 /// Every value kept, each prose failure as `Described`; the Wording is the
-/// words 1.2.0 showed, and each recording settings takes the level interval.
-/// Refused, the 1.2 record stands as it was.
+/// words 1.2.0 showed, each recording settings takes the level interval, and
+/// the two values 1.4 did not keep are given. Refused, the 1.2 record stands
+/// as it was.
 impl UpgradeFrom<previous_1_2::Record> for state::Record {
     type Refusal = upgrade::Unreadable;
 
     fn upgrade_from(before: previous_1_2::Record) -> Decision<Self, Self::Refusal> {
-        use upgrade::Rewording as _;
-        match (upgrade::wording_1_2(), upgrade::level_1_4()) {
-            (Ok(wording), Ok(level_interval)) => {
-                Decision::Ready(before.reworded(wording, level_interval))
+        use upgrade::{Completing as _, Rewording as _};
+        match (
+            upgrade::wording_1_2(),
+            upgrade::level_1_4(),
+            upgrade::additions_1_5(),
+        ) {
+            (Ok(wording), Ok(level_interval), Ok(additions)) => Decision::Ready(
+                before
+                    .reworded(wording, level_interval)
+                    .completed(additions),
+            ),
+            (Err(unreadable), _, _) | (_, Err(unreadable), _) | (_, _, Err(unreadable)) => {
+                Decision::Refused(unreadable)
             }
-            (Err(unreadable), _) | (_, Err(unreadable)) => Decision::Refused(unreadable),
         }
     }
 }
@@ -112,13 +165,14 @@ impl Familial for state::Record {
             FamilyName::new(STATE_FAMILY),
             Self::schema_hash(),
         )
+        .with_predecessor::<previous_1_4::Record>()
         .with_predecessor::<previous_1_3::Record>()
         .with_predecessor::<previous_1_2::Record>()
     }
 }
 
 /// Component-owned database identity: the path of the Matrix file,
-/// `listener.matrix`. A 1.3 or 1.2 record in it, or a 1.1.0 store, `listener.memory`
+/// `listener.matrix`. A 1.4, 1.3 or 1.2 record in it, or a 1.1.0 store, `listener.memory`
 /// beside it, is upgraded when this is opened.
 pub struct MemoryDefinition {
     pub path: PathBuf,
@@ -172,11 +226,12 @@ trait Opening: Sized {
 }
 
 impl Opening for Opened {
-    /// The state family registered, its 1.3 or 1.2 record upgraded where the
-    /// store keeps one. The engine upgrades across one declared edge at a
+    /// The state family registered, its 1.4, 1.3 or 1.2 record upgraded where
+    /// the store keeps one. The engine upgrades across one declared edge at a
     /// time, the edge from the predecessor the store holds, so the stored
-    /// identity picks the edge: 1.2's where the store holds the 1.2 hash, 1.3's
-    /// for every other store, which is then already current, new, or 1.3's.
+    /// identity picks the edge: 1.2's where the store holds the 1.2 hash,
+    /// 1.3's where it holds the 1.3 hash, 1.4's for every other store, which
+    /// is then already current, new, or 1.4's.
     fn at(path: &Path) -> Result<Self, Error> {
         let mut engine = Engine::open(
             EngineOpen::new(path, SCHEMA_VERSION).with_family(&state::Record::descriptor()),
@@ -187,17 +242,16 @@ impl Opening for Opened {
             .map(|identity| identity.schema_hash());
         let outcome = if stored == Some(previous_1_2::Record::schema_hash()) {
             engine.upgrade_table::<previous_1_2::Record, _>(state::Record::descriptor())
-        } else {
+        } else if stored == Some(previous_1_3::Record::schema_hash()) {
             engine.upgrade_table::<previous_1_3::Record, _>(state::Record::descriptor())
+        } else {
+            engine.upgrade_table::<previous_1_4::Record, _>(state::Record::descriptor())
         };
         let table = match outcome {
             UpgradeOutcome::Upgraded(receipt) => receipt.table(),
             UpgradeOutcome::AlreadyCurrent(table) => table,
             UpgradeOutcome::Refused(refusal) => {
-                return Err(match refusal.reason() {
-                    upgrade::Unreadable::Wording => Error::WordingUnreadable,
-                    upgrade::Unreadable::Level => Error::LevelUnreadable,
-                });
+                return Err(refusal.reason().into());
             }
             UpgradeOutcome::Failed(failure) => return Err(Error::UpgradeFailed(failure)),
         };
@@ -243,9 +297,10 @@ trait Importing {
 
 impl Importing for Opened {
     /// Through 1.2's types, then into the current ones with the words 1.2.0
-    /// showed and the level interval an upgraded store takes.
+    /// showed, the level interval an upgraded store takes, and the two values
+    /// 1.4 did not keep.
     fn legacy(&self) -> Result<Option<state::Record>, Error> {
-        use upgrade::{Advancing as _, Rewording as _};
+        use upgrade::{Advancing as _, Completing as _, Rewording as _};
         let Some(row) = self
             .engine
             .storage_reader()
@@ -253,9 +308,14 @@ impl Importing for Opened {
         else {
             return Ok(None);
         };
-        let wording = upgrade::wording_1_2().map_err(|_| Error::WordingUnreadable)?;
-        let level_interval = upgrade::level_1_4().map_err(|_| Error::LevelUnreadable)?;
-        Ok(Some(row.advance().reworded(wording, level_interval)))
+        let wording = upgrade::wording_1_2().map_err(|unreadable| Error::from(&unreadable))?;
+        let level_interval = upgrade::level_1_4().map_err(|unreadable| Error::from(&unreadable))?;
+        let additions = upgrade::additions_1_5().map_err(|unreadable| Error::from(&unreadable))?;
+        Ok(Some(
+            row.advance()
+                .reworded(wording, level_interval)
+                .completed(additions),
+        ))
     }
 }
 

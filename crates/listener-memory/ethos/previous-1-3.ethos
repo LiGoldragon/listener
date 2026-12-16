@@ -9,7 +9,7 @@
 Library
 [ :listener_library:JobId :listener_library:Moment :listener_library:State
   :listener_library:Delivery :listener_library:BackendName :listener_library:Transcript
-  :listener_library:Text :listener_library:Try :listener_library:Handing
+  :listener_library:Text :listener_library:Handing
   :listener_library:Directory :listener_library:LiveLocation
   :listener_library:Backend :listener_library:Order :listener_library:Sequence
   :listener_library:AudioKept :listener_library:TextKept :listener_library:Term
@@ -18,7 +18,7 @@ Library
   :listener_library:SecretProgram :listener_library:AudioDirectory
   :listener_library:LiveDirectory :listener_library:Segmenting :listener_library:Stall
   :listener_library:Reopenings :listener_library:StartDeadline
-  :listener_library:DesktopDeadline :listener_library:Budget :listener_library:Wording
+  :listener_library:DesktopDeadline :listener_library:Budget
   :listener_library:PulseServer :listener_library:PulseApplicationName
   :listener_library:SampleRate :listener_library:Channels
   :listener_library:CaptureFragmentBytes :listener_library:CaptureBufferBytes
@@ -28,7 +28,8 @@ Library
   :listener_library:AudioBandwidth :listener_library:DiscontinuousTransmission
   :listener_library:ForwardErrorCorrection :listener_library:ExpectedPacketLoss
   :listener_library:PagePackets :listener_library:AudioDurability
-  :listener_library:GapHandling ]
+  :listener_library:GapHandling
+  previous_1_4:[ Try Wording ] ]
 [ RecordingSettings.{ PulseServer PulseApplicationName SampleRate Channels
     CaptureFragmentBytes CaptureBufferBytes PendingPcmFrames OpusFrameDuration
     OpusApplication BitrateControl EncodingComplexity AudioSignal AudioBandwidth

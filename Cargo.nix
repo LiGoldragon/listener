@@ -1220,7 +1220,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.59.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_System_Diagnostics_Debug" ];
           }
@@ -1948,7 +1948,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -2091,7 +2091,7 @@ rec {
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         crateBin = [
           {
@@ -2178,13 +2178,13 @@ rec {
       };
       "listener-library" = rec {
         crateName = "listener-library";
-        version = "0.5.0";
+        version = "0.6.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/listener-library";
-          rev = "4d3697fa7e74e9df7a9df98a78ed27c95cec6ba9";
-          sha256 = "15ar6yk7mx853wjgb3nq9jqplsfy2splp9k1q4dwl7d2dyvpd6gy";
+          rev = "f9e0d521ebfce4871964a5db0e9d585b41a3909a";
+          sha256 = "16ns7bfxlavkw1mxlhck6bf2y6250m3i682jc8hmj9gj57nn52fm";
         };
         libName = "listener_library";
         dependencies = [
@@ -2246,7 +2246,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2318,12 +2318,13 @@ rec {
         ];
         features = {
           "datom" = [ "signal-listener/datom" "meta-signal-listener/datom" ];
+          "default" = [ "datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         crateBin = [
           {
@@ -2423,7 +2424,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2478,7 +2479,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -2537,7 +2538,7 @@ rec {
       };
       "listener-wire" = rec {
         crateName = "listener-wire";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-wire; };
         libName = "listener_wire";
@@ -2736,13 +2737,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "1.3.0";
+        version = "1.4.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "9a6c1fa3828cd4a4592c3b47b137073c9dba3946";
-          sha256 = "1l9ixvzi9wspmzc4iw40yrbk8z9qcwq49zv8rs8x40smhy3pa3fb";
+          rev = "3a500e35c18a7db830e1b28e6f8a57307446c3e6";
+          sha256 = "0byfg2gcwhi7whhb1zrgb84c2p7lcd5chc2yb7bz2nz00ayzkxir";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -4017,7 +4018,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.59.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_Networking_WinSock" ];
           }
@@ -4484,13 +4485,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "1.1.0";
+        version = "1.2.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "28a96aca4c0e55d545244397307da154d9095d41";
-          sha256 = "1df8996dchassb9hxa98a8x2m736nj23l9igr301xl62bfhwa2cv";
+          rev = "3619efbed4b55286e18c8b443195b86db2844ede";
+          sha256 = "18ahqmfyzcvh3aay7zlrbmsilz318fnd4rcgm919mjs2dwr54x46";
         };
         libName = "signal_listener";
         dependencies = [
@@ -4733,7 +4734,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.59.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Storage_FileSystem" "Win32_Foundation" ];
           }
@@ -6353,7 +6354,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_Memory" "Win32_System_Threading" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_System" "Win32_System_Memory" "Win32_System_Threading" "default" ];
       };
       "windows-sys 0.59.0" = rec {
         crateName = "windows-sys";
@@ -6612,7 +6613,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_System" "Win32_System_Com" "Win32_UI" "Win32_UI_Shell" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Com" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_UI" "Win32_UI_Shell" "default" ];
       };
       "windows-sys 0.61.2" = rec {
         crateName = "windows-sys";

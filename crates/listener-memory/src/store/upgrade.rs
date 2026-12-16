@@ -1,5 +1,15 @@
-//! The supported Listener store upgrades: the 1.3 record, the 1.2 record and
-//! the 1.1.0 store.
+//! The supported Listener store upgrades: the 1.4 record, the 1.3 record, the
+//! 1.2 record and the 1.1.0 store.
+//!
+//! 1.4.x kept its state in Matrix format 3, the record of schema
+//! `listener-state-v3`. The engine reads it with Listener 1.4's own types
+//! (`previous_1_4`, frozen in `ethos/previous-1-4.ethos`), and this module
+//! moves them over into the current types, giving the configuration the
+//! `RetranscriptionDelivery` and its Wording the `NothingHeardWords` 1.4 did
+//! not keep: the delivery frozen as a datom in
+//! `upgrade/retranscription-1.5.datom` and the phrase in
+//! `upgrade/nothing-heard-1.5.datom`, each decoded here. Every earlier format
+//! is carried into the 1.4 types first, then completed so.
 //!
 //! 1.3.x kept its state in Matrix format 2, the record of schema
 //! `listener-state-v2`. The engine reads it with Listener 1.3's own types
@@ -7,7 +17,7 @@
 //! moves them over into the current types, giving every `RecordingSettings`,
 //! the configuration's and each job's, the `LevelInterval` 1.3 did not keep:
 //! the interval frozen as a datom in `upgrade/level-1.4.datom` and decoded
-//! here.
+//! here; the result is the 1.4 record.
 //!
 //! 1.2.x kept its state in Matrix format 1, the record of schema
 //! `listener-state-v1`. The engine reads it with Listener 1.2's own types
@@ -15,8 +25,9 @@
 //! converts them into the current types field by field and arm by arm. A
 //! failure 1.2 kept as prose becomes `Failure::Described`, its words kept; the
 //! Wording 1.2 did not keep is the words 1.2.0 showed, frozen as a datom in
-//! `upgrade/wording-1.2.datom` and decoded here; its recording settings take
-//! the level interval as 1.3's do.
+//! `upgrade/wording-1.2.datom` and decoded here, as the 1.4 Wording it was
+//! written in; its recording settings take the level interval as 1.3's do; the
+//! result is the 1.4 record.
 //!
 //! 1.1.0 kept its state in the bare `memory` kernel, one table `listener`,
 //! one row `state`, in the file `listener.memory`. The engine copies that file
@@ -35,6 +46,7 @@
 use crate::previous;
 use crate::previous_1_2;
 use crate::previous_1_3;
+use crate::previous_1_4;
 use crate::state;
 use listener_library as current;
 use matrix_engine::StorageKernelTable;
@@ -55,11 +67,23 @@ const WORDING_1_2: &str = include_str!("../../upgrade/wording-1.2.datom");
 /// datom: a store from before the level was kept takes this.
 const LEVEL_1_4: &str = include_str!("../../upgrade/level-1.4.datom");
 
-/// A frozen datom did not decode, the words or the level interval.
+/// The delivery an upgraded store takes for retranscribing, as a
+/// `RetranscriptionDelivery` datom: a store from before it was kept takes this.
+const RETRANSCRIPTION_1_5: &str = include_str!("../../upgrade/retranscription-1.5.datom");
+
+/// The words an upgraded store takes for a failure of nothing heard, as a
+/// `NothingHeardWords` datom: a store from before the failure existed takes
+/// these.
+const NOTHING_HEARD_1_5: &str = include_str!("../../upgrade/nothing-heard-1.5.datom");
+
+/// A frozen datom did not decode: the words, the level interval, the
+/// retranscription delivery or the nothing-heard words.
 #[derive(Debug)]
 pub enum Unreadable {
     Wording,
     Level,
+    Retranscription,
+    NothingHeard,
 }
 
 /// A frozen datom, decoded.
@@ -79,14 +103,32 @@ fn decoded<Decoded: datom_codec::Composing>(source: &str) -> Option<Decoded> {
         .ok()
 }
 
-/// The words Listener 1.2.0 showed, decoded from their frozen datom.
-pub(super) fn wording_1_2() -> Result<current::Wording, Unreadable> {
+/// The words Listener 1.2.0 showed, decoded from their frozen datom as the
+/// Wording 1.4 kept, which had no nothing-heard words.
+pub(super) fn wording_1_2() -> Result<previous_1_4::Wording, Unreadable> {
     decoded(WORDING_1_2).ok_or(Unreadable::Wording)
 }
 
 /// The level interval an upgraded store takes, decoded from its frozen datom.
 pub(super) fn level_1_4() -> Result<current::LevelInterval, Unreadable> {
     decoded(LEVEL_1_4).ok_or(Unreadable::Level)
+}
+
+/// What format 4 keeps and format 3 did not: the delivery of a retranscription
+/// and the words of a failure of nothing heard.
+#[derive(Clone)]
+pub(super) struct Additions {
+    pub(super) retranscription_delivery: current::RetranscriptionDelivery,
+    pub(super) nothing_heard_words: current::NothingHeardWords,
+}
+
+/// The two values an upgraded store takes, decoded from their frozen datoms.
+pub(super) fn additions_1_5() -> Result<Additions, Unreadable> {
+    Ok(Additions {
+        retranscription_delivery: decoded(RETRANSCRIPTION_1_5)
+            .ok_or(Unreadable::Retranscription)?,
+        nothing_heard_words: decoded(NOTHING_HEARD_1_5).ok_or(Unreadable::NothingHeard)?,
+    })
 }
 
 /// A value as 1.1.0 kept it, turned into the value 1.2 kept.
@@ -102,15 +144,16 @@ impl<Previous: Advancing> Advancing for Vec<Previous> {
     }
 }
 
-/// A value as 1.1.0 or 1.2 kept it, turned into the value the store keeps now.
+/// A value as 1.1.0, 1.2 or 1.4 kept it, turned into the value the next format
+/// keeps: a 1.4 value into the current one, an earlier one into the 1.4 one.
 pub(super) trait Upgrading {
     type Current;
     fn upgrade(self) -> Self::Current;
 }
 
 /// A value as 1.1.0, 1.2 or 1.3 kept it that holds recording settings, turned
-/// into the value the store keeps now, each recording settings taking the
-/// level interval the earlier formats did not keep.
+/// into the value 1.4 kept, each recording settings taking the level interval
+/// the earlier formats did not keep.
 pub(super) trait Leveling {
     type Current;
     fn leveled(self, level_interval: current::LevelInterval) -> Self::Current;
@@ -198,7 +241,7 @@ upgrading_newtypes! {
     current::ExpectedPacketLoss, current::PagePackets, current::Timeout, current::Order,
     current::AudioKept, current::TextKept, current::PasteProgram, current::CopyProgram,
     current::SecretProgram, current::AudioDirectory, current::LiveDirectory,
-    state::ImportedText, state::DeliveryClaim,
+    previous_1_4::ImportedText, previous_1_4::DeliveryClaim,
 }
 
 upgrading_unit_enums! {
@@ -265,11 +308,11 @@ impl Upgrading for previous::Source {
 }
 
 impl Upgrading for previous::AudioKeeping {
-    type Current = state::Audio;
+    type Current = previous_1_4::Audio;
     fn upgrade(self) -> Self::Current {
         match self {
-            Self::Kept(directory) => state::Audio::Kept(directory.upgrade()),
-            Self::Erased => state::Audio::Erased,
+            Self::Kept(directory) => previous_1_4::Audio::Kept(directory.upgrade()),
+            Self::Erased => previous_1_4::Audio::Erased,
         }
     }
 }
@@ -479,9 +522,9 @@ impl Upgrading for previous_1_2::TextBudget {
 
 /// A failure 1.2 kept was prose: it is kept, as words from the world.
 impl Upgrading for previous::Failure {
-    type Current = current::Failure;
+    type Current = previous_1_4::Failure;
     fn upgrade(self) -> Self::Current {
-        current::Failure::Described(current::Detail(self.0.upgrade()))
+        previous_1_4::Failure::Described(current::Detail(self.0.upgrade()))
     }
 }
 
@@ -502,19 +545,19 @@ impl Upgrading for previous_1_2::Unobserved {
 }
 
 impl Upgrading for previous_1_2::Failing {
-    type Current = current::Failing;
+    type Current = previous_1_4::Failing;
     fn upgrade(self) -> Self::Current {
         match self {
-            Self::Failure(failure) => current::Failing::Failure(failure.upgrade()),
-            Self::Unobserved(unobserved) => current::Failing::Unobserved(unobserved.upgrade()),
+            Self::Failure(failure) => previous_1_4::Failing::Failure(failure.upgrade()),
+            Self::Unobserved(unobserved) => previous_1_4::Failing::Unobserved(unobserved.upgrade()),
         }
     }
 }
 
 impl Upgrading for previous_1_2::Try {
-    type Current = current::Try;
+    type Current = previous_1_4::Try;
     fn upgrade(self) -> Self::Current {
-        current::Try {
+        previous_1_4::Try {
             backend_name: self.backend_name.upgrade(),
             failing: self.failing.upgrade(),
         }
@@ -522,9 +565,9 @@ impl Upgrading for previous_1_2::Try {
 }
 
 impl Leveling for previous_1_2::Job {
-    type Current = state::Job;
+    type Current = previous_1_4::Job;
     fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
-        state::Job {
+        previous_1_4::Job {
             job_id: self.job_id.upgrade(),
             moment: self.moment.upgrade(),
             state: self.state.upgrade(),
@@ -541,25 +584,25 @@ impl Leveling for previous_1_2::Job {
     }
 }
 
-/// A 1.2 value the current one holds more of: the Wording and the level
-/// interval 1.2 did not keep.
+/// A 1.2 value the 1.4 one holds more of: the Wording and the level interval
+/// 1.2 did not keep.
 pub(super) trait Rewording {
     type Current;
     fn reworded(
         self,
-        wording: current::Wording,
+        wording: previous_1_4::Wording,
         level_interval: current::LevelInterval,
     ) -> Self::Current;
 }
 
 impl Rewording for previous_1_2::Configuration {
-    type Current = current::Configuration;
+    type Current = previous_1_4::Configuration;
     fn reworded(
         self,
-        wording: current::Wording,
+        wording: previous_1_4::Wording,
         level_interval: current::LevelInterval,
     ) -> Self::Current {
-        current::Configuration {
+        previous_1_4::Configuration {
             backend_vector: self.backend_vector.upgrade(),
             order: self.order.upgrade(),
             delivery: self.delivery.upgrade(),
@@ -588,13 +631,13 @@ impl Rewording for previous_1_2::Configuration {
 }
 
 impl Rewording for previous_1_2::Record {
-    type Current = state::Record;
+    type Current = previous_1_4::Record;
     fn reworded(
         self,
-        wording: current::Wording,
+        wording: previous_1_4::Wording,
         level_interval: current::LevelInterval,
     ) -> Self::Current {
-        state::Record {
+        previous_1_4::Record {
             job_vector: self.job_vector.leveled(level_interval),
             configuration: self.configuration.reworded(wording, level_interval),
             delivery_claim: self.delivery_claim.upgrade(),
@@ -631,9 +674,9 @@ impl Leveling for previous_1_3::RecordingSettings {
 }
 
 impl Leveling for previous_1_3::Configuration {
-    type Current = current::Configuration;
+    type Current = previous_1_4::Configuration;
     fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
-        current::Configuration {
+        previous_1_4::Configuration {
             backend_vector: self.backend_vector,
             order: self.order,
             delivery: self.delivery,
@@ -662,19 +705,19 @@ impl Leveling for previous_1_3::Configuration {
 }
 
 impl Upgrading for previous_1_3::Audio {
-    type Current = state::Audio;
+    type Current = previous_1_4::Audio;
     fn upgrade(self) -> Self::Current {
         match self {
-            Self::Kept(directory) => state::Audio::Kept(directory),
-            Self::Erased => state::Audio::Erased,
+            Self::Kept(directory) => previous_1_4::Audio::Kept(directory),
+            Self::Erased => previous_1_4::Audio::Erased,
         }
     }
 }
 
 impl Leveling for previous_1_3::Job {
-    type Current = state::Job;
+    type Current = previous_1_4::Job;
     fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
-        state::Job {
+        previous_1_4::Job {
             job_id: self.job_id,
             moment: self.moment,
             state: self.state,
@@ -686,17 +729,213 @@ impl Leveling for previous_1_3::Job {
             audio: self.audio.upgrade(),
             live_location_option: self.live_location_option,
             recording_settings: self.recording_settings.leveled(level_interval),
-            imported_text: state::ImportedText(self.imported_text.0),
+            imported_text: previous_1_4::ImportedText(self.imported_text.0),
         }
     }
 }
 
 impl Leveling for previous_1_3::Record {
-    type Current = state::Record;
+    type Current = previous_1_4::Record;
     fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
-        state::Record {
+        previous_1_4::Record {
             job_vector: self.job_vector.leveled(level_interval),
             configuration: self.configuration.leveled(level_interval),
+            delivery_claim: previous_1_4::DeliveryClaim(self.delivery_claim.0),
+        }
+    }
+}
+
+/// A failure as 1.4 kept it, as the current one: the arms 1.4 had, none of
+/// which carries `NothingHeard`.
+impl Upgrading for previous_1_4::Failure {
+    type Current = current::Failure;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::ProgramUnstarted(value) => current::Failure::ProgramUnstarted(value),
+            Self::ProgramWithoutInput => current::Failure::ProgramWithoutInput,
+            Self::ProgramUnobserved(value) => current::Failure::ProgramUnobserved(value),
+            Self::TextUnsupplied(value) => current::Failure::TextUnsupplied(value),
+            Self::ProgramEnded(value) => current::Failure::ProgramEnded(value),
+            Self::KeyUnsupplied => current::Failure::KeyUnsupplied,
+            Self::AudioUnreadable => current::Failure::AudioUnreadable,
+            Self::DeadlineReached => current::Failure::DeadlineReached,
+            Self::AddressRefused => current::Failure::AddressRefused,
+            Self::ModelInvalid => current::Failure::ModelInvalid,
+            Self::ExchangeIncomplete => current::Failure::ExchangeIncomplete,
+            Self::ServiceStatus(value) => current::Failure::ServiceStatus(value),
+            Self::ResponseMalformed => current::Failure::ResponseMalformed,
+            Self::LiveUnsupported => current::Failure::LiveUnsupported,
+            Self::FormatInvalid => current::Failure::FormatInvalid,
+            Self::StallInvalid => current::Failure::StallInvalid,
+            Self::ReopeningsInvalid => current::Failure::ReopeningsInvalid,
+            Self::LiveAudioUnreadable => current::Failure::LiveAudioUnreadable,
+            Self::LiveAddressRefused => current::Failure::LiveAddressRefused,
+            Self::LiveEventMalformed => current::Failure::LiveEventMalformed,
+            Self::StreamStalled => current::Failure::StreamStalled,
+            Self::LiveDeadlineReached => current::Failure::LiveDeadlineReached,
+            Self::ServiceClosedOpening => current::Failure::ServiceClosedOpening,
+            Self::ServiceClosedSegments => current::Failure::ServiceClosedSegments,
+            Self::SessionRejected => current::Failure::SessionRejected,
+            Self::Network(value) => current::Failure::Network(value),
+            Self::Service(value) => current::Failure::Service(value),
+            Self::RuntimeUnbuilt(value) => current::Failure::RuntimeUnbuilt(value),
+            Self::BusUnreachable(value) => current::Failure::BusUnreachable(value),
+            Self::NotificationFailed(value) => current::Failure::NotificationFailed(value),
+            Self::NotificationUnidentified => current::Failure::NotificationUnidentified,
+            Self::Described(value) => current::Failure::Described(value),
+        }
+    }
+}
+
+impl Upgrading for previous_1_4::Failing {
+    type Current = current::Failing;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::Failure(failure) => current::Failing::Failure(failure.upgrade()),
+            Self::Unobserved(unobserved) => current::Failing::Unobserved(unobserved),
+        }
+    }
+}
+
+impl Upgrading for previous_1_4::Try {
+    type Current = current::Try;
+    fn upgrade(self) -> Self::Current {
+        current::Try {
+            backend_name: self.backend_name,
+            failing: self.failing.upgrade(),
+        }
+    }
+}
+
+/// A 1.4 value the current one holds more of: the retranscription delivery and
+/// the nothing-heard words 1.4 did not keep.
+pub(super) trait Completing {
+    type Current;
+    fn completed(self, additions: Additions) -> Self::Current;
+}
+
+impl Completing for previous_1_4::FailureWording {
+    type Current = current::FailureWording;
+    fn completed(self, additions: Additions) -> Self::Current {
+        current::FailureWording {
+            program_unstarted_words: self.program_unstarted_words,
+            program_without_input_words: self.program_without_input_words,
+            program_unobserved_words: self.program_unobserved_words,
+            text_unsupplied_words: self.text_unsupplied_words,
+            program_ended_words: self.program_ended_words,
+            key_unsupplied_words: self.key_unsupplied_words,
+            audio_unreadable_words: self.audio_unreadable_words,
+            deadline_reached_words: self.deadline_reached_words,
+            address_refused_words: self.address_refused_words,
+            model_invalid_words: self.model_invalid_words,
+            exchange_incomplete_words: self.exchange_incomplete_words,
+            service_status_words: self.service_status_words,
+            response_malformed_words: self.response_malformed_words,
+            live_unsupported_words: self.live_unsupported_words,
+            format_invalid_words: self.format_invalid_words,
+            stall_invalid_words: self.stall_invalid_words,
+            reopenings_invalid_words: self.reopenings_invalid_words,
+            live_audio_unreadable_words: self.live_audio_unreadable_words,
+            live_address_refused_words: self.live_address_refused_words,
+            live_event_malformed_words: self.live_event_malformed_words,
+            stream_stalled_words: self.stream_stalled_words,
+            live_deadline_reached_words: self.live_deadline_reached_words,
+            service_closed_opening_words: self.service_closed_opening_words,
+            service_closed_segments_words: self.service_closed_segments_words,
+            session_rejected_words: self.session_rejected_words,
+            network_words: self.network_words,
+            service_words: self.service_words,
+            runtime_unbuilt_words: self.runtime_unbuilt_words,
+            bus_unreachable_words: self.bus_unreachable_words,
+            notification_failed_words: self.notification_failed_words,
+            notification_unidentified_words: self.notification_unidentified_words,
+            described_words: self.described_words,
+            nothing_heard_words: additions.nothing_heard_words,
+        }
+    }
+}
+
+impl Completing for previous_1_4::Wording {
+    type Current = current::Wording;
+    fn completed(self, additions: Additions) -> Self::Current {
+        current::Wording {
+            application_name: self.application_name,
+            notice_wording: self.notice_wording,
+            failure_wording: self.failure_wording.completed(additions),
+            unobserved_wording: self.unobserved_wording,
+            interruption_wording: self.interruption_wording,
+        }
+    }
+}
+
+impl Completing for previous_1_4::Configuration {
+    type Current = current::Configuration;
+    fn completed(self, additions: Additions) -> Self::Current {
+        current::Configuration {
+            backend_vector: self.backend_vector,
+            order: self.order,
+            delivery: self.delivery,
+            retranscription_delivery: additions.retranscription_delivery.clone(),
+            sequence: self.sequence,
+            audio_kept: self.audio_kept,
+            text_kept: self.text_kept,
+            term_vector: self.term_vector,
+            kilobits: self.kilobits,
+            source: self.source,
+            history_length: self.history_length,
+            paste_program: self.paste_program,
+            copy_program: self.copy_program,
+            secret_program: self.secret_program,
+            audio_directory: self.audio_directory,
+            live_directory: self.live_directory,
+            segmenting: self.segmenting,
+            stall: self.stall,
+            reopenings: self.reopenings,
+            start_deadline: self.start_deadline,
+            desktop_deadline: self.desktop_deadline,
+            budget: self.budget,
+            recording_settings: self.recording_settings,
+            wording: self.wording.completed(additions),
+        }
+    }
+}
+
+impl Upgrading for previous_1_4::Audio {
+    type Current = state::Audio;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::Kept(directory) => state::Audio::Kept(directory),
+            Self::Erased => state::Audio::Erased,
+        }
+    }
+}
+
+impl Upgrading for previous_1_4::Job {
+    type Current = state::Job;
+    fn upgrade(self) -> Self::Current {
+        state::Job {
+            job_id: self.job_id,
+            moment: self.moment,
+            state: self.state,
+            delivery: self.delivery,
+            backend_name_vector: self.backend_name_vector,
+            transcript_vector: self.transcript_vector,
+            try_vector: self.try_vector.upgrade(),
+            handing_option: self.handing_option,
+            audio: self.audio.upgrade(),
+            live_location_option: self.live_location_option,
+            recording_settings: self.recording_settings,
+            imported_text: state::ImportedText(self.imported_text.0),
+        }
+    }
+}
+
+impl Completing for previous_1_4::Record {
+    type Current = state::Record;
+    fn completed(self, additions: Additions) -> Self::Current {
+        state::Record {
+            job_vector: self.job_vector.upgrade(),
+            configuration: self.configuration.completed(additions),
             delivery_claim: state::DeliveryClaim(self.delivery_claim.0),
         }
     }

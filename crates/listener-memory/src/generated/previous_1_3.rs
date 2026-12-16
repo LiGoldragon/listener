@@ -63,7 +63,7 @@ pub struct Configuration {
     pub desktop_deadline: listener_library::DesktopDeadline,
     pub budget: listener_library::Budget,
     pub recording_settings: RecordingSettings,
-    pub wording: listener_library::Wording,
+    pub wording: super::previous_1_4::Wording,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -95,7 +95,7 @@ pub struct Job {
     pub delivery: listener_library::Delivery,
     pub backend_name_vector: alloc::vec::Vec<listener_library::BackendName>,
     pub transcript_vector: alloc::vec::Vec<listener_library::Transcript>,
-    pub try_vector: alloc::vec::Vec<listener_library::Try>,
+    pub try_vector: alloc::vec::Vec<super::previous_1_4::Try>,
     pub handing_option: core::option::Option<listener_library::Handing>,
     pub audio: Audio,
     pub live_location_option: core::option::Option<listener_library::LiveLocation>,
@@ -122,6 +122,6 @@ pub struct Record {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(8505997971300121484i64),
-    &[::listener_library::DIGEST],
+    ::signal::ContractDigest(-8313602577529688204i64),
+    &[::listener_library::DIGEST, super::previous_1_4::DIGEST],
 );

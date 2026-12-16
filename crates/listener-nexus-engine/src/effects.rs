@@ -296,6 +296,11 @@ impl HearingJob for Effects {
                 self.attempt_from_position(&mut job, &backend, None).await
             };
             let failure = match answer {
+                // A backend that answers with no words heard nothing: audio
+                // with no speech, or none at all. It is a failed try.
+                WholeAttempt::Heard { text, .. } if text.0.trim().is_empty() => {
+                    Failing::Failure(Failure::NothingHeard)
+                }
                 WholeAttempt::Heard { text, provider_id } => {
                     job.end.whole().await;
                     return Hearing::Heard(Heard_Data {

@@ -1,8 +1,10 @@
 //! The configuration the tests keep: the one the 1.1.0 fixture was written
 //! with (listener-tests, fixtures/writer-1.1.0), with the words 1.2.0 showed,
-//! which an upgraded store takes, and the level interval it takes too.
+//! which an upgraded store takes, and the level interval, the retranscription
+//! delivery and the nothing-heard words it takes too.
 
-use crate::{previous, previous_1_3};
+use super::upgrade::Completing as _;
+use crate::{previous, previous_1_3, previous_1_4};
 use listener_library as current;
 
 pub(super) fn configuration() -> current::Configuration {
@@ -23,6 +25,7 @@ pub(super) fn configuration() -> current::Configuration {
         }],
         order: current::Order(vec![current::BackendName("realtime".into())]),
         delivery: current::Delivery::Kept,
+        retranscription_delivery: retranscription_delivery(),
         sequence: current::Sequence::AsRecorded,
         audio_kept: current::AudioKept(current::Retention::Forever),
         text_kept: current::TextKept(current::Retention::Forever),
@@ -75,9 +78,33 @@ pub(super) fn configuration() -> current::Configuration {
     }
 }
 
-/// The words 1.2.0 showed, as the upgrade decodes them.
-pub(super) fn wording() -> current::Wording {
+/// The words 1.2.0 showed, as the 1.4 store kept them: without the words of
+/// nothing heard.
+pub(super) fn wording_1_4() -> previous_1_4::Wording {
     super::upgrade::wording_1_2().unwrap_or_else(|_| panic!("the frozen words decode"))
+}
+
+/// The words an upgraded store has: those 1.2.0 showed, with the words of
+/// nothing heard an upgrade gives.
+pub(super) fn wording() -> current::Wording {
+    wording_1_4().completed(additions())
+}
+
+/// The two values an upgrade gives that the 1.4 store did not keep.
+fn additions() -> super::upgrade::Additions {
+    super::upgrade::additions_1_5().unwrap_or_else(|_| panic!("the frozen additions decode"))
+}
+
+/// The delivery an upgraded store takes for retranscribing, as the upgrade
+/// decodes it.
+pub(super) fn retranscription_delivery() -> current::RetranscriptionDelivery {
+    additions().retranscription_delivery
+}
+
+/// The words an upgraded store takes for nothing heard, as the upgrade
+/// decodes them.
+pub(super) fn nothing_heard_words() -> current::NothingHeardWords {
+    additions().nothing_heard_words
 }
 
 /// The interval an upgraded store takes for its level, as the upgrade decodes it.
@@ -139,7 +166,38 @@ pub(super) fn configuration_1_3() -> previous_1_3::Configuration {
         desktop_deadline: configuration.desktop_deadline,
         budget: configuration.budget,
         recording_settings: recording_settings_1_3(configuration.recording_settings),
-        wording: configuration.wording,
+        wording: wording_1_4(),
+    }
+}
+
+/// The same configuration in the 1.4 types, which hold no retranscription
+/// delivery: what the upgrade reads. Its delivery is `delivery`.
+pub(super) fn configuration_1_4(delivery: current::Delivery) -> previous_1_4::Configuration {
+    let configuration = configuration();
+    previous_1_4::Configuration {
+        backend_vector: configuration.backend_vector,
+        order: configuration.order,
+        delivery,
+        sequence: configuration.sequence,
+        audio_kept: configuration.audio_kept,
+        text_kept: configuration.text_kept,
+        term_vector: configuration.term_vector,
+        kilobits: configuration.kilobits,
+        source: configuration.source,
+        history_length: configuration.history_length,
+        paste_program: configuration.paste_program,
+        copy_program: configuration.copy_program,
+        secret_program: configuration.secret_program,
+        audio_directory: configuration.audio_directory,
+        live_directory: configuration.live_directory,
+        segmenting: configuration.segmenting,
+        stall: configuration.stall,
+        reopenings: configuration.reopenings,
+        start_deadline: configuration.start_deadline,
+        desktop_deadline: configuration.desktop_deadline,
+        budget: configuration.budget,
+        recording_settings: configuration.recording_settings,
+        wording: wording_1_4(),
     }
 }
 

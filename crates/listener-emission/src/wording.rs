@@ -96,7 +96,7 @@ impl Saying for Phrase {
 /// Each failure's phrase, and the slots it may hold.
 trait SayingFailure {
     fn failure(&self, failure: &Failure) -> String;
-    fn every(&self) -> [(&Phrase, Slots); 32];
+    fn every(&self) -> [(&Phrase, Slots); 33];
 }
 impl SayingFailure for FailureWording {
     fn failure(&self, failure: &Failure) -> String {
@@ -144,10 +144,11 @@ impl SayingFailure for FailureWording {
             Failure::NotificationFailed(d) => (&self.notification_failed_words.0, detail(d)),
             Failure::NotificationUnidentified => (&self.notification_unidentified_words.0, none()),
             Failure::Described(d) => (&self.described_words.0, detail(d)),
+            Failure::NothingHeard => (&self.nothing_heard_words.0, none()),
         };
         phrase.said(&filling)
     }
-    fn every(&self) -> [(&Phrase, Slots); 32] {
+    fn every(&self) -> [(&Phrase, Slots); 33] {
         let Self {
             program_unstarted_words,
             program_without_input_words,
@@ -181,6 +182,7 @@ impl SayingFailure for FailureWording {
             notification_failed_words,
             notification_unidentified_words,
             described_words,
+            nothing_heard_words,
         } = self;
         [
             (&program_unstarted_words.0, DETAIL),
@@ -215,6 +217,7 @@ impl SayingFailure for FailureWording {
             (&notification_failed_words.0, DETAIL),
             (&notification_unidentified_words.0, NO_SLOT),
             (&described_words.0, DETAIL),
+            (&nothing_heard_words.0, NO_SLOT),
         ]
     }
 }

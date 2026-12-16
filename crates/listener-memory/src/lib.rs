@@ -16,6 +16,10 @@ mod previous_1_2;
 // 1.3's store types, frozen: the recording settings before the level interval.
 #[path = "generated/previous_1_3.rs"]
 mod previous_1_3;
+// 1.4's store types, frozen: the failures, wording and configuration before
+// the nothing-heard failure and the retranscription delivery.
+#[path = "generated/previous_1_4.rs"]
+mod previous_1_4;
 #[path = "generated/state.rs"]
 pub mod state;
 mod store;
@@ -55,7 +59,13 @@ pub enum Error {
     /// The level interval an upgraded store takes, frozen beside the upgrade,
     /// did not decode.
     LevelUnreadable,
-    /// The engine could not carry the 1.2 or 1.3 record into this format.
+    /// The retranscription delivery an upgraded store takes, frozen beside the
+    /// upgrade, did not decode.
+    RetranscriptionUnreadable,
+    /// The words of nothing heard an upgraded store takes, frozen beside the
+    /// upgrade, did not decode.
+    NothingHeardUnreadable,
+    /// The engine could not carry the 1.2, 1.3 or 1.4 record into this format.
     UpgradeFailed(matrix_engine::StorageFailure),
 }
 impl From<matrix_engine::Error> for Error {

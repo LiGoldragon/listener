@@ -7,14 +7,16 @@ fn main() {
         "previous",
         "previous-1-2",
         "previous-1-3",
+        "previous-1-4",
         "operations",
     ]
     .into_iter()
-    .map(|stem| {
+    .map(|file| {
         let source =
-            std::fs::read_to_string(root.join(format!("ethos/{stem}.ethos"))).expect("source");
+            std::fs::read_to_string(root.join(format!("ethos/{file}.ethos"))).expect("source");
         Module {
-            stem: stem.into(),
+            // The name a module is imported by, as a namespace.
+            stem: file.replace('-', "_"),
             file: Potential::<File>::from(source)
                 .actualize()
                 .expect("checked Ethos"),
@@ -34,11 +36,8 @@ fn main() {
         }
         assert_eq!(
             module.rust,
-            std::fs::read_to_string(root.join(format!(
-                "src/generated/{}.rs",
-                module.stem.replace('-', "_")
-            )))
-            .expect("committed generation"),
+            std::fs::read_to_string(root.join(format!("src/generated/{}.rs", module.stem)))
+                .expect("committed generation"),
         );
     }
 }

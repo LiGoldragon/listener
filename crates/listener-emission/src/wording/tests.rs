@@ -130,6 +130,7 @@ fn wording() -> Wording {
                 "NotificationUnidentified",
             ))])),
             described_words: DescribedWords(phrase(&[Said(words("Described")), DetailSlot])),
+            nothing_heard_words: NothingHeardWords(phrase(&[Said(words("NothingHeard"))])),
         },
         unobserved_wording: UnobservedWording {
             unsubmitted: Unsubmitted(phrase(&[Said(words("unsubmitted"))])),
