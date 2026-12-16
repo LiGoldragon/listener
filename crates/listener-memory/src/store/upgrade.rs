@@ -1,4 +1,13 @@
-//! The supported Listener store upgrades: the 1.2 record and the 1.1.0 store.
+//! The supported Listener store upgrades: the 1.3 record, the 1.2 record and
+//! the 1.1.0 store.
+//!
+//! 1.3.x kept its state in Matrix format 2, the record of schema
+//! `listener-state-v2`. The engine reads it with Listener 1.3's own types
+//! (`previous_1_3`, frozen in `ethos/previous-1-3.ethos`), and this module
+//! moves them over into the current types, giving every `RecordingSettings`,
+//! the configuration's and each job's, the `LevelInterval` 1.3 did not keep:
+//! the interval frozen as a datom in `upgrade/level-1.4.datom` and decoded
+//! here.
 //!
 //! 1.2.x kept its state in Matrix format 1, the record of schema
 //! `listener-state-v1`. The engine reads it with Listener 1.2's own types
@@ -6,7 +15,8 @@
 //! converts them into the current types field by field and arm by arm. A
 //! failure 1.2 kept as prose becomes `Failure::Described`, its words kept; the
 //! Wording 1.2 did not keep is the words 1.2.0 showed, frozen as a datom in
-//! `upgrade/wording-1.2.datom` and decoded here.
+//! `upgrade/wording-1.2.datom` and decoded here; its recording settings take
+//! the level interval as 1.3's do.
 //!
 //! 1.1.0 kept its state in the bare `memory` kernel, one table `listener`,
 //! one row `state`, in the file `listener.memory`. The engine copies that file
@@ -24,6 +34,7 @@
 
 use crate::previous;
 use crate::previous_1_2;
+use crate::previous_1_3;
 use crate::state;
 use listener_library as current;
 use matrix_engine::StorageKernelTable;
@@ -40,25 +51,42 @@ pub(super) const LEGACY: StorageKernelTable<&'static str, previous::Record> =
 /// the words were kept takes these.
 const WORDING_1_2: &str = include_str!("../../upgrade/wording-1.2.datom");
 
-/// The frozen words did not decode.
-#[derive(Debug)]
-pub struct Unworded;
+/// The interval an upgraded store takes for its level, as a `LevelInterval`
+/// datom: a store from before the level was kept takes this.
+const LEVEL_1_4: &str = include_str!("../../upgrade/level-1.4.datom");
 
-/// The words Listener 1.2.0 showed, decoded from their frozen datom.
-pub(super) fn wording_1_2() -> Result<current::Wording, Unworded> {
+/// A frozen datom did not decode, the words or the level interval.
+#[derive(Debug)]
+pub enum Unreadable {
+    Wording,
+    Level,
+}
+
+/// A frozen datom, decoded.
+fn decoded<Decoded: datom_codec::Composing>(source: &str) -> Option<Decoded> {
     use datom_codec::{Actualizing, Budget, Potential};
     // One step per character bounds both how much is read and how deep.
-    let steps = WORDING_1_2.len().saturating_add(1);
-    let bound = i64::try_from(steps).map_err(|_| Unworded)?;
+    let steps = source.len().saturating_add(1);
+    let bound = i64::try_from(steps).ok()?;
     let mut budget = Budget {
         remaining: bound,
-        reader: protos::ReaderBudget::try_from(steps).map_err(|_| Unworded)?,
+        reader: protos::ReaderBudget::try_from(steps).ok()?,
         depth: 0,
         maximum_depth: bound,
     };
-    Potential::<current::Wording>::from(WORDING_1_2.to_owned())
+    Potential::<Decoded>::from(source.to_owned())
         .actualize(&mut budget)
-        .map_err(|_| Unworded)
+        .ok()
+}
+
+/// The words Listener 1.2.0 showed, decoded from their frozen datom.
+pub(super) fn wording_1_2() -> Result<current::Wording, Unreadable> {
+    decoded(WORDING_1_2).ok_or(Unreadable::Wording)
+}
+
+/// The level interval an upgraded store takes, decoded from its frozen datom.
+pub(super) fn level_1_4() -> Result<current::LevelInterval, Unreadable> {
+    decoded(LEVEL_1_4).ok_or(Unreadable::Level)
 }
 
 /// A value as 1.1.0 kept it, turned into the value 1.2 kept.
@@ -78,6 +106,23 @@ impl<Previous: Advancing> Advancing for Vec<Previous> {
 pub(super) trait Upgrading {
     type Current;
     fn upgrade(self) -> Self::Current;
+}
+
+/// A value as 1.1.0, 1.2 or 1.3 kept it that holds recording settings, turned
+/// into the value the store keeps now, each recording settings taking the
+/// level interval the earlier formats did not keep.
+pub(super) trait Leveling {
+    type Current;
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current;
+}
+
+impl<Previous: Leveling> Leveling for Vec<Previous> {
+    type Current = Vec<Previous::Current>;
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
+        self.into_iter()
+            .map(|previous| previous.leveled(level_interval))
+            .collect()
+    }
 }
 
 /// Plain values keep themselves.
@@ -262,9 +307,9 @@ impl Upgrading for previous::Segmenting {
     }
 }
 
-impl Upgrading for previous::RecordingSettings {
+impl Leveling for previous::RecordingSettings {
     type Current = current::RecordingSettings;
-    fn upgrade(self) -> Self::Current {
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
         current::RecordingSettings {
             pulse_server: self.pulse_server.upgrade(),
             pulse_application_name: self.pulse_application_name.upgrade(),
@@ -285,6 +330,7 @@ impl Upgrading for previous::RecordingSettings {
             page_packets: self.page_packets.upgrade(),
             audio_durability: self.audio_durability.upgrade(),
             gap_handling: self.gap_handling.upgrade(),
+            level_interval,
         }
     }
 }
@@ -475,9 +521,9 @@ impl Upgrading for previous_1_2::Try {
     }
 }
 
-impl Upgrading for previous_1_2::Job {
+impl Leveling for previous_1_2::Job {
     type Current = state::Job;
-    fn upgrade(self) -> Self::Current {
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
         state::Job {
             job_id: self.job_id.upgrade(),
             moment: self.moment.upgrade(),
@@ -489,21 +535,30 @@ impl Upgrading for previous_1_2::Job {
             handing_option: self.handing_option.upgrade(),
             audio: self.audio_keeping.upgrade(),
             live_location_option: self.live_location_option.upgrade(),
-            recording_settings: self.recording_settings.upgrade(),
+            recording_settings: self.recording_settings.leveled(level_interval),
             imported_text: self.imported_text.upgrade(),
         }
     }
 }
 
-/// A 1.2 value the current one holds more of: the Wording 1.2 did not keep.
+/// A 1.2 value the current one holds more of: the Wording and the level
+/// interval 1.2 did not keep.
 pub(super) trait Rewording {
     type Current;
-    fn reworded(self, wording: current::Wording) -> Self::Current;
+    fn reworded(
+        self,
+        wording: current::Wording,
+        level_interval: current::LevelInterval,
+    ) -> Self::Current;
 }
 
 impl Rewording for previous_1_2::Configuration {
     type Current = current::Configuration;
-    fn reworded(self, wording: current::Wording) -> Self::Current {
+    fn reworded(
+        self,
+        wording: current::Wording,
+        level_interval: current::LevelInterval,
+    ) -> Self::Current {
         current::Configuration {
             backend_vector: self.backend_vector.upgrade(),
             order: self.order.upgrade(),
@@ -526,7 +581,7 @@ impl Rewording for previous_1_2::Configuration {
             start_deadline: self.start_deadline.upgrade(),
             desktop_deadline: self.desktop_deadline.upgrade(),
             budget: current::Budget(self.budget.0.upgrade()),
-            recording_settings: self.recording_settings.upgrade(),
+            recording_settings: self.recording_settings.leveled(level_interval),
             wording,
         }
     }
@@ -534,11 +589,115 @@ impl Rewording for previous_1_2::Configuration {
 
 impl Rewording for previous_1_2::Record {
     type Current = state::Record;
-    fn reworded(self, wording: current::Wording) -> Self::Current {
+    fn reworded(
+        self,
+        wording: current::Wording,
+        level_interval: current::LevelInterval,
+    ) -> Self::Current {
         state::Record {
-            job_vector: self.job_vector.upgrade(),
-            configuration: self.configuration.reworded(wording),
+            job_vector: self.job_vector.leveled(level_interval),
+            configuration: self.configuration.reworded(wording, level_interval),
             delivery_claim: self.delivery_claim.upgrade(),
+        }
+    }
+}
+
+impl Leveling for previous_1_3::RecordingSettings {
+    type Current = current::RecordingSettings;
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
+        current::RecordingSettings {
+            pulse_server: self.pulse_server,
+            pulse_application_name: self.pulse_application_name,
+            sample_rate: self.sample_rate,
+            channels: self.channels,
+            capture_fragment_bytes: self.capture_fragment_bytes,
+            capture_buffer_bytes: self.capture_buffer_bytes,
+            pending_pcm_frames: self.pending_pcm_frames,
+            opus_frame_duration: self.opus_frame_duration,
+            opus_application: self.opus_application,
+            bitrate_control: self.bitrate_control,
+            encoding_complexity: self.encoding_complexity,
+            audio_signal: self.audio_signal,
+            audio_bandwidth: self.audio_bandwidth,
+            discontinuous_transmission: self.discontinuous_transmission,
+            forward_error_correction: self.forward_error_correction,
+            expected_packet_loss: self.expected_packet_loss,
+            page_packets: self.page_packets,
+            audio_durability: self.audio_durability,
+            gap_handling: self.gap_handling,
+            level_interval,
+        }
+    }
+}
+
+impl Leveling for previous_1_3::Configuration {
+    type Current = current::Configuration;
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
+        current::Configuration {
+            backend_vector: self.backend_vector,
+            order: self.order,
+            delivery: self.delivery,
+            sequence: self.sequence,
+            audio_kept: self.audio_kept,
+            text_kept: self.text_kept,
+            term_vector: self.term_vector,
+            kilobits: self.kilobits,
+            source: self.source,
+            history_length: self.history_length,
+            paste_program: self.paste_program,
+            copy_program: self.copy_program,
+            secret_program: self.secret_program,
+            audio_directory: self.audio_directory,
+            live_directory: self.live_directory,
+            segmenting: self.segmenting,
+            stall: self.stall,
+            reopenings: self.reopenings,
+            start_deadline: self.start_deadline,
+            desktop_deadline: self.desktop_deadline,
+            budget: self.budget,
+            recording_settings: self.recording_settings.leveled(level_interval),
+            wording: self.wording,
+        }
+    }
+}
+
+impl Upgrading for previous_1_3::Audio {
+    type Current = state::Audio;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::Kept(directory) => state::Audio::Kept(directory),
+            Self::Erased => state::Audio::Erased,
+        }
+    }
+}
+
+impl Leveling for previous_1_3::Job {
+    type Current = state::Job;
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
+        state::Job {
+            job_id: self.job_id,
+            moment: self.moment,
+            state: self.state,
+            delivery: self.delivery,
+            backend_name_vector: self.backend_name_vector,
+            transcript_vector: self.transcript_vector,
+            try_vector: self.try_vector,
+            handing_option: self.handing_option,
+            audio: self.audio.upgrade(),
+            live_location_option: self.live_location_option,
+            recording_settings: self.recording_settings.leveled(level_interval),
+            imported_text: state::ImportedText(self.imported_text.0),
+        }
+    }
+}
+
+impl Leveling for previous_1_3::Record {
+    type Current = state::Record;
+    fn leveled(self, level_interval: current::LevelInterval) -> Self::Current {
+        state::Record {
+            job_vector: self.job_vector.leveled(level_interval),
+            configuration: self.configuration.leveled(level_interval),
+            delivery_claim: state::DeliveryClaim(self.delivery_claim.0),
         }
     }
 }

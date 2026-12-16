@@ -2,14 +2,14 @@ use crate::{
     Capture,
     native::{NativeRecording, NativeRecovery},
 };
-use listener_library::{AudioLocation, LiveLocation};
+use listener_library::{AudioLocation, Level, LiveLocation};
 use listener_place::{AudioLocating, LiveLocating};
 use std::{
     fs::{DirBuilder, File, OpenOptions},
     os::fd::AsRawFd,
     os::unix::{
         fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-        net::UnixStream as ControlStream,
+        net::{UnixDatagram as LevelSocket, UnixStream as ControlStream},
     },
     path::{Path, PathBuf},
     sync::{
@@ -19,7 +19,7 @@ use std::{
 };
 use tokio::{
     io::AsyncReadExt,
-    net::UnixStream,
+    net::{UnixDatagram, UnixStream},
     sync::{oneshot, watch},
 };
 
@@ -39,6 +39,7 @@ pub enum Refusal {
 pub struct Recording {
     control: UnixStream,
     end: watch::Receiver<Option<End>>,
+    levels: UnixDatagram,
 }
 
 trait PreparingAudio {
@@ -132,6 +133,11 @@ impl StartingRecording for Capture {
             .set_nonblocking(true)
             .map_err(|_| Refusal::Unwritable)?;
         let mut control = UnixStream::from_std(control).map_err(|_| Refusal::Unwritable)?;
+        let (levels, level_worker) = LevelSocket::pair().map_err(|_| Refusal::Unwritable)?;
+        levels
+            .set_nonblocking(true)
+            .map_err(|_| Refusal::Unwritable)?;
+        let levels = UnixDatagram::from_std(levels).map_err(|_| Refusal::Unwritable)?;
         let (prepared, preparation) = oneshot::channel();
         let (ended, mut end) = watch::channel(None);
         std::thread::Builder::new()
@@ -153,7 +159,7 @@ impl StartingRecording for Capture {
                     return;
                 }
                 let mut live_fd = live.as_ref().map_or(-1, |(_, f)| f.as_raw_fd());
-                let result = self.record(&worker, &file, &mut live_fd);
+                let result = self.record(&worker, &file, &mut live_fd, &level_worker);
                 if let Some((location, pcm)) = live {
                     drop(pcm);
                     if live_fd >= 0 {
@@ -174,16 +180,33 @@ impl StartingRecording for Capture {
             _ => return Err(Refusal::Unwritable),
         }
         files.kept.store(true, Ordering::Release);
-        Ok(Recording { control, end })
+        Ok(Recording {
+            control,
+            end,
+            levels,
+        })
     }
 }
 pub trait ControllingRecording {
     fn ending(&self) -> watch::Receiver<Option<End>>;
+    /// The next level the recorder measured; it never resolves once the
+    /// recorder can send no more.
+    fn level(&mut self) -> impl std::future::Future<Output = Level> + Send;
     fn stop(self) -> impl std::future::Future<Output = End> + Send;
 }
 impl ControllingRecording for Recording {
     fn ending(&self) -> watch::Receiver<Option<End>> {
         self.end.clone()
+    }
+    async fn level(&mut self) -> Level {
+        let mut bytes = [0u8; 4];
+        loop {
+            match self.levels.recv(&mut bytes).await {
+                Ok(4) => return Level(i64::from(i32::from_le_bytes(bytes))),
+                Ok(_) => continue,
+                Err(_) => std::future::pending::<()>().await,
+            }
+        }
     }
     async fn stop(mut self) -> End {
         // A byte, or closing the control endpoint, is an event in the Pulse mainloop.

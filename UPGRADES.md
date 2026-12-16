@@ -1,5 +1,52 @@
 # Upgrades
 
+## 1.4.0 — Begin, End and Levels; the stored format is 3
+
+A new subversion, because the stored format changes. This is the Listener
+proposal 2.2.0 in code: the ordinary contract and the Matrix operations
+change, and a configuration carries the level interval.
+
+- **`Begin`, `BeginCustom.Options` and `End` replace `Toggle` and
+  `ToggleCustom`.** `Begin` begins a job when none is recording, else answers
+  `Begun.Unchanged` and changes nothing; `End` ends the recording job
+  (`Ended.Ended.<job>`, the job heard as before) or answers `Ended.Unchanged`.
+  `Levels` is new.
+- **Matrix operations.** `Admit.Options` (answers `Fresh`, `Running` when a
+  job already records, `NoBackend`, `UnknownBackend`) and `Seal`
+  (`Running.JobId`, the recording job now Transcribing, or `Idle`) replace
+  `Turn`.
+- **The level.** The native recorder measures each interval's loudest sample
+  in its `append` and sends each level as one datagram (a little-endian 32-bit
+  integer) on its own socketpair, never blocking the Pulse loop; a reader that
+  falls behind loses levels. Rust reads them while the capture runs, and the
+  owner publishes each to a third publisher, beside jobs and settings, which
+  serves `Levels`. The one public socket carries both of the contract's
+  streams: the Dispatcher's stream State and Change are sum types,
+  `StreamState` and `StreamChange`, whose frames keep which stream they belong
+  to.
+- **Validation** refuses a level interval that is not positive.
+- **The store is format 3, schema `listener-state-v3`.** A 1.3.x store (format
+  2, `listener-state-v2`, frozen as `ethos/previous-1-3.ethos`, which
+  redeclares `RecordingSettings`, `Configuration`, `Audio`, `ImportedText`,
+  `Job`, `DeliveryClaim` and `Record` and imports the rest from
+  listener-library) and a 1.2.x store (format 1) are upgraded on open, each by
+  its own direct edge (the open reads the stored schema hash to pick the
+  edge), and a 1.1.0 row as before. Every upgraded `RecordingSettings`, the
+  configuration's and each job's, takes the level interval from
+  `crates/listener-memory/upgrade/level-1.4.datom`, which holds 50
+  (milliseconds). A file that cannot be read refuses the upgrade as
+  `LevelUnreadable`, and the store stands as it was.
+- **The configuration's recording settings end with the interval**, for
+  example `... Disabled Disabled 0 2 SyncEachPage Interrupt 50 }`.
+- **Pins** move to listener-library 0.5.0 (`4d3697fa`), signal-listener 1.1.0
+  (`28a96aca`) and meta-signal-listener 1.3.0 (`9a6c1fa3`). The public and meta
+  greetings change with the new digests.
+
+To upgrade: the Home must bind the four keys, Mod+C `Begin`, Mod+V `End`,
+Mod+Ctrl+C `Cancel` and Mod+Alt+V `Recall`; add the interval to its initial
+configuration; and may draw `Levels` as bars. Move the Nexus, Translator, CLIs
+and outside clients together.
+
 ## 1.3.7 — the paste check said as it is
 
 Every crate is 1.3.7; only words changed: the stored format, the contracts

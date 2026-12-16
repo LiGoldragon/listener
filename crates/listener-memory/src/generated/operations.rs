@@ -44,7 +44,8 @@ pub struct Import_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Input {
-    Turn(listener_library::Options),
+    Admit(listener_library::Options),
+    Seal,
     Drop,
     Interrupt(listener_library::JobId),
     Requeue(listener_library::JobId),
@@ -86,7 +87,8 @@ pub struct Trial_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Output {
-    Turning(Turning),
+    Admitting(Admitting),
+    Sealing(Sealing),
     Dropping(Dropping),
     Interrupting(Interrupting),
     LiveForgotten,
@@ -172,11 +174,21 @@ pub struct Fresh_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub enum Turning {
+pub enum Admitting {
     Fresh(Fresh_Data),
-    Running(listener_library::JobId),
+    Running,
     NoBackend,
     UnknownBackend(listener_library::UnknownBackend),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum Sealing {
+    Running(listener_library::JobId),
+    Idle,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -254,7 +266,7 @@ pub enum Applying {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-4984367880877975193i64),
+    ::signal::ContractDigest(-914126164869609225i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

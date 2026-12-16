@@ -7,11 +7,11 @@ Library
   :listener_library:RecordingSettings :listener_library:Term :listener_library:Kilobits :listener_library:Source
   :meta_signal_listener:Set :listener_library:UnknownBackend
   :signal_listener:NoSuchJob :signal_listener:NoAudio :signal_listener:JobChange ]
-[ Input.[ Turn.Options Drop Interrupt.JobId Requeue.JobId Tries.JobId
+[ Input.[ Admit.Options Seal Drop Interrupt.JobId Requeue.JobId Tries.JobId
     Record.{ JobId Hearing } ForgetLive.JobId Finish.{ JobId Handing } Prune
     Forget.⟦AudioLocation⟧ Last Find.JobId Pending Recollect Apply.Set Settings
     Import.{ Moment Text } Recover AbortStart.JobId Advance ]
-  Output.[ Turning Dropping Interrupting LiveForgotten Requeueing
+  Output.[ Admitting Sealing Dropping Interrupting LiveForgotten Requeueing
     Trial.{ ⟦Backend⟧ ⟦Term⟧ Option<LiveLocation> Segmenting Stall Reopenings } Next Pruned.⟦AudioLocation⟧
     Forgotten Lasting Finding Standing.⟦JobState⟧ Recollected.⟦Past⟧
     Applying Configuration Imported.JobId Recovered.Recovery StartAborted.JobId ]
@@ -19,7 +19,8 @@ Library
   Changes.{ ⟦JobChange⟧ Option<Set> }
   Committed.{ Output Changes }
   Recovery.{ Hear.⟦JobId⟧ Next }
-  Turning.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings } Running.JobId NoBackend UnknownBackend ]
+  Admitting.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings } Running NoBackend UnknownBackend ]
+  Sealing.[ Running.JobId Idle ]
   Dropping.[ Dropped.JobId NothingRecording ]
   Interrupting.[ Interrupted.JobId NothingRecording ]
   Requeueing.[ Requeued.JobId NoSuchJob NoAudio InProgress.JobState ]

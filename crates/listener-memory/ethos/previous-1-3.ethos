@@ -1,0 +1,46 @@
+; Listener 1.3's store types, frozen: the shapes the 1.3.x record was written
+; in, Matrix format 2 (schema `listener-state-v2`), read only by the upgrade
+; (src/store/upgrade.rs). What 1.3 kept as the library still keeps it is
+; imported from the library; only what the library or the state has since
+; changed, and what holds it, is declared here, in 1.3's field and arm order:
+; `RecordingSettings` without its `LevelInterval`, and the `Configuration`,
+; `Job` and `Record` that hold it. `Audio` and `ImportedText` and
+; `DeliveryClaim` are the state's own types of 1.3, kept here as 1.3 kept them.
+Library
+[ :listener_library:JobId :listener_library:Moment :listener_library:State
+  :listener_library:Delivery :listener_library:BackendName :listener_library:Transcript
+  :listener_library:Text :listener_library:Try :listener_library:Handing
+  :listener_library:Directory :listener_library:LiveLocation
+  :listener_library:Backend :listener_library:Order :listener_library:Sequence
+  :listener_library:AudioKept :listener_library:TextKept :listener_library:Term
+  :listener_library:Kilobits :listener_library:Source :listener_library:HistoryLength
+  :listener_library:PasteProgram :listener_library:CopyProgram
+  :listener_library:SecretProgram :listener_library:AudioDirectory
+  :listener_library:LiveDirectory :listener_library:Segmenting :listener_library:Stall
+  :listener_library:Reopenings :listener_library:StartDeadline
+  :listener_library:DesktopDeadline :listener_library:Budget :listener_library:Wording
+  :listener_library:PulseServer :listener_library:PulseApplicationName
+  :listener_library:SampleRate :listener_library:Channels
+  :listener_library:CaptureFragmentBytes :listener_library:CaptureBufferBytes
+  :listener_library:PendingPcmFrames :listener_library:OpusFrameDuration
+  :listener_library:OpusApplication :listener_library:BitrateControl
+  :listener_library:EncodingComplexity :listener_library:AudioSignal
+  :listener_library:AudioBandwidth :listener_library:DiscontinuousTransmission
+  :listener_library:ForwardErrorCorrection :listener_library:ExpectedPacketLoss
+  :listener_library:PagePackets :listener_library:AudioDurability
+  :listener_library:GapHandling ]
+[ RecordingSettings.{ PulseServer PulseApplicationName SampleRate Channels
+    CaptureFragmentBytes CaptureBufferBytes PendingPcmFrames OpusFrameDuration
+    OpusApplication BitrateControl EncodingComplexity AudioSignal AudioBandwidth
+    DiscontinuousTransmission ForwardErrorCorrection ExpectedPacketLoss PagePackets
+    AudioDurability GapHandling }
+  Configuration.{ ⟦Backend⟧ Order Delivery Sequence AudioKept TextKept ⟦Term⟧ Kilobits
+    Source HistoryLength PasteProgram CopyProgram SecretProgram AudioDirectory
+    LiveDirectory Segmenting Stall Reopenings StartDeadline DesktopDeadline Budget
+    RecordingSettings Wording }
+  Audio.[ Kept.Directory Erased ]
+  Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
+    ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText.Option<Text> }
+  Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> } ]
+[]
+[]

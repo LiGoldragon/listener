@@ -1,5 +1,5 @@
 /* Pulse owns microphone events. This worker owns their queue, one Ogg Opus file,
- * and, when asked, the job's live stream. Disk writes and syncs are handed to
+ * the job's levels, and, when asked, the job's live stream. Disk writes and syncs are handed to
  * one writer thread per file, so the Pulse mainloop never waits on storage. */
 #define _POSIX_C_SOURCE 200809L
 #include "recording.h"
@@ -67,7 +67,13 @@ typedef struct {
     uint8_t pending_packet[1275 * 3 + 7];
     long pending_bytes;
     int64_t pending_granule;
+    int level;
+    float level_peak;
+    uint32_t level_counted;
 } capture;
+
+/* A Level is the loudest sample of one interval, in thousandths of full scale. */
+#define LISTENER_LEVEL_FULL_SCALE 1000.0f
 
 static bool write_all(int fd, const unsigned char *buffer, size_t bytes) {
     while (bytes != 0) {
@@ -313,6 +319,32 @@ static void write_live(capture *recording, const float *samples, size_t count) {
 #endif
 }
 
+/* Each level is one datagram, a little-endian 32-bit Level. A reader that is
+ * behind loses levels; the Pulse mainloop never waits on it. */
+static void emit_level(capture *recording) {
+    float peak = recording->level_peak < 1.0f ? recording->level_peak : 1.0f;
+    unsigned char bytes[4];
+    little(bytes, (uint32_t)(int32_t)(peak * LISTENER_LEVEL_FULL_SCALE + 0.5f), sizeof bytes);
+    if (recording->level >= 0) {
+        (void)send(recording->level, bytes, sizeof bytes, MSG_DONTWAIT | MSG_NOSIGNAL);
+    }
+    recording->level_peak = 0.0f;
+    recording->level_counted = 0;
+}
+
+/* Samples arrive whole frames at a time; a gap is measured as the silence it became. */
+static void measure(capture *recording, const float *samples, size_t count) {
+    size_t channels = (size_t)recording->setting->channels;
+    for (size_t index = 0; index < count; ++index) {
+        float magnitude = samples[index] < 0.0f ? -samples[index] : samples[index];
+        if (magnitude > recording->level_peak) recording->level_peak = magnitude;
+        if ((index + 1) % channels == 0
+            && ++recording->level_counted >= recording->setting->level_frames) {
+            emit_level(recording);
+        }
+    }
+}
+
 static void append(capture *recording, const void *data, size_t count) {
     size_t channels = (size_t)recording->setting->channels;
     if (count % channels != 0 || (data == NULL && recording->setting->interrupt_on_gap)) {
@@ -334,6 +366,7 @@ static void append(capture *recording, const void *data, size_t count) {
         }
         /* Gaps have already become silence. Encoder padding is not source audio. */
         write_live(recording, target, batch);
+        measure(recording, target, batch);
         recording->samples += batch;
         recording->source_samples += (int64_t)(batch / channels);
         count -= batch;
@@ -509,9 +542,9 @@ static int serve(capture *recording) {
     return recording->began ? interruption : (interruption == 0 ? LISTENER_MICROPHONE : interruption);
 }
 
-int listener_record(const listener_capture *setting, int control, int audio, int *live) {
+int listener_record(const listener_capture *setting, int control, int audio, int *live, int level) {
     capture recording = {.setting = setting, .control = control,
-                         .audio = {.fd = audio}, .live = {.fd = *live}};
+                         .audio = {.fd = audio}, .live = {.fd = *live}, .level = level};
     int result = serve(&recording);
     /* Both writers finish before Rust closes the descriptors or writes the end
      * marker. A broken live writer is reported through the existing fd flag. */

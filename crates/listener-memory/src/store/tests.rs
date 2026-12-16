@@ -1,9 +1,12 @@
-use super::sample::{configuration, configuration_1_1_0, wording};
+use super::sample::{
+    configuration, configuration_1_1_0, configuration_1_3, level_interval, recording_settings_1_3,
+    wording,
+};
 use super::upgrade::{Advancing as _, LEGACY, LEGACY_KEY};
 use super::{Asserting as _, STATE_FAMILY, STATE_KEY, STATE_TABLE, StagedMemory, StagingMemory};
 use crate::{
     CreatingMemory as _, Error, ExecutingMemory as _, InspectingMemory as _, MemoryDefinition,
-    OpeningMemory as _, operations, previous, previous_1_2, state,
+    OpeningMemory as _, operations, previous, previous_1_2, previous_1_3, state,
 };
 use listener_emission::{
     CheckingWording as _, DeliveryFailed_Data, InterruptionCause, Notice,
@@ -117,7 +120,7 @@ fn created_store_reads_back_after_reopen() {
     import(&memory, "first", "first text");
     execute(
         &memory,
-        operations::Input::Turn(library::Options {
+        operations::Input::Admit(library::Options {
             delivery_option: None,
             backend_name_vector_option: None,
         }),
@@ -301,6 +304,10 @@ fn a_1_2_store_is_upgraded_its_prose_described_and_its_words_those_1_2_0_showed(
     let upgraded = memory.inspect().unwrap();
     assert_eq!(upgraded.configuration, configuration());
     assert_eq!(upgraded.configuration.wording, wording());
+    assert_eq!(
+        upgraded.job_vector[0].recording_settings.level_interval,
+        level_interval()
+    );
     let mut tries = upgraded_tries();
     tries.push(library::Try {
         backend_name: library::BackendName("realtime".into()),
@@ -349,6 +356,10 @@ fn a_1_1_0_row_is_read_through_1_2_into_the_current_record() {
     let record = memory.inspect().unwrap();
     assert_eq!(record.configuration, configuration());
     assert_eq!(record.job_vector.len(), 1);
+    assert_eq!(
+        record.job_vector[0].recording_settings.level_interval,
+        level_interval()
+    );
     assert_eq!(record.job_vector[0].try_vector, upgraded_tries());
     assert_eq!(
         record.delivery_claim,
@@ -356,6 +367,107 @@ fn a_1_1_0_row_is_read_through_1_2_into_the_current_record() {
     );
     // The 1.1.0 file is left as it was.
     assert_eq!(fs::read(&legacy).unwrap(), before);
+}
+
+/// The 1.3 record sits under the one key, as the 1.3 store kept it.
+impl EngineRecord for previous_1_3::Record {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(STATE_KEY)
+    }
+}
+
+/// Writes `record` as 1.3.x kept it: Matrix format 2 in `listener.matrix`.
+fn write_1_3(directory: &Path, record: previous_1_3::Record) {
+    let descriptor = || {
+        TableDescriptor::<previous_1_3::Record>::new(
+            STATE_TABLE,
+            FamilyName::new(STATE_FAMILY),
+            previous_1_3::Record::schema_hash(),
+        )
+    };
+    let mut engine = Engine::open(
+        EngineOpen::new(directory.join("listener.matrix"), SchemaVersion::new(2))
+            .with_family(&descriptor()),
+    )
+    .unwrap();
+    let table = engine.register_table(descriptor()).unwrap();
+    let commit = engine.begin_atomic_commit().assert(table, record);
+    engine.commit_atomic(commit).unwrap();
+}
+
+/// A job as 1.3 kept it, with recording settings of its own.
+fn job_1_3(id: &str) -> previous_1_3::Job {
+    let mut settings = configuration().recording_settings;
+    settings.sample_rate = library::SampleRate(16000);
+    previous_1_3::Job {
+        job_id: library::JobId(id.into()),
+        moment: library::Moment(100),
+        state: library::State::Delivered,
+        delivery: library::Delivery::Kept,
+        backend_name_vector: vec![library::BackendName("realtime".into())],
+        transcript_vector: Vec::new(),
+        try_vector: upgraded_tries(),
+        handing_option: Some(library::Handing::Kept),
+        audio: previous_1_3::Audio::Kept(library::Directory("/a".into())),
+        live_location_option: None,
+        recording_settings: recording_settings_1_3(settings),
+        imported_text: previous_1_3::ImportedText(Some(library::Text("imported".into()))),
+    }
+}
+
+#[test]
+fn a_1_3_store_is_upgraded_each_recording_settings_taking_the_level_interval() {
+    let directory = tempfile::tempdir().unwrap();
+    write_1_3(
+        directory.path(),
+        previous_1_3::Record {
+            job_vector: vec![job_1_3("kept")],
+            configuration: configuration_1_3(),
+            delivery_claim: previous_1_3::DeliveryClaim(Some(library::JobId("kept".into()))),
+        },
+    );
+
+    let memory = definition(directory.path()).open().unwrap();
+    let upgraded = memory.inspect().unwrap();
+    assert_eq!(upgraded.configuration, configuration());
+    assert_eq!(
+        upgraded.configuration.recording_settings.level_interval,
+        library::LevelInterval(library::Milliseconds(50))
+    );
+    let kept = &upgraded.job_vector[0];
+    assert_eq!(kept.recording_settings.level_interval, level_interval());
+    assert_eq!(
+        kept.recording_settings.sample_rate,
+        library::SampleRate(16000)
+    );
+    assert_eq!(kept.try_vector, upgraded_tries());
+    assert_eq!(
+        kept.audio,
+        state::Audio::Kept(library::Directory("/a".into()))
+    );
+    assert_eq!(
+        kept.imported_text,
+        state::ImportedText(Some(library::Text("imported".into())))
+    );
+    assert_eq!(
+        upgraded.delivery_claim,
+        state::DeliveryClaim(Some(library::JobId("kept".into())))
+    );
+
+    // The record is kept in the current format: it opens as it is.
+    import(&memory, "later", "later text");
+    let written = memory.inspect().unwrap();
+    drop(memory);
+    let reopened = definition(directory.path()).open().unwrap();
+    assert_eq!(reopened.inspect().unwrap(), written);
+}
+
+#[test]
+fn the_frozen_level_interval_is_fifty_milliseconds() {
+    assert_eq!(
+        level_interval(),
+        library::LevelInterval(library::Milliseconds(50))
+    );
 }
 
 #[test]

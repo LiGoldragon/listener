@@ -1,8 +1,8 @@
 //! The configuration the tests keep: the one the 1.1.0 fixture was written
 //! with (listener-tests, fixtures/writer-1.1.0), with the words 1.2.0 showed,
-//! which an upgraded store takes.
+//! which an upgraded store takes, and the level interval it takes too.
 
-use crate::previous;
+use crate::{previous, previous_1_3};
 use listener_library as current;
 
 pub(super) fn configuration() -> current::Configuration {
@@ -69,6 +69,7 @@ pub(super) fn configuration() -> current::Configuration {
             page_packets: current::PagePackets(1),
             audio_durability: current::AudioDurability::SyncEachPage,
             gap_handling: current::GapHandling::Interrupt,
+            level_interval: level_interval(),
         },
         wording: wording(),
     }
@@ -77,6 +78,69 @@ pub(super) fn configuration() -> current::Configuration {
 /// The words 1.2.0 showed, as the upgrade decodes them.
 pub(super) fn wording() -> current::Wording {
     super::upgrade::wording_1_2().unwrap_or_else(|_| panic!("the frozen words decode"))
+}
+
+/// The interval an upgraded store takes for its level, as the upgrade decodes it.
+pub(super) fn level_interval() -> current::LevelInterval {
+    super::upgrade::level_1_4().unwrap_or_else(|_| panic!("the frozen level interval decodes"))
+}
+
+/// Recording settings as 1.3 kept them: the current ones without their level
+/// interval.
+pub(super) fn recording_settings_1_3(
+    settings: current::RecordingSettings,
+) -> previous_1_3::RecordingSettings {
+    previous_1_3::RecordingSettings {
+        pulse_server: settings.pulse_server,
+        pulse_application_name: settings.pulse_application_name,
+        sample_rate: settings.sample_rate,
+        channels: settings.channels,
+        capture_fragment_bytes: settings.capture_fragment_bytes,
+        capture_buffer_bytes: settings.capture_buffer_bytes,
+        pending_pcm_frames: settings.pending_pcm_frames,
+        opus_frame_duration: settings.opus_frame_duration,
+        opus_application: settings.opus_application,
+        bitrate_control: settings.bitrate_control,
+        encoding_complexity: settings.encoding_complexity,
+        audio_signal: settings.audio_signal,
+        audio_bandwidth: settings.audio_bandwidth,
+        discontinuous_transmission: settings.discontinuous_transmission,
+        forward_error_correction: settings.forward_error_correction,
+        expected_packet_loss: settings.expected_packet_loss,
+        page_packets: settings.page_packets,
+        audio_durability: settings.audio_durability,
+        gap_handling: settings.gap_handling,
+    }
+}
+
+/// The same configuration in the 1.3 types: what the upgrade reads.
+pub(super) fn configuration_1_3() -> previous_1_3::Configuration {
+    let configuration = configuration();
+    previous_1_3::Configuration {
+        backend_vector: configuration.backend_vector,
+        order: configuration.order,
+        delivery: configuration.delivery,
+        sequence: configuration.sequence,
+        audio_kept: configuration.audio_kept,
+        text_kept: configuration.text_kept,
+        term_vector: configuration.term_vector,
+        kilobits: configuration.kilobits,
+        source: configuration.source,
+        history_length: configuration.history_length,
+        paste_program: configuration.paste_program,
+        copy_program: configuration.copy_program,
+        secret_program: configuration.secret_program,
+        audio_directory: configuration.audio_directory,
+        live_directory: configuration.live_directory,
+        segmenting: configuration.segmenting,
+        stall: configuration.stall,
+        reopenings: configuration.reopenings,
+        start_deadline: configuration.start_deadline,
+        desktop_deadline: configuration.desktop_deadline,
+        budget: configuration.budget,
+        recording_settings: recording_settings_1_3(configuration.recording_settings),
+        wording: configuration.wording,
+    }
 }
 
 /// The same configuration in the 1.1.0 types: what the upgrade reads.

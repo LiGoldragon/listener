@@ -26,6 +26,7 @@ typedef struct {
     int32_t sync_each_page;
     int32_t interrupt_on_gap;
     int32_t serial;
+    uint32_t level_frames;
 } listener_capture;
 
 /* Zero is a successful handshake or stop. Codes 1–4 name the edge that refused. */
@@ -33,7 +34,7 @@ enum listener_recording_result {
     LISTENER_STOPPED, LISTENER_MICROPHONE, LISTENER_FILE, LISTENER_ENCODER, LISTENER_GAP
 };
 
-int listener_record(const listener_capture *, int control, int audio, int *live);
+int listener_record(const listener_capture *, int control, int audio, int *live, int level);
 int listener_recover_audio(int audio);
 
 #endif

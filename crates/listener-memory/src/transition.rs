@@ -110,6 +110,7 @@ impl ValidatingConfiguration for Configuration {
             || settings.capture_buffer_bytes.0 % (channels * 4) != 0
             || settings.pending_pcm_frames.0 <= 0
             || settings.page_packets.0 <= 0
+            || settings.level_interval.0.0 <= 0
             || !(0..=10).contains(&settings.encoding_complexity.0)
             || !(0..=100).contains(&settings.expected_packet_loss.0)
             // Every phrase holds only the slots its context can fill.
@@ -216,14 +217,24 @@ impl Transitioning for Record {
     }
     fn transition(&mut self, execution: &Execution) -> Result<Output, Error> {
         match &execution.input {
-            Input::Turn(options) => {
-                if let Some(job) = self
+            Input::Seal => {
+                let Some(job) = self
                     .job_vector
                     .iter_mut()
                     .find(|job| job.state == State::Recording)
+                else {
+                    return Ok(Output::Sealing(Sealing::Idle));
+                };
+                job.state = State::Transcribing;
+                Ok(Output::Sealing(Sealing::Running(job.job_id.clone())))
+            }
+            Input::Admit(options) => {
+                if self
+                    .job_vector
+                    .iter()
+                    .any(|job| job.state == State::Recording)
                 {
-                    job.state = State::Transcribing;
-                    return Ok(Output::Turning(Turning::Running(job.job_id.clone())));
+                    return Ok(Output::Admitting(Admitting::Running));
                 }
                 let backends = options
                     .backend_name_vector_option
@@ -231,7 +242,7 @@ impl Transitioning for Record {
                     .unwrap_or(&self.configuration.order.0)
                     .clone();
                 if backends.is_empty() {
-                    return Ok(Output::Turning(Turning::NoBackend));
+                    return Ok(Output::Admitting(Admitting::NoBackend));
                 }
                 for name in &backends {
                     if !self
@@ -240,9 +251,9 @@ impl Transitioning for Record {
                         .iter()
                         .any(|backend| &backend.backend_name == name)
                     {
-                        return Ok(Output::Turning(Turning::UnknownBackend(UnknownBackend(
-                            name.clone(),
-                        ))));
+                        return Ok(Output::Admitting(Admitting::UnknownBackend(
+                            UnknownBackend(name.clone()),
+                        )));
                     }
                 }
                 let id = execution
@@ -285,7 +296,7 @@ impl Transitioning for Record {
                     recording_settings: self.configuration.recording_settings.clone(),
                     imported_text: ImportedText(None),
                 });
-                Ok(Output::Turning(Turning::Fresh(Fresh_Data {
+                Ok(Output::Admitting(Admitting::Fresh(Fresh_Data {
                     kilobits: self.configuration.kilobits,
                     source: self.configuration.source.clone(),
                     audio_location: location,

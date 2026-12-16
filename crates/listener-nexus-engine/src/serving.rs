@@ -3,6 +3,8 @@
 //! translator's caller evidence, and each exchange is answered once or with a
 //! subscription's frames.
 use crate::owner::{Event, Reply};
+use futures_util::StreamExt;
+use listener_library::{JobState, Level};
 use listener_wire::{ListenerNexus, meta_call, public_call};
 use meta_signal_listener as meta;
 use nexus_serving::{
@@ -10,7 +12,7 @@ use nexus_serving::{
     TransportBounded,
 };
 use shared_translator::Caller;
-use signal::FrameCapacity;
+use signal::{Frame, FrameCapacity};
 use signal_listener as ordinary;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::{mpsc, oneshot};
@@ -52,6 +54,42 @@ impl Dispatcher {
     }
     pub fn bounds(&self) -> Arc<Bounds> {
         Arc::clone(&self.bounds)
+    }
+}
+
+/// What either public stream opens with: the jobs' states, or the newest level.
+pub enum StreamState {
+    Jobs(Vec<JobState>),
+    Level(Level),
+}
+/// What either public stream changes by.
+pub enum StreamChange {
+    Job(ordinary::JobChange),
+    Level(Level),
+}
+/// One of the contract's two streams, carried on the public socket's one
+/// stream type; each frame keeps which stream it belongs to.
+trait Merging {
+    fn merged(self) -> signal::Stream<StreamState, StreamChange>;
+}
+impl Merging for signal::Stream<Vec<JobState>, ordinary::JobChange> {
+    fn merged(self) -> signal::Stream<StreamState, StreamChange> {
+        signal::Stream::from(Box::pin(self.map(|frame| match frame {
+            Frame::Opened(jobs) => Frame::Opened(StreamState::Jobs(jobs)),
+            Frame::Lagged(jobs) => Frame::Lagged(StreamState::Jobs(jobs)),
+            Frame::Changed(change) => Frame::Changed(StreamChange::Job(change)),
+        }))
+            as std::pin::Pin<Box<dyn futures_util::Stream<Item = _> + Send>>)
+    }
+}
+impl Merging for signal::Stream<Level, Level> {
+    fn merged(self) -> signal::Stream<StreamState, StreamChange> {
+        signal::Stream::from(Box::pin(self.map(|frame| match frame {
+            Frame::Opened(level) => Frame::Opened(StreamState::Level(level)),
+            Frame::Lagged(level) => Frame::Lagged(StreamState::Level(level)),
+            Frame::Changed(level) => Frame::Changed(StreamChange::Level(level)),
+        }))
+            as std::pin::Pin<Box<dyn futures_util::Stream<Item = _> + Send>>)
     }
 }
 
@@ -100,8 +138,8 @@ impl PublicServing for Dispatcher {
     type Query = public_call::Input;
     type Response = public_call::Output;
     type Output = ordinary::Output;
-    type State = Vec<listener_library::JobState>;
-    type Change = ordinary::JobChange;
+    type State = StreamState;
+    type Change = StreamChange;
     type Configuration = Bounds;
     type Authority = Authority;
     type Grant = ();
@@ -144,7 +182,10 @@ impl PublicServing for Dispatcher {
                 let _ = self.events.send(Event::Replied(after));
                 Serving::Once(output)
             }
-            ordinary::Answer::Subscribed(subscription) => Serving::Subscribed(subscription),
+            ordinary::Answer::Subscribed(subscription) => {
+                Serving::Subscribed(subscription.merged())
+            }
+            ordinary::Answer::Level(levels) => Serving::Subscribed(levels.merged()),
         }
     }
 
@@ -157,7 +198,15 @@ impl PublicServing for Dispatcher {
     }
 
     fn subscribed(frame: signal::Frame<Self::State, Self::Change>) -> ordinary::Output {
-        ordinary::Output::Subscribed(frame)
+        use ordinary::Output;
+        match frame {
+            Frame::Opened(StreamState::Jobs(jobs)) => Output::Subscribed(Frame::Opened(jobs)),
+            Frame::Lagged(StreamState::Jobs(jobs)) => Output::Subscribed(Frame::Lagged(jobs)),
+            Frame::Changed(StreamChange::Job(change)) => Output::Subscribed(Frame::Changed(change)),
+            Frame::Opened(StreamState::Level(level)) => Output::Level(Frame::Opened(level)),
+            Frame::Lagged(StreamState::Level(level)) => Output::Level(Frame::Lagged(level)),
+            Frame::Changed(StreamChange::Level(level)) => Output::Level(Frame::Changed(level)),
+        }
     }
 }
 

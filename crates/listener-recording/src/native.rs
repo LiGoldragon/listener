@@ -28,6 +28,7 @@ struct NativeCapture {
     sync_each_page: i32,
     interrupt_on_gap: i32,
     serial: i32,
+    level_frames: u32,
 }
 unsafe extern "C" {
     fn listener_record(
@@ -35,16 +36,29 @@ unsafe extern "C" {
         control: i32,
         audio: i32,
         live: *mut i32,
+        level: i32,
     ) -> i32;
     fn listener_recover_audio(audio: i32) -> i32;
 }
 
 pub(crate) trait NativeRecording {
-    fn record(self, control: &std::os::unix::net::UnixStream, file: &File, live: &mut i32) -> End;
+    fn record(
+        self,
+        control: &std::os::unix::net::UnixStream,
+        file: &File,
+        live: &mut i32,
+        level: &std::os::unix::net::UnixDatagram,
+    ) -> End;
 }
 impl NativeRecording for Capture {
-    fn record(self, control: &std::os::unix::net::UnixStream, file: &File, live: &mut i32) -> End {
-        let result = self.prepare(control, file, live);
+    fn record(
+        self,
+        control: &std::os::unix::net::UnixStream,
+        file: &File,
+        live: &mut i32,
+        level: &std::os::unix::net::UnixDatagram,
+    ) -> End {
+        let result = self.prepare(control, file, live, level);
         match result {
             Ok(0) => End::Stopped,
             Ok(1) | Err(Refusal::NoMicrophone) => End::MicrophoneLost,
@@ -60,6 +74,7 @@ trait PreparingRecording {
         control: &std::os::unix::net::UnixStream,
         file: &File,
         live: &mut i32,
+        level: &std::os::unix::net::UnixDatagram,
     ) -> Result<i32, Refusal>;
 }
 impl PreparingRecording for Capture {
@@ -68,6 +83,7 @@ impl PreparingRecording for Capture {
         control: &std::os::unix::net::UnixStream,
         file: &File,
         live: &mut i32,
+        level: &std::os::unix::net::UnixDatagram,
     ) -> Result<i32, Refusal> {
         let setting = self.recording_settings;
         let server = match setting.pulse_server {
@@ -100,6 +116,13 @@ impl PreparingRecording for Capture {
                 .ok_or(Refusal::Unwritable)
         };
         let narrow = |value| i32::try_from(value).map_err(|_| Refusal::Unwritable);
+        let level_frames = setting
+            .level_interval
+            .0
+            .0
+            .checked_mul(setting.sample_rate.0)
+            .map(|frames| frames / 1000)
+            .ok_or(Refusal::Unwritable)?;
         let native = NativeCapture {
             server: server
                 .as_ref()
@@ -160,9 +183,18 @@ impl PreparingRecording for Capture {
             serial: i32::from_ne_bytes(
                 listener_place::random_bytes().map_err(|_| Refusal::Unwritable)?,
             ),
+            level_frames: positive(level_frames)?,
         };
-        // The worker owns both descriptors and the C strings until the call returns.
-        Ok(unsafe { listener_record(&native, control.as_raw_fd(), file.as_raw_fd(), live) })
+        // The worker owns the descriptors and the C strings until the call returns.
+        Ok(unsafe {
+            listener_record(
+                &native,
+                control.as_raw_fd(),
+                file.as_raw_fd(),
+                live,
+                level.as_raw_fd(),
+            )
+        })
     }
 }
 

@@ -9,7 +9,7 @@ use crate::{
 };
 use listener_emission::{InterruptionCause, Notice, RecordingInterrupted_Data};
 use listener_library::{
-    AudioLocation, Handing, Hearing, JobId, LiveFormat, LiveLocation, Moment, Options, Ready,
+    AudioLocation, Handing, Hearing, JobId, Level, LiveFormat, LiveLocation, Moment, Options, Ready,
 };
 use listener_memory::{
     ExecutingMemory, InspectingMemory, Memory, operations as memory, state::Audio,
@@ -43,9 +43,10 @@ pub enum Event {
     Replied(Deferred),
     Heard(JobId, Hearing),
     Handed(JobId, Handing),
-    Started(JobId, ToggleReply, Result<(), Refusal>),
+    Started(JobId, BeginReply, Result<(), Refusal>),
     CaptureEnded(JobId, End),
     BeginHearing(JobId),
+    Measured(Level),
 }
 
 pub enum Deferred {
@@ -80,8 +81,8 @@ impl From<meta::Output> for MetaReply {
         }
     }
 }
-pub struct ToggleReply {
-    output: fn(ordinary::Toggling) -> ordinary::Output,
+pub struct BeginReply {
+    output: fn(ordinary::Beginning) -> ordinary::Output,
     answer: oneshot::Sender<Reply>,
 }
 enum Purpose {
@@ -145,7 +146,7 @@ impl Executing for memory::Input {
             .map_err(io::Error::other)?
             .as_secs();
         let moment = Moment(i64::try_from(seconds).map_err(io::Error::other)?);
-        let job_id_option = if matches!(self, Self::Turn(_) | Self::Import(_)) {
+        let job_id_option = if matches!(self, Self::Admit(_) | Self::Import(_)) {
             Some(JobId(format!(
                 "{:032x}",
                 u128::from_ne_bytes(random_bytes()?)
@@ -249,20 +250,20 @@ impl Running for Owner {
                 Event::Ordinary(input, answer) => {
                     use ordinary::{Input, Output};
                     match input {
-                        Input::Toggle => self.turn(
+                        Input::Begin => self.begin(
                             Options {
                                 delivery_option: None,
                                 backend_name_vector_option: None,
                             },
-                            ToggleReply {
-                                output: Output::Toggled,
+                            BeginReply {
+                                output: Output::Begun,
                                 answer,
                             },
                         ),
-                        Input::ToggleCustom(options) => self.turn(
+                        Input::BeginCustom(options) => self.begin(
                             options,
-                            ToggleReply {
-                                output: Output::CustomToggled,
+                            BeginReply {
+                                output: Output::CustomBegun,
                                 answer,
                             },
                         ),
@@ -346,13 +347,14 @@ impl Running for Owner {
                             reply.answer,
                             Reply {
                                 answer: ordinary::Answer::Once((reply.output)(
-                                    ordinary::Toggling::Began(id.clone()),
+                                    ordinary::Beginning::Began(id.clone()),
                                 )),
                                 after: Deferred::BeginHearing(id),
                             },
                         );
                     }
                 },
+                Event::Measured(level) => self.journal.level_measured(level),
                 Event::CaptureEnded(id, end) => {
                     if let Some(capture) = self.recordings.remove(&id) {
                         capture.whole.send_replace(true);
@@ -575,13 +577,25 @@ trait Answering {
     fn ordinary(&mut self, input: ordinary::Input) -> Reply;
     fn meta(&self, input: meta::Input) -> MetaReply;
     fn recall(&self, input: ordinary::Input, answer: oneshot::Sender<Reply>);
-    fn turn(&mut self, options: Options, reply: ToggleReply);
+    fn begin(&mut self, options: Options, reply: BeginReply);
 }
 impl Answering for Owner {
     fn ordinary(&mut self, input: ordinary::Input) -> Reply {
         use ordinary::{Input, Output, Refused_Data as Refusal};
         match input {
-            Input::Toggle | Input::ToggleCustom(_) => unreachable!(),
+            Input::Begin | Input::BeginCustom(_) => unreachable!(),
+            Input::End => match self.commit(memory::Input::Seal) {
+                Ok(memory::Output::Sealing(memory::Sealing::Running(id))) => {
+                    if let Some(task) = self.recordings.get_mut(&id) {
+                        task.stop();
+                    }
+                    Output::Ended(ordinary::Ending::Ended(id)).into()
+                }
+                Ok(memory::Output::Sealing(memory::Sealing::Idle)) => {
+                    Output::Ended(ordinary::Ending::Unchanged).into()
+                }
+                _ => Output::Refused(Refusal::Unwritable).into(),
+            },
             Input::Cancel => {
                 match self.commit(memory::Input::Drop) {
                     Ok(memory::Output::Dropping(memory::Dropping::Dropped(id))) => {
@@ -630,6 +644,10 @@ impl Answering for Owner {
             },
             Input::Subscribe => Reply {
                 answer: ordinary::Answer::Subscribed(self.journal.job_subscription()),
+                after: Deferred::Nothing,
+            },
+            Input::Levels => Reply {
+                answer: ordinary::Answer::Level(self.journal.level_subscription()),
                 after: Deferred::Nothing,
             },
             Input::Recall | Input::RecallJob(_) => unreachable!(),
@@ -707,10 +725,10 @@ impl Answering for Owner {
             }
         }
     }
-    fn turn(&mut self, options: Options, reply: ToggleReply) {
-        use ordinary::{Output, Refused_Data, Toggling};
-        let response = match self.commit(memory::Input::Turn(options)) {
-            Ok(memory::Output::Turning(memory::Turning::Fresh(fresh))) => {
+    fn begin(&mut self, options: Options, reply: BeginReply) {
+        use ordinary::{Beginning, Output, Refused_Data};
+        let response = match self.commit(memory::Input::Admit(options)) {
+            Ok(memory::Output::Admitting(memory::Admitting::Fresh(fresh))) => {
                 let id = fresh.audio_location.job_id.clone();
                 let (stop, stopping) = oneshot::channel();
                 let (whole, _) = watch::channel(false);
@@ -739,20 +757,32 @@ impl Answering for Owner {
                         .await
                         .unwrap_or(Err(Refusal::NoMicrophone))
                     {
-                        Ok(recording) => {
+                        Ok(mut recording) => {
                             if events
                                 .send(Event::Started(id.clone(), reply, Ok(())))
                                 .is_err()
                             {
                                 return;
                             }
+                            let mut stopping = stopping;
                             let mut ending = recording.ending();
-                            let end = tokio::select! {
-                                _ = stopping => recording.stop().await,
-                                end = async {
-                                    ending.wait_for(Option::is_some).await.ok()
-                                        .and_then(|end| *end).unwrap_or(End::Unwritable)
-                                } => end,
+                            // Each level the recorder measures is published
+                            // while the capture runs.
+                            let ended = loop {
+                                tokio::select! {
+                                    _ = &mut stopping => break None,
+                                    end = ending.wait_for(Option::is_some) => {
+                                        break Some(end.ok().and_then(|end| *end)
+                                            .unwrap_or(End::Unwritable));
+                                    }
+                                    level = recording.level() => {
+                                        let _ = events.send(Event::Measured(level));
+                                    }
+                                }
+                            };
+                            let end = match ended {
+                                Some(end) => end,
+                                None => recording.stop().await,
                             };
                             let _ = events.send(Event::CaptureEnded(id, end));
                         }
@@ -763,16 +793,13 @@ impl Answering for Owner {
                 });
                 return;
             }
-            Ok(memory::Output::Turning(memory::Turning::Running(id))) => {
-                if let Some(task) = self.recordings.get_mut(&id) {
-                    task.stop();
-                }
-                (reply.output)(Toggling::Ended(id)).into()
+            Ok(memory::Output::Admitting(memory::Admitting::Running)) => {
+                (reply.output)(Beginning::Unchanged).into()
             }
-            Ok(memory::Output::Turning(memory::Turning::NoBackend)) => {
+            Ok(memory::Output::Admitting(memory::Admitting::NoBackend)) => {
                 Output::Refused(Refused_Data::NoBackend).into()
             }
-            Ok(memory::Output::Turning(memory::Turning::UnknownBackend(name))) => {
+            Ok(memory::Output::Admitting(memory::Admitting::UnknownBackend(name))) => {
                 Output::Refused(Refused_Data::UnknownBackend(name)).into()
             }
             _ => Output::Refused(Refused_Data::Unwritable).into(),
