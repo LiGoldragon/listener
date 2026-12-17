@@ -8,6 +8,7 @@ fn main() {
         "previous-1-2",
         "previous-1-3",
         "previous-1-4",
+        "previous-1-5",
         "operations",
     ]
     .into_iter()

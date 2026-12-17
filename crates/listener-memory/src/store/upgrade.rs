@@ -1,5 +1,9 @@
-//! The supported Listener store upgrades: the 1.4 record, the 1.3 record, the
-//! 1.2 record and the 1.1.0 store.
+//! The supported Listener store upgrades from 1.1.0 through 1.5.x.
+//!
+//! 1.5.x kept its state in Matrix format 4, the record of schema
+//! `listener-state-v4` (`previous_1_5`, frozen in `ethos/previous-1-5.ethos`).
+//! Every upgrade adds a snapshot to each active job from the saved configuration
+//! and the job's saved backend names. Settled jobs have no snapshot.
 //!
 //! 1.4.x kept its state in Matrix format 3, the record of schema
 //! `listener-state-v3`. The engine reads it with Listener 1.4's own types
@@ -47,7 +51,8 @@ use crate::previous;
 use crate::previous_1_2;
 use crate::previous_1_3;
 use crate::previous_1_4;
-use crate::state;
+use crate::previous_1_5;
+use crate::{ViewingJob as _, state};
 use listener_library as current;
 use matrix_engine::StorageKernelTable;
 
@@ -900,6 +905,54 @@ impl Completing for previous_1_4::Configuration {
     }
 }
 
+impl Upgrading for previous_1_5::Audio {
+    type Current = state::Audio;
+    fn upgrade(self) -> Self::Current {
+        match self {
+            Self::Kept(directory) => state::Audio::Kept(directory),
+            Self::Erased => state::Audio::Erased,
+        }
+    }
+}
+
+impl Upgrading for previous_1_5::Job {
+    type Current = state::Job;
+    fn upgrade(self) -> Self::Current {
+        state::Job {
+            job_id: self.job_id,
+            moment: self.moment,
+            state: self.state,
+            delivery: self.delivery,
+            backend_name_vector: self.backend_name_vector,
+            transcript_vector: self.transcript_vector,
+            try_vector: self.try_vector,
+            handing_option: self.handing_option,
+            audio: self.audio.upgrade(),
+            live_location_option: self.live_location_option,
+            recording_settings: self.recording_settings,
+            imported_text: state::ImportedText(self.imported_text.0),
+            job_settings_option: None,
+        }
+    }
+}
+
+impl Upgrading for previous_1_5::Record {
+    type Current = state::Record;
+    fn upgrade(self) -> Self::Current {
+        state::Record {
+            job_vector: self.job_vector.upgrade(),
+            configuration: self.configuration,
+            delivery_claim: state::DeliveryClaim(self.delivery_claim.0),
+        }
+    }
+}
+
+impl previous_1_5::Record {
+    pub(super) fn snapshotted(self) -> state::Record {
+        snapshot_active(self.upgrade())
+    }
+}
+
 impl Upgrading for previous_1_4::Audio {
     type Current = state::Audio;
     fn upgrade(self) -> Self::Current {
@@ -926,6 +979,7 @@ impl Upgrading for previous_1_4::Job {
             live_location_option: self.live_location_option,
             recording_settings: self.recording_settings,
             imported_text: state::ImportedText(self.imported_text.0),
+            job_settings_option: None,
         }
     }
 }
@@ -933,10 +987,23 @@ impl Upgrading for previous_1_4::Job {
 impl Completing for previous_1_4::Record {
     type Current = state::Record;
     fn completed(self, additions: Additions) -> Self::Current {
-        state::Record {
+        let configuration = self.configuration.completed(additions);
+        snapshot_active(state::Record {
             job_vector: self.job_vector.upgrade(),
-            configuration: self.configuration.completed(additions),
+            configuration,
             delivery_claim: state::DeliveryClaim(self.delivery_claim.0),
+        })
+    }
+}
+
+fn snapshot_active(mut record: state::Record) -> state::Record {
+    for job in &mut record.job_vector {
+        if !job.terminal() {
+            job.job_settings_option = Some(state::JobSettings::snapshot(
+                &record.configuration,
+                &job.backend_name_vector,
+            ));
         }
     }
+    record
 }

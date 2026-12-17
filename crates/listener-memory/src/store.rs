@@ -1,7 +1,7 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
     ValidatingConfiguration, ViewingJob, operations, previous_1_2, previous_1_3, previous_1_4,
-    state,
+    previous_1_5, state,
 };
 use listener_library::Configuration;
 use matrix_engine::{
@@ -53,13 +53,22 @@ trait Familial: Sized {
     fn descriptor() -> TableDescriptor<Self>;
 }
 
-/// The record since 1.5.0: the nothing-heard failure and its words, and the
-/// retranscription delivery in the configuration.
+/// The record since 1.6.0: active jobs also retain their effective settings.
 impl MatrixDefinition for state::Record {
+    fn matrix_version() -> MatrixVersion {
+        MatrixVersion::new(5)
+    }
+
+    fn schema_hash() -> SchemaHash {
+        SchemaHash::for_label("listener-state-v5")
+    }
+}
+
+/// The record 1.5.x kept (format 4), frozen before job snapshots.
+impl MatrixDefinition for previous_1_5::Record {
     fn matrix_version() -> MatrixVersion {
         MatrixVersion::new(4)
     }
-
     fn schema_hash() -> SchemaHash {
         SchemaHash::for_label("listener-state-v4")
     }
@@ -97,6 +106,14 @@ impl MatrixDefinition for previous_1_2::Record {
 
     fn schema_hash() -> SchemaHash {
         SchemaHash::for_label("listener-state-v1")
+    }
+}
+
+/// Format 4 gains snapshots for active jobs; settled jobs remain unsnapshotted.
+impl UpgradeFrom<previous_1_5::Record> for state::Record {
+    type Refusal = upgrade::Unreadable;
+    fn upgrade_from(before: previous_1_5::Record) -> Decision<Self, Self::Refusal> {
+        Decision::Ready(before.snapshotted())
     }
 }
 
@@ -165,6 +182,7 @@ impl Familial for state::Record {
             FamilyName::new(STATE_FAMILY),
             Self::schema_hash(),
         )
+        .with_predecessor::<previous_1_5::Record>()
         .with_predecessor::<previous_1_4::Record>()
         .with_predecessor::<previous_1_3::Record>()
         .with_predecessor::<previous_1_2::Record>()
@@ -172,7 +190,7 @@ impl Familial for state::Record {
 }
 
 /// Component-owned database identity: the path of the Matrix file,
-/// `listener.matrix`. A 1.4, 1.3 or 1.2 record in it, or a 1.1.0 store, `listener.memory`
+/// `listener.matrix`. A 1.5, 1.4, 1.3 or 1.2 record in it, or a 1.1.0 store, `listener.memory`
 /// beside it, is upgraded when this is opened.
 pub struct MemoryDefinition {
     pub path: PathBuf,
@@ -226,12 +244,8 @@ trait Opening: Sized {
 }
 
 impl Opening for Opened {
-    /// The state family registered, its 1.4, 1.3 or 1.2 record upgraded where
-    /// the store keeps one. The engine upgrades across one declared edge at a
-    /// time, the edge from the predecessor the store holds, so the stored
-    /// identity picks the edge: 1.2's where the store holds the 1.2 hash,
-    /// 1.3's where it holds the 1.3 hash, 1.4's for every other store, which
-    /// is then already current, new, or 1.4's.
+    /// The state family registered, an older record upgraded across the
+    /// direct edge indicated by its stored identity.
     fn at(path: &Path) -> Result<Self, Error> {
         let mut engine = Engine::open(
             EngineOpen::new(path, SCHEMA_VERSION).with_family(&state::Record::descriptor()),
@@ -244,6 +258,8 @@ impl Opening for Opened {
             engine.upgrade_table::<previous_1_2::Record, _>(state::Record::descriptor())
         } else if stored == Some(previous_1_3::Record::schema_hash()) {
             engine.upgrade_table::<previous_1_3::Record, _>(state::Record::descriptor())
+        } else if stored == Some(previous_1_5::Record::schema_hash()) {
+            engine.upgrade_table::<previous_1_5::Record, _>(state::Record::descriptor())
         } else {
             engine.upgrade_table::<previous_1_4::Record, _>(state::Record::descriptor())
         };

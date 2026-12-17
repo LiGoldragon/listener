@@ -10,7 +10,7 @@ mod serving;
 
 use effects::Effects;
 use listener_library::Detail;
-use listener_memory::{CreatingMemory, InspectingMemory, MemoryDefinition, OpeningMemory};
+use listener_memory::{CreatingMemory, MemoryDefinition, OpeningMemory};
 use listener_place::{Preparing, STORE_FILE, StartFailure, Startup};
 use listener_wire::ListenerNexus;
 use nexus::Capacity;
@@ -24,7 +24,7 @@ use readiness::TranslatorWatch;
 use serving::{Bounds, Dispatcher};
 use signal::{Capacious, FrameCapacity};
 use std::{os::unix::fs::DirBuilderExt, os::unix::net::UnixStream, path::Path, sync::Arc};
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::{Mutex, mpsc};
 
 /// A refusal of the store, as the failure to start it is.
 pub(crate) trait Refusing {
@@ -73,15 +73,6 @@ impl StartingNexus for Startup {
             }
             Startup::Open(_) => definition.open().map_err(Refusing::refused)?,
         };
-        // The words the next notice is said in: the Wording kept, as the owner
-        // changes it.
-        let wording = watch::Sender::new(
-            memory
-                .inspect()
-                .map_err(Refusing::refused)?
-                .configuration
-                .wording,
-        );
         let translator = bootstrap.peer_identity.process_id;
         let listeners = Arc::new(Listeners::<ListenerNexus>::bind(
             &place,
@@ -100,7 +91,6 @@ impl StartingNexus for Startup {
             frame_capacity: FrameCapacity::from(admission.frame_capacity).capacity_bytes(),
             frame_deadline: admission.deadline,
             desktop: Mutex::new(()),
-            wording,
         };
         let (events, inbox) = mpsc::unbounded_channel();
         let (owner, recovery) = Owner::recover(memory, capacity, events.clone(), effects)?;

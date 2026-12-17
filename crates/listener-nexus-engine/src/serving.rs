@@ -227,18 +227,13 @@ impl MetaAnswering for Dispatcher {
                 meta_call::Refused_Data::ForeignCaller(call.caller.user_id),
             ));
         }
-        let Some(crate::owner::MetaReply { answer, after }) =
-            self.ask(|reply| Event::Meta(call.meta_input, reply))
-        else {
+        let Some(answer) = self.ask(|reply| Event::Meta(call.meta_input, reply)) else {
             return Serving::Once(meta_call::Output::Refused(
                 meta_call::Refused_Data::Ownerless,
             ));
         };
         match answer {
-            meta::Answer::Once(output) => {
-                let _ = self.events.send(Event::Replied(after));
-                Serving::Once(meta_call::Output::Answered(output))
-            }
+            meta::Answer::Once(output) => Serving::Once(meta_call::Output::Answered(output)),
             meta::Answer::Subscribed(subscription) => Serving::Subscribed(subscription),
         }
     }

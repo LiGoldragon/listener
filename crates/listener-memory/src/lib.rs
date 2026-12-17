@@ -20,6 +20,9 @@ mod previous_1_3;
 // the nothing-heard failure and the retranscription delivery.
 #[path = "generated/previous_1_4.rs"]
 mod previous_1_4;
+// 1.5's store types, frozen: format 4 before the job snapshot field.
+#[path = "generated/previous_1_5.rs"]
+mod previous_1_5;
 #[path = "generated/state.rs"]
 pub mod state;
 mod store;

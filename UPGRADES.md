@@ -1,5 +1,30 @@
 # Upgrades
 
+## 1.6.0 — Jobs keep their settings; Matrix format 5
+
+Admit now persists the resolved backend order and definitions, terms,
+segmenting, stall, reopenings, secret program, sequence, desktop programs and
+deadline, and notification wording for the job. Capture keeps the settings
+given at Admit. Configure does not reschedule existing deliveries or change
+the settings used as they complete. Retranscribe takes a new snapshot at
+Requeue. After settlement the snapshot is no longer needed and is discarded.
+Retention is unchanged.
+
+On Open, Matrix format 4 (`listener-state-v4`) upgrades to format 5
+(`listener-state-v5`). The configuration, history and delivery claim are
+kept. A previously admitted unfinished job has no historical settings
+snapshot, so its missing settings are taken once from the persisted
+configuration at migration, using its saved backend preferences (or the
+persisted Order if none remains). Older formats also upgrade to format 5.
+The public/meta Signal contracts and Translator emissions are unchanged.
+
+Before the first 1.6.0 Open, allow running jobs to settle, stop the pair and
+seal the old Matrix. Upgrade the Nexus, Translator and clients together.
+Keep the sealed copy: 1.5.0 cannot open format 5, so rollback requires a stopped
+pair and restoration of the pre-upgrade Matrix, not just the old binaries.
+The bootstrap parser still uses the launch arguments; the stored `Budget`
+does not take live effect in this release.
+
 ## 1.5.0 — Retranscribe by its own delivery, answering its outcome; the stored format is 4
 
 A new subversion, because the stored format changes. His word: "the

@@ -9,11 +9,11 @@ use crate::{
 };
 use listener_emission::{InterruptionCause, Notice, RecordingInterrupted_Data};
 use listener_library::{
-    AudioLocation, Handing, Hearing, JobId, Level, LiveFormat, LiveLocation, Moment, Options,
-    Ready, Text,
+    AudioLocation, Handing, Hearing, JobId, Level, LiveFormat, LiveLocation, Moment, Options, Text,
 };
 use listener_memory::{
-    ExecutingMemory, InspectingMemory, Memory, operations as memory, state::Audio,
+    ExecutingMemory, InspectingMemory, Memory, operations as memory,
+    state::{Audio, DesktopSettings, Job},
 };
 use listener_place::{AudioLocating, ListingLive, StartFailure, random_bytes};
 use listener_recording::{
@@ -40,7 +40,7 @@ use tokio::{
 #[allow(clippy::large_enum_variant)]
 pub enum Event {
     Ordinary(ordinary::Input, oneshot::Sender<Reply>),
-    Meta(meta::Input, oneshot::Sender<MetaReply>),
+    Meta(meta::Input, oneshot::Sender<meta::Answer>),
     Replied(Deferred),
     Heard(JobId, Hearing),
     Handed(JobId, Text, Handing),
@@ -61,22 +61,10 @@ pub struct Reply {
     pub answer: ordinary::Answer,
     pub after: Deferred,
 }
-pub struct MetaReply {
-    pub answer: meta::Answer,
-    pub after: Deferred,
-}
 impl From<ordinary::Output> for Reply {
     fn from(output: ordinary::Output) -> Self {
         Self {
             answer: ordinary::Answer::Once(output),
-            after: Deferred::Nothing,
-        }
-    }
-}
-impl From<meta::Output> for MetaReply {
-    fn from(output: meta::Output) -> Self {
-        Self {
-            answer: meta::Answer::Once(output),
             after: Deferred::Nothing,
         }
     }
@@ -127,10 +115,6 @@ impl Committing for Owner {
         }
         if let Some(set) = committed.changes.set_option {
             let configuration = self.memory.inspect()?.configuration;
-            // The next notice is said in the words now kept.
-            self.effects
-                .wording
-                .send_replace(configuration.wording.clone());
             self.journal
                 .settings_changed(ConfigurationChange { configuration, set });
         }
@@ -279,10 +263,7 @@ impl Running for Owner {
                     }
                 }
                 Event::Meta(input, answer) => {
-                    let response = self.meta(input);
-                    if let Err(unsent) = answer.send(response) {
-                        self.after(unsent.after);
-                    }
+                    let _ = answer.send(self.meta(input));
                 }
                 Event::Replied(after) => self.after(after),
                 Event::BeginHearing(id) => {
@@ -391,13 +372,13 @@ impl Running for Owner {
                                                 AudioEnd(capture.whole.subscribe()),
                                             )
                                             .is_err());
+                                self.interrupted(id.clone(), end);
                                 if unprepared {
                                     if let Some(live) = &capture.live {
                                         self.erase_live(live);
                                     }
                                     self.exhaust_unprepared(id.clone());
                                 }
-                                self.interrupted(id, end);
                             }
                             Purpose::Cancelled => {
                                 if let Some(live) = capture.live {
@@ -416,13 +397,13 @@ trait Dispatching {
     fn after(&self, action: Deferred);
     fn next(&self, output: Result<memory::Output, listener_memory::Error>);
     fn audio(&self, id: &JobId) -> Option<AudioLocation>;
+    fn job(&self, id: &JobId) -> Option<Job>;
     fn hear(&self, id: JobId, live: Option<LiveLocation>, end: AudioEnd)
     -> Result<AbortHandle, ()>;
     fn exhaust_unprepared(&self, id: JobId);
     fn erase_live(&self, live: &LiveLocation);
     fn reply(&self, answer: oneshot::Sender<Reply>, reply: Reply);
     fn deliver(&self, next: memory::Next);
-    fn hand_work(&self, ready: Ready) -> HandingWork;
     fn interrupted(&self, id: JobId, end: End);
 }
 
@@ -454,17 +435,22 @@ impl Dispatching for Owner {
         }
     }
     fn audio(&self, id: &JobId) -> Option<AudioLocation> {
-        let record = self.memory.inspect().ok()?;
-        record
+        let job = self.job(id)?;
+        match job.audio {
+            Audio::Kept(directory) => Some(AudioLocation {
+                directory,
+                job_id: job.job_id,
+            }),
+            Audio::Erased => None,
+        }
+    }
+    fn job(&self, id: &JobId) -> Option<Job> {
+        self.memory
+            .inspect()
+            .ok()?
             .job_vector
             .into_iter()
-            .find_map(|job| match job.audio {
-                Audio::Kept(directory) if &job.job_id == id => Some(AudioLocation {
-                    directory,
-                    job_id: id.clone(),
-                }),
-                _ => None,
-            })
+            .find(|job| &job.job_id == id)
     }
     fn reply(&self, answer: oneshot::Sender<Reply>, reply: Reply) {
         if let Err(unsent) = answer.send(reply) {
@@ -489,15 +475,10 @@ impl Dispatching for Owner {
         // Only a fresh recording has a live writer. Even stale artifacts from
         // an interrupted cleanup never become the input of Retranscribe.
         trial.live_location_option = live;
-        let record = self.memory.inspect().map_err(|_| ())?;
-        let job = record
-            .job_vector
-            .iter()
-            .find(|job| job.job_id == id)
-            .ok_or(())?;
-        let location = match &job.audio {
+        let job = self.job(&id).ok_or(())?;
+        let location = match job.audio {
             Audio::Kept(directory) => AudioLocation {
-                directory: directory.clone(),
+                directory,
                 job_id: id.clone(),
             },
             Audio::Erased => return Err(()),
@@ -506,10 +487,10 @@ impl Dispatching for Owner {
             sample_rate: job.recording_settings.sample_rate,
             channels: job.recording_settings.channels.clone(),
         };
-        let setting = record.configuration;
+        let settings = job.job_settings_option.ok_or(())?;
         let work = HearingWork {
-            program: setting.secret_program.0,
-            desktop_deadline: setting.desktop_deadline,
+            program: settings.secret_program.0,
+            desktop: settings.desktop_settings,
             location,
             trial,
             end,
@@ -524,6 +505,7 @@ impl Dispatching for Owner {
         .abort_handle())
     }
     fn exhaust_unprepared(&self, id: JobId) {
+        let settings = self.job(&id).and_then(|job| job.job_settings_option);
         if let Ok(memory::Output::Next(next)) =
             self.commit(memory::Input::Record(memory::Record_Data {
                 job_id: id.clone(),
@@ -531,18 +513,36 @@ impl Dispatching for Owner {
             }))
         {
             self.deliver(next);
-            let effects = self.effects.clone();
-            let deadline = self.journal.settings().desktop_deadline;
-            tokio::spawn(async move {
-                effects.notify(Notice::Exhausted(id), deadline).await;
-            });
+            if let Some(settings) = settings {
+                let effects = self.effects.clone();
+                tokio::spawn(async move {
+                    effects
+                        .notify(Notice::Exhausted(id), &settings.desktop_settings)
+                        .await;
+                });
+            }
         }
     }
     fn deliver(&self, next: memory::Next) {
-        if let memory::Next::Deliverable(ready) = next {
+        if let memory::Next::Deliverable(memory::Deliverable_Data {
+            ready,
+            paste_program,
+            copy_program,
+            desktop_deadline,
+            wording,
+        }) = next
+        {
             let id = ready.job_id.clone();
             let text = ready.text.clone();
-            let work = self.hand_work(ready);
+            let work = HandingWork {
+                ready,
+                desktop: DesktopSettings {
+                    paste_program,
+                    copy_program,
+                    desktop_deadline,
+                    wording,
+                },
+            };
             let effects = self.effects.clone();
             let events = self.events.clone();
             tokio::spawn(async move {
@@ -551,16 +551,6 @@ impl Dispatching for Owner {
             });
         }
     }
-    fn hand_work(&self, ready: Ready) -> HandingWork {
-        let setting = self.journal.settings();
-        HandingWork {
-            ready,
-            deadline: setting.desktop_deadline,
-            paste_program: setting.paste_program.0,
-            copy_program: setting.copy_program.0,
-        }
-    }
-
     fn interrupted(&self, id: JobId, end: End) {
         let interruption_cause = match end {
             End::Stopped => return,
@@ -568,8 +558,10 @@ impl Dispatching for Owner {
             End::Unwritable => InterruptionCause::Unwritable,
             End::Gap => InterruptionCause::Gap,
         };
+        let Some(settings) = self.job(&id).and_then(|job| job.job_settings_option) else {
+            return;
+        };
         let effects = self.effects.clone();
-        let deadline = self.journal.settings().desktop_deadline;
         tokio::spawn(async move {
             effects
                 .notify(
@@ -577,7 +569,7 @@ impl Dispatching for Owner {
                         job_id: id,
                         interruption_cause,
                     }),
-                    deadline,
+                    &settings.desktop_settings,
                 )
                 .await;
         });
@@ -586,7 +578,7 @@ impl Dispatching for Owner {
 
 trait Answering {
     fn ordinary(&mut self, input: ordinary::Input) -> Reply;
-    fn meta(&self, input: meta::Input) -> MetaReply;
+    fn meta(&self, input: meta::Input) -> meta::Answer;
     fn recall(&self, input: ordinary::Input, answer: oneshot::Sender<Reply>);
     fn retranscribe(&mut self, id: JobId, answer: oneshot::Sender<Reply>);
     fn retranscribed(&mut self, id: &JobId, retranscription: ordinary::Retranscription);
@@ -650,41 +642,30 @@ impl Answering for Owner {
             Input::Recall | Input::RecallJob(_) | Input::Retranscribe(_) => unreachable!(),
         }
     }
-    fn meta(&self, input: meta::Input) -> MetaReply {
-        use meta::{Input, Output, Refused_Data as Refusal};
-        match input {
+    fn meta(&self, input: meta::Input) -> meta::Answer {
+        use meta::{Answer, Input, Output, Refused_Data as Refusal};
+        Answer::Once(match input {
             Input::Configure(set) => match self.commit(memory::Input::Apply(set)) {
                 Ok(memory::Output::Applying(memory::Applying::Applied(set))) => {
-                    let after = if matches!(set, meta::Set::Sequence(_)) {
-                        Deferred::Advance
-                    } else {
-                        Deferred::Nothing
-                    };
-                    MetaReply {
-                        answer: meta::Answer::Once(Output::Configured(set)),
-                        after,
-                    }
+                    Output::Configured(set)
                 }
                 Ok(memory::Output::Applying(memory::Applying::UnknownBackend(name))) => {
-                    Output::Refused(Refusal::UnknownBackend(name)).into()
+                    Output::Refused(Refusal::UnknownBackend(name))
                 }
-                _ => Output::Refused(Refusal::InvalidValue).into(),
+                _ => Output::Refused(Refusal::InvalidValue),
             },
-            Input::Configuration => Output::Configuration(self.journal.settings()).into(),
+            Input::Configuration => Output::Configuration(self.journal.settings()),
             Input::Remember(remember) => {
                 match self.commit(memory::Input::Import(memory::Import_Data {
                     moment: remember.moment,
                     text: remember.text,
                 })) {
-                    Ok(memory::Output::Imported(id)) => Output::Remembered(id).into(),
-                    _ => Output::Refused(Refusal::InvalidValue).into(),
+                    Ok(memory::Output::Imported(id)) => Output::Remembered(id),
+                    _ => Output::Refused(Refusal::InvalidValue),
                 }
             }
-            Input::Subscribe => MetaReply {
-                answer: meta::Answer::Subscribed(self.journal.settings_subscription()),
-                after: Deferred::Nothing,
-            },
-        }
+            Input::Subscribe => return Answer::Subscribed(self.journal.settings_subscription()),
+        })
     }
     fn recall(&self, input: ordinary::Input, answer: oneshot::Sender<Reply>) {
         use ordinary::{Input, Output, Refused_Data as Refusal};
@@ -710,7 +691,10 @@ impl Answering for Owner {
         match ready {
             Ok(ready) => {
                 let text = ready.text.clone();
-                let work = self.hand_work(ready);
+                let work = HandingWork {
+                    ready,
+                    desktop: DesktopSettings::from(&self.journal.settings()),
+                };
                 let effects = self.effects.clone();
                 tokio::spawn(async move {
                     effects.hand(work).await;
@@ -781,7 +765,7 @@ impl Answering for Owner {
                     source: fresh.source,
                     recording_settings: fresh.recording_settings,
                 };
-                let deadline = duration(self.journal.settings().start_deadline.0);
+                let deadline = duration(fresh.start_deadline.0);
                 let events = self.events.clone();
                 tokio::spawn(async move {
                     match timeout(deadline, request.begin())

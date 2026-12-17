@@ -94,6 +94,17 @@ It is the application name, then a `{ title body }` for each notice (a try that 
 
 Set backends and their order separately using `listener-meta 'Configure.Backend.{ ... }'` and `listener-meta 'Configure.Order.[ ... ]'`. Terms use `Configure.AddTerm.Term` and `Configure.RemoveTerm.Term` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.Named.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
 
+Valid settings changes are accepted while a job is running. A dictation takes its
+capture, hearing, delivery and notification settings when it is admitted, even
+if the microphone has not opened yet. This includes the full ordered backend
+definitions, not just their names. An already admitted job keeps its own
+sequence: `AsRecorded` waits for earlier unfinished jobs; a job admitted under
+`AsReady` can deliver as soon as it is ready and no delivery is claimed. An
+explicit `Retranscribe` takes a new snapshot when requeued; an explicit `Recall`
+uses the desktop settings of that call. Retention still applies on prune, and
+`HistoryLength` when History is read. The stored `Budget` does not reconfigure
+the parser; the translator still initializes its text limits at bootstrap.
+
 ## External boundaries
 
 The secret program is called with the configured secret-entry name as its sole argument and supplies the key on standard output. Paste and copy programs take no arguments; they read the exact UTF-8 transcript from standard input. Their exit status is the observed outcome. Notifications use the desktop session's `org.freedesktop.Notifications.Notify`, with the application name, title and body the Nexus rendered from its Wording; a successful method reply carries the notification ID.

@@ -176,6 +176,52 @@ impl ApplyingConfiguration for Configuration {
         self.validate()
     }
 }
+
+impl From<&Configuration> for DesktopSettings {
+    fn from(configuration: &Configuration) -> Self {
+        Self {
+            paste_program: configuration.paste_program.clone(),
+            copy_program: configuration.copy_program.clone(),
+            desktop_deadline: configuration.desktop_deadline,
+            wording: configuration.wording.clone(),
+        }
+    }
+}
+
+impl JobSettings {
+    /// Capture the values used after admission for one hearing and delivery.
+    pub(crate) fn snapshot(configuration: &Configuration, names: &[BackendName]) -> Self {
+        let resolve = |names: &[BackendName]| {
+            names
+                .iter()
+                .filter_map(|name| {
+                    configuration
+                        .backend_vector
+                        .iter()
+                        .find(|backend| &backend.backend_name == name)
+                        .cloned()
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut backend_vector = resolve(names);
+        // A new Admit validates every name. For requeues and upgrades only,
+        // the original choices may be gone; use the current Order in that case.
+        if backend_vector.is_empty() {
+            backend_vector = resolve(&configuration.order.0);
+        }
+        Self {
+            backend_vector,
+            term_vector: configuration.term_vector.clone(),
+            segmenting: configuration.segmenting.clone(),
+            stall: configuration.stall,
+            reopenings: configuration.reopenings,
+            secret_program: configuration.secret_program.clone(),
+            sequence: configuration.sequence.clone(),
+            desktop_settings: DesktopSettings::from(configuration),
+        }
+    }
+}
+
 trait FinishingClaim {
     fn finish_claim(&mut self, id: &JobId, handing: Handing) -> Result<(), Error>;
 }
@@ -194,6 +240,7 @@ impl FinishingClaim for Record {
         }
         job.handing_option = Some(handing);
         job.state = State::Delivered;
+        job.job_settings_option = None;
         self.delivery_claim.0 = None;
         Ok(())
     }
@@ -203,18 +250,29 @@ impl Transitioning for Record {
         if self.delivery_claim.0.is_some() {
             return Next::Nothing;
         }
-        for job in &self.job_vector {
-            if self.configuration.sequence == Sequence::AsRecorded
-                && matches!(job.state, State::Recording | State::Transcribing)
-            {
-                return Next::Nothing;
-            }
+        let mut earlier_unsettled = false;
+        for job in self.job_vector.iter().filter(|job| !job.terminal()) {
             if job.state == State::Waiting
+                && let Some(settings) = &job.job_settings_option
+                && (settings.sequence == Sequence::AsReady || !earlier_unsettled)
                 && let Some(ready) = job.ready()
             {
                 self.delivery_claim.0 = Some(job.job_id.clone());
-                return Next::Deliverable(ready);
+                let DesktopSettings {
+                    paste_program,
+                    copy_program,
+                    desktop_deadline,
+                    wording,
+                } = settings.desktop_settings.clone();
+                return Next::Deliverable(Deliverable_Data {
+                    ready,
+                    paste_program,
+                    copy_program,
+                    desktop_deadline,
+                    wording,
+                });
             }
+            earlier_unsettled = true;
         }
         Next::Nothing
     }
@@ -270,14 +328,11 @@ impl Transitioning for Record {
                     directory: self.configuration.audio_directory.0.clone(),
                     job_id: id.clone(),
                 };
-                let live = self
-                    .configuration
+                let settings = JobSettings::snapshot(&self.configuration, &backends);
+                let live = settings
                     .backend_vector
                     .iter()
-                    .any(|backend| {
-                        backends.contains(&backend.backend_name)
-                            && backend.protocol.streaming().is_some()
-                    })
+                    .any(|backend| backend.protocol.streaming().is_some())
                     .then(|| LiveLocation {
                         directory: self.configuration.live_directory.0.clone(),
                         job_id: id.clone(),
@@ -298,6 +353,7 @@ impl Transitioning for Record {
                     live_location_option: live.clone(),
                     recording_settings: self.configuration.recording_settings.clone(),
                     imported_text: ImportedText(None),
+                    job_settings_option: Some(settings),
                 });
                 Ok(Output::Admitting(Admitting::Fresh(Fresh_Data {
                     kilobits: self.configuration.kilobits,
@@ -305,6 +361,7 @@ impl Transitioning for Record {
                     audio_location: location,
                     live_location_option: live,
                     recording_settings: self.configuration.recording_settings.clone(),
+                    start_deadline: self.configuration.start_deadline,
                 })))
             }
             Input::Drop => {
@@ -316,6 +373,7 @@ impl Transitioning for Record {
                     return Ok(Output::Dropping(Dropping::NothingRecording));
                 };
                 job.state = State::Cancelled;
+                job.job_settings_option = None;
                 Ok(Output::Dropping(Dropping::Dropped(job.job_id.clone())))
             }
             Input::Interrupt(id) => {
@@ -347,6 +405,10 @@ impl Transitioning for Record {
                 job.delivery = self.configuration.retranscription_delivery.0.clone();
                 job.handing_option = None;
                 job.try_vector.clear();
+                job.job_settings_option = Some(JobSettings::snapshot(
+                    &self.configuration,
+                    &job.backend_name_vector,
+                ));
                 Ok(Output::Requeueing(Requeueing::Requeued(id.clone())))
             }
             Input::Tries(id) => {
@@ -355,29 +417,17 @@ impl Transitioning for Record {
                     .iter()
                     .find(|job| &job.job_id == id)
                     .ok_or_else(|| Error::NoSuchJob(id.clone()))?;
-                let resolve = |names: &[BackendName]| -> Vec<Backend> {
-                    names
-                        .iter()
-                        .filter_map(|name| {
-                            self.configuration
-                                .backend_vector
-                                .iter()
-                                .find(|backend| &backend.backend_name == name)
-                                .cloned()
-                        })
-                        .collect()
-                };
-                let mut backends = resolve(&job.backend_name_vector);
-                if backends.is_empty() {
-                    backends = resolve(&self.configuration.order.0);
-                }
+                let settings = job
+                    .job_settings_option
+                    .as_ref()
+                    .ok_or_else(|| Error::WrongState(id.clone()))?;
                 Ok(Output::Trial(Trial_Data {
-                    backend_vector: backends,
-                    segmenting: self.configuration.segmenting.clone(),
+                    backend_vector: settings.backend_vector.clone(),
+                    segmenting: settings.segmenting.clone(),
                     live_location_option: job.live_location_option.clone(),
-                    stall: self.configuration.stall,
-                    reopenings: self.configuration.reopenings,
-                    term_vector: self.configuration.term_vector.clone(),
+                    stall: settings.stall,
+                    reopenings: settings.reopenings,
+                    term_vector: settings.term_vector.clone(),
                 }))
             }
             Input::Record(result) => {
@@ -398,6 +448,7 @@ impl Transitioning for Record {
                     Hearing::Exhausted(tries) => {
                         job.try_vector = tries.clone();
                         job.state = State::Failed;
+                        job.job_settings_option = None;
                     }
                 }
                 Ok(Output::Next(self.next()))
@@ -541,6 +592,7 @@ impl Transitioning for Record {
                     live_location_option: None,
                     recording_settings: self.configuration.recording_settings.clone(),
                     imported_text: ImportedText(Some(import.text.clone())),
+                    job_settings_option: None,
                 });
                 Ok(Output::Imported(id))
             }

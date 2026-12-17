@@ -167,6 +167,7 @@ pub struct Fresh_Data {
     pub audio_location: listener_library::AudioLocation,
     pub live_location_option: core::option::Option<listener_library::LiveLocation>,
     pub recording_settings: listener_library::RecordingSettings,
+    pub start_deadline: listener_library::StartDeadline,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -228,8 +229,21 @@ pub enum Requeueing {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct Deliverable_Data {
+    pub ready: listener_library::Ready,
+    pub paste_program: listener_library::PasteProgram,
+    pub copy_program: listener_library::CopyProgram,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+    pub wording: listener_library::Wording,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Next {
-    Deliverable(listener_library::Ready),
+    Deliverable(Deliverable_Data),
     Nothing,
 }
 #[rustfmt::skip]
@@ -266,7 +280,7 @@ pub enum Applying {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-914126164869609225i64),
+    ::signal::ContractDigest(3496903425031151949i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

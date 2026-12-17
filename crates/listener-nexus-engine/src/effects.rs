@@ -1,7 +1,7 @@
 //! Operations that await other programs. Workers cannot access Memory.
 use listener_emission::*;
 use listener_library::*;
-use listener_memory::operations::Trial_Data;
+use listener_memory::{operations::Trial_Data, state::DesktopSettings};
 use nexus_serving::{EmissionLane, Emitting, Unobserved};
 use std::{sync::Arc, time::Duration};
 use tokio::{
@@ -29,9 +29,6 @@ pub struct Effects {
     /// reads; the per-job timers bound the operations around the call.
     pub frame_deadline: Duration,
     pub desktop: Mutex<()>,
-    /// The words a notice is said in: the Wording kept, which the owner
-    /// replaces when it is set.
-    pub wording: watch::Sender<Wording>,
 }
 pub struct HearingWork {
     pub program: Program,
@@ -39,13 +36,11 @@ pub struct HearingWork {
     pub trial: Trial_Data,
     pub format: LiveFormat,
     pub end: AudioEnd,
-    pub desktop_deadline: DesktopDeadline,
+    pub desktop: DesktopSettings,
 }
 pub struct HandingWork {
     pub ready: Ready,
-    pub deadline: DesktopDeadline,
-    pub paste_program: Program,
-    pub copy_program: Program,
+    pub desktop: DesktopSettings,
 }
 
 pub trait HearingJob {
@@ -55,7 +50,7 @@ pub trait HandingText {
     async fn hand(&self, job: HandingWork) -> Handing;
 }
 pub trait Notifying {
-    async fn notify(&self, notice: Notice, deadline: DesktopDeadline);
+    async fn notify(&self, notice: Notice, desktop: &DesktopSettings);
 }
 impl Effects {
     /// The emission is carried out on the blocking pool, since the lane
@@ -93,9 +88,8 @@ impl Effects {
     }
 }
 impl Notifying for Effects {
-    /// The notice is said in the words kept when it is sent.
-    async fn notify(&self, notice: Notice, deadline: DesktopDeadline) {
-        let words = notice.rendered(&self.wording.borrow(), deadline);
+    async fn notify(&self, notice: Notice, desktop: &DesktopSettings) {
+        let words = notice.rendered(&desktop.wording, desktop.desktop_deadline);
         let _ = self.emitted(Emission::Notify(words)).await;
     }
 }
@@ -322,46 +316,46 @@ impl HearingJob for Effects {
                 backend_name,
                 failing: failure,
             };
-            self.notify(Notice::BackendFailed(attempt.clone()), job.desktop_deadline)
+            self.notify(Notice::BackendFailed(attempt.clone()), &job.desktop)
                 .await;
             attempts.push(attempt);
         }
         job.end.whole().await;
-        self.notify(Notice::Exhausted(job.location.job_id), job.desktop_deadline)
+        self.notify(Notice::Exhausted(job.location.job_id), &job.desktop)
             .await;
         Hearing::Exhausted(attempts)
     }
 }
 
 trait CopyingText {
-    async fn copy(&self, program: Program, ready: Ready, deadline: DesktopDeadline) -> Handing;
+    async fn copy(&self, ready: Ready, desktop: &DesktopSettings) -> Handing;
     async fn delivery_failed(
         &self,
         id: JobId,
         delivery: Delivery,
         failing: Failing,
-        deadline: DesktopDeadline,
+        desktop: &DesktopSettings,
     );
 }
 impl CopyingText for Effects {
-    async fn copy(&self, program: Program, ready: Ready, deadline: DesktopDeadline) -> Handing {
+    async fn copy(&self, ready: Ready, desktop: &DesktopSettings) -> Handing {
         let sent = self
             .emitted(Emission::Copy(Copy_Data {
-                program,
+                program: desktop.copy_program.0.clone(),
                 text: ready.text,
-                desktop_deadline: deadline,
+                desktop_deadline: desktop.desktop_deadline,
             }))
             .await;
         let failing = match sent {
             Ok(Outcome::Copying(Copying_Data::Copied)) => {
-                self.notify(Notice::Copied(ready.job_id), deadline).await;
+                self.notify(Notice::Copied(ready.job_id), desktop).await;
                 return Handing::Copied;
             }
             Ok(Outcome::Copying(Copying_Data::Failure(failure))) => Failing::Failure(failure),
             Err(unobserved) => Failing::Unobserved(unobserved),
             Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
         };
-        self.delivery_failed(ready.job_id, Delivery::Copied, failing, deadline)
+        self.delivery_failed(ready.job_id, Delivery::Copied, failing, desktop)
             .await;
         Handing::Kept
     }
@@ -370,7 +364,7 @@ impl CopyingText for Effects {
         id: JobId,
         delivery: Delivery,
         failing: Failing,
-        deadline: DesktopDeadline,
+        desktop: &DesktopSettings,
     ) {
         self.notify(
             Notice::DeliveryFailed(DeliveryFailed_Data {
@@ -378,7 +372,7 @@ impl CopyingText for Effects {
                 delivery,
                 failing,
             }),
-            deadline,
+            desktop,
         )
         .await;
     }
@@ -386,21 +380,16 @@ impl CopyingText for Effects {
 impl HandingText for Effects {
     async fn hand(&self, work: HandingWork) -> Handing {
         let _exclusive = self.desktop.lock().await;
-        let HandingWork {
-            ready,
-            deadline,
-            paste_program,
-            copy_program,
-        } = work;
+        let HandingWork { ready, desktop } = work;
         match ready.delivery {
             Delivery::Kept => Handing::Kept,
-            Delivery::Copied => self.copy(copy_program, ready, deadline).await,
+            Delivery::Copied => self.copy(ready, &desktop).await,
             Delivery::Pasted => {
                 let sent = self
                     .emitted(Emission::Paste(Paste_Data {
-                        program: paste_program,
+                        program: desktop.paste_program.0.clone(),
                         text: ready.text.clone(),
-                        desktop_deadline: deadline,
+                        desktop_deadline: desktop.desktop_deadline,
                     }))
                     .await;
                 let failing = match sent {
@@ -418,12 +407,12 @@ impl HandingText for Effects {
                     Failing::Unobserved(Unobserved::Unanswered)
                         | Failing::Failure(Failure::DeadlineReached)
                 );
-                self.delivery_failed(ready.job_id.clone(), Delivery::Pasted, failing, deadline)
+                self.delivery_failed(ready.job_id.clone(), Delivery::Pasted, failing, &desktop)
                     .await;
                 if uncertain {
                     Handing::Kept
                 } else {
-                    self.copy(copy_program, ready, deadline).await
+                    self.copy(ready, &desktop).await
                 }
             }
         }

@@ -51,6 +51,35 @@ pub struct Job {
     pub live_location_option: core::option::Option<listener_library::LiveLocation>,
     pub recording_settings: listener_library::RecordingSettings,
     pub imported_text: ImportedText,
+    pub job_settings_option: core::option::Option<JobSettings>,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct JobSettings {
+    pub backend_vector: alloc::vec::Vec<listener_library::Backend>,
+    pub term_vector: alloc::vec::Vec<listener_library::Term>,
+    pub segmenting: listener_library::Segmenting,
+    pub stall: listener_library::Stall,
+    pub reopenings: listener_library::Reopenings,
+    pub secret_program: listener_library::SecretProgram,
+    pub sequence: listener_library::Sequence,
+    pub desktop_settings: DesktopSettings,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct DesktopSettings {
+    pub paste_program: listener_library::PasteProgram,
+    pub copy_program: listener_library::CopyProgram,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+    pub wording: listener_library::Wording,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

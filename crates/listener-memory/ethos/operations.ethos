@@ -5,8 +5,11 @@ Library
   :listener_library:Moment :listener_library:Text :listener_library:JobState
   :listener_library:Past :listener_library:Ready :listener_library:Backend
   :listener_library:RecordingSettings :listener_library:Term :listener_library:Kilobits :listener_library:Source
+  :listener_library:StartDeadline
   :meta_signal_listener:Set :listener_library:UnknownBackend
-  :signal_listener:NoSuchJob :signal_listener:NoAudio :signal_listener:JobChange ]
+  :signal_listener:NoSuchJob :signal_listener:NoAudio :signal_listener:JobChange
+  :listener_library:PasteProgram :listener_library:CopyProgram :listener_library:DesktopDeadline
+  :listener_library:Wording ]
 [ Input.[ Admit.Options Seal Drop Interrupt.JobId Requeue.JobId Tries.JobId
     Record.{ JobId Hearing } ForgetLive.JobId Finish.{ JobId Handing } Prune
     Forget.⟦AudioLocation⟧ Last Find.JobId Pending Recollect Apply.Set Settings
@@ -19,12 +22,12 @@ Library
   Changes.{ ⟦JobChange⟧ Option<Set> }
   Committed.{ Output Changes }
   Recovery.{ Hear.⟦JobId⟧ Next }
-  Admitting.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings } Running NoBackend UnknownBackend ]
+  Admitting.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings StartDeadline } Running NoBackend UnknownBackend ]
   Sealing.[ Running.JobId Idle ]
   Dropping.[ Dropped.JobId NothingRecording ]
   Interrupting.[ Interrupted.JobId NothingRecording ]
   Requeueing.[ Requeued.JobId NoSuchJob NoAudio InProgress.JobState ]
-  Next.[ Deliverable.Ready Nothing ]
+  Next.[ Deliverable.{ Ready PasteProgram CopyProgram DesktopDeadline Wording } Nothing ]
   Lasting.[ Ready NothingKept ] Finding.[ Ready NoSuchJob NothingKept ]
   Applying.[ Applied.Set UnknownBackend InvalidValue ] ]
 []

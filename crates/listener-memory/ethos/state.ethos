@@ -3,10 +3,16 @@ Matrix
   :listener_library:Delivery :listener_library:BackendName :listener_library:Transcript
   :listener_library:Text :listener_library:Try :listener_library:Handing :listener_library:Directory
   :listener_library:RecordingSettings :listener_library:Configuration
-  :listener_library:LiveLocation ]
+  :listener_library:LiveLocation :listener_library:Backend :listener_library:Term
+  :listener_library:Segmenting :listener_library:Stall :listener_library:Reopenings
+  :listener_library:SecretProgram :listener_library:Sequence :listener_library:PasteProgram
+  :listener_library:CopyProgram :listener_library:DesktopDeadline :listener_library:Wording ]
 [ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> } ]
 []
 []
 [ Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
-    ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText.Option<Text> }
+    ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText.Option<Text>
+    Option<JobSettings> }
+  JobSettings.{ ⟦Backend⟧ ⟦Term⟧ Segmenting Stall Reopenings SecretProgram Sequence DesktopSettings }
+  DesktopSettings.{ PasteProgram CopyProgram DesktopDeadline Wording }
   Audio.[ Kept.Directory Erased ] ]

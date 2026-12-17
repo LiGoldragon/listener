@@ -6,7 +6,8 @@ use super::upgrade::{Advancing as _, LEGACY, LEGACY_KEY};
 use super::{Asserting as _, STATE_FAMILY, STATE_KEY, STATE_TABLE, StagedMemory, StagingMemory};
 use crate::{
     CreatingMemory as _, Error, ExecutingMemory as _, InspectingMemory as _, MemoryDefinition,
-    OpeningMemory as _, operations, previous, previous_1_2, previous_1_3, previous_1_4, state,
+    OpeningMemory as _, operations, previous, previous_1_2, previous_1_3, previous_1_4,
+    previous_1_5, state,
 };
 use listener_emission::{
     CheckingWording as _, DeliveryFailed_Data, InterruptionCause, Notice,
@@ -254,11 +255,29 @@ fn job_1_1_0(id: &str) -> previous::Job {
 }
 
 fn record_1_1_0() -> previous::Record {
+    let mut active = job_1_1_0("active");
+    active.state = previous::State::Recording;
+    active.transcript_vector.clear();
+    active.try_vector.clear();
+    active.handing_option = None;
     previous::Record {
-        job_vector: vec![job_1_1_0("kept")],
+        job_vector: vec![job_1_1_0("kept"), active],
         configuration: configuration_1_1_0(),
         delivery_claim: previous::DeliveryClaim(Some(previous::JobId("kept".into()))),
     }
+}
+
+fn assert_upgraded_recording(record: &state::Record) {
+    let job = &record.job_vector[1];
+    assert_eq!(job.job_id.0, "active");
+    assert_eq!(job.state, library::State::Recording);
+    let snapshot = job.job_settings_option.as_ref().unwrap();
+    assert_eq!(snapshot.backend_vector, record.configuration.backend_vector);
+    assert_eq!(
+        snapshot.desktop_settings.wording,
+        record.configuration.wording
+    );
+    assert!(record.job_vector[0].job_settings_option.is_none());
 }
 
 /// The tries of `job_1_1_0`, as the store keeps them now: each kept by name,
@@ -338,6 +357,7 @@ fn a_1_2_store_is_upgraded_its_prose_described_and_its_words_those_1_2_0_showed(
 
     let memory = definition(directory.path()).open().unwrap();
     let upgraded = memory.inspect().unwrap();
+    assert_upgraded_recording(&upgraded);
     assert_eq!(upgraded.configuration, configuration());
     assert_eq!(upgraded.configuration.wording, wording());
     assert_additions(&upgraded.configuration);
@@ -393,7 +413,8 @@ fn a_1_1_0_row_is_read_through_1_2_into_the_current_record() {
     let record = memory.inspect().unwrap();
     assert_eq!(record.configuration, configuration());
     assert_additions(&record.configuration);
-    assert_eq!(record.job_vector.len(), 1);
+    assert_eq!(record.job_vector.len(), 2);
+    assert_upgraded_recording(&record);
     assert_eq!(
         record.job_vector[0].recording_settings.level_interval,
         level_interval()
@@ -456,10 +477,15 @@ fn job_1_3(id: &str) -> previous_1_3::Job {
 #[test]
 fn a_1_3_store_is_upgraded_each_recording_settings_taking_the_level_interval() {
     let directory = tempfile::tempdir().unwrap();
+    let mut active = job_1_3("active");
+    active.state = library::State::Recording;
+    active.try_vector.clear();
+    active.handing_option = None;
+    active.imported_text = previous_1_3::ImportedText(None);
     write_1_3(
         directory.path(),
         previous_1_3::Record {
-            job_vector: vec![job_1_3("kept")],
+            job_vector: vec![job_1_3("kept"), active],
             configuration: configuration_1_3(),
             delivery_claim: previous_1_3::DeliveryClaim(Some(library::JobId("kept".into()))),
         },
@@ -467,6 +493,7 @@ fn a_1_3_store_is_upgraded_each_recording_settings_taking_the_level_interval() {
 
     let memory = definition(directory.path()).open().unwrap();
     let upgraded = memory.inspect().unwrap();
+    assert_upgraded_recording(&upgraded);
     assert_eq!(upgraded.configuration, configuration());
     assert_additions(&upgraded.configuration);
     assert_eq!(
@@ -733,6 +760,155 @@ fn job_1_4(id: &str) -> previous_1_4::Job {
     }
 }
 
+/// A format-4 job with no snapshot field; used to prove v5 adds snapshots only
+/// to active jobs while leaving settled history without one.
+fn job_1_5(id: &str, state: library::State) -> previous_1_5::Job {
+    let old = upgraded_job_1_4(id);
+    previous_1_5::Job {
+        job_id: old.job_id,
+        moment: old.moment,
+        state,
+        delivery: old.delivery,
+        backend_name_vector: old.backend_name_vector,
+        transcript_vector: old.transcript_vector,
+        try_vector: old.try_vector,
+        handing_option: old.handing_option,
+        audio: match old.audio {
+            state::Audio::Kept(directory) => previous_1_5::Audio::Kept(directory),
+            state::Audio::Erased => previous_1_5::Audio::Erased,
+        },
+        live_location_option: old.live_location_option,
+        recording_settings: old.recording_settings,
+        imported_text: previous_1_5::ImportedText(old.imported_text.0),
+    }
+}
+
+impl EngineRecord for previous_1_5::Record {
+    fn record_key(&self) -> RecordKey {
+        RecordKey::new(STATE_KEY)
+    }
+}
+
+fn write_1_5(directory: &Path, record: previous_1_5::Record) {
+    let descriptor = || {
+        TableDescriptor::<previous_1_5::Record>::new(
+            STATE_TABLE,
+            FamilyName::new(STATE_FAMILY),
+            previous_1_5::Record::schema_hash(),
+        )
+    };
+    let mut engine = Engine::open(
+        EngineOpen::new(directory.join("listener.matrix"), SchemaVersion::new(2))
+            .with_family(&descriptor()),
+    )
+    .unwrap();
+    let table = engine.register_table(descriptor()).unwrap();
+    let commit = engine.begin_atomic_commit().assert(table, record);
+    engine.commit_atomic(commit).unwrap();
+}
+
+#[test]
+fn a_format_4_store_gains_snapshots_for_active_jobs_and_keeps_settled_history() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut config = configuration();
+    let first = config.backend_vector[0].clone();
+    let renamed = |name: &str| library::Backend {
+        backend_name: library::BackendName(name.into()),
+        ..first.clone()
+    };
+    let second = renamed("second");
+    let third = renamed("third");
+    config
+        .backend_vector
+        .extend([second.clone(), third.clone()]);
+    config.order = library::Order(vec![
+        third.backend_name.clone(),
+        second.backend_name.clone(),
+    ]);
+    let gone = library::BackendName("removed".into());
+    let mut recording = job_1_5("recording", library::State::Recording);
+    recording.backend_name_vector = vec![
+        second.backend_name.clone(),
+        gone.clone(),
+        first.backend_name.clone(),
+    ];
+    recording.transcript_vector.clear();
+    recording.try_vector.clear();
+    recording.imported_text = previous_1_5::ImportedText(None);
+    let mut waiting = job_1_5("waiting", library::State::Waiting);
+    waiting.backend_name_vector = vec![gone];
+    write_1_5(
+        directory.path(),
+        previous_1_5::Record {
+            job_vector: vec![
+                recording,
+                waiting,
+                job_1_5("settled", library::State::Failed),
+            ],
+            configuration: config,
+            delivery_claim: previous_1_5::DeliveryClaim(None),
+        },
+    );
+    let memory = definition(directory.path()).open().unwrap();
+    let record = memory.inspect().unwrap();
+    let active = record
+        .job_vector
+        .iter()
+        .find(|job| job.job_id.0 == "recording")
+        .unwrap();
+    assert!(active.job_settings_option.is_some());
+    let settled = record
+        .job_vector
+        .iter()
+        .find(|job| job.job_id.0 == "settled")
+        .unwrap();
+    assert!(settled.job_settings_option.is_none());
+    assert_eq!(settled, &upgraded_job_1_4("settled"));
+    let settings = active.job_settings_option.as_ref().unwrap();
+    assert_eq!(settings.backend_vector, vec![second.clone(), first]);
+    let waiting = &record.job_vector[1];
+    assert_eq!(
+        waiting.job_settings_option.as_ref().unwrap().backend_vector,
+        vec![third, second]
+    );
+    assert_eq!(
+        settings.desktop_settings.wording,
+        record.configuration.wording
+    );
+    let expected = record.clone();
+    drop(memory);
+    assert_eq!(
+        definition(directory.path())
+            .open()
+            .unwrap()
+            .inspect()
+            .unwrap(),
+        expected
+    );
+    let memory = definition(directory.path()).open().unwrap();
+    let recovered = execute(&memory, operations::Input::Recover, 300, None);
+    let operations::Output::Recovered(recovery) = recovered.output else {
+        panic!("Recover did not recover the upgraded jobs")
+    };
+    let recording = library::JobId("recording".into());
+    assert_eq!(recovery.hear.0, vec![recording.clone()]);
+    assert_eq!(recovery.next, operations::Next::Nothing);
+    let exhausted = execute(
+        &memory,
+        operations::Input::Record(operations::Record_Data {
+            job_id: recording,
+            hearing: library::Hearing::Exhausted(Vec::new()),
+        }),
+        301,
+        None,
+    );
+    assert!(matches!(
+        exhausted.output,
+        operations::Output::Next(operations::Next::Deliverable(job))
+            if job.ready.job_id.0 == "waiting"
+    ));
+}
+
 /// The job `job_1_4` is, as the store keeps it now.
 fn upgraded_job_1_4(id: &str) -> state::Job {
     let mut settings = configuration().recording_settings;
@@ -765,16 +941,22 @@ fn upgraded_job_1_4(id: &str) -> state::Job {
         live_location_option: None,
         recording_settings: settings,
         imported_text: state::ImportedText(Some(library::Text("imported".into()))),
+        job_settings_option: None,
     }
 }
 
 #[test]
 fn a_1_4_store_is_upgraded_its_configuration_taking_the_retranscription_delivery_and_the_words() {
     let directory = tempfile::tempdir().unwrap();
+    let mut active = job_1_4("active");
+    active.state = library::State::Recording;
+    active.transcript_vector.clear();
+    active.try_vector.clear();
+    active.imported_text = previous_1_4::ImportedText(None);
     write_1_4(
         directory.path(),
         previous_1_4::Record {
-            job_vector: vec![job_1_4("kept")],
+            job_vector: vec![job_1_4("kept"), active],
             configuration: configuration_1_4(library::Delivery::Pasted),
             delivery_claim: previous_1_4::DeliveryClaim(Some(library::JobId("kept".into()))),
         },
@@ -782,6 +964,7 @@ fn a_1_4_store_is_upgraded_its_configuration_taking_the_retranscription_delivery
 
     let memory = definition(directory.path()).open().unwrap();
     let upgraded = memory.inspect().unwrap();
+    assert_upgraded_recording(&upgraded);
     assert_eq!(upgraded.configuration.delivery, library::Delivery::Pasted);
     assert_additions(&upgraded.configuration);
     assert_eq!(
@@ -800,7 +983,7 @@ fn a_1_4_store_is_upgraded_its_configuration_taking_the_retranscription_delivery
     let mut kept = configuration();
     kept.delivery = library::Delivery::Pasted;
     assert_eq!(upgraded.configuration, kept);
-    assert_eq!(upgraded.job_vector, vec![upgraded_job_1_4("kept")]);
+    assert_eq!(upgraded.job_vector[0], upgraded_job_1_4("kept"));
     assert_eq!(
         upgraded.delivery_claim,
         state::DeliveryClaim(Some(library::JobId("kept".into())))
