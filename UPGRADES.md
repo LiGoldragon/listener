@@ -1,5 +1,14 @@
 # Upgrades
 
+## 1.7.1 — wording only (listener-memory 1.7.1)
+
+The `listener-memory` build warning now says what it reports: a hand-written
+type name a generated module uses, which must bear its digest by hand (it
+read "omits digest"; the list is empty today). The README names the stored
+format as it is, 5 (`listener-state-v5`), and the 1.5.x upgrade. Nothing
+breaks: no stored format, contract or greeting changes; the other members stay
+at 1.7.0.
+
 ## 1.7.0 — on Signal 18.0.0 and Ethos Zero 52.0.1; the greetings move
 
 A repin; no behaviour and no stored format changes. Matrix format 5

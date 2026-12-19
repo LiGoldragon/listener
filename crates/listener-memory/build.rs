@@ -31,7 +31,7 @@ fn main() {
     for module in nexus.assemble().expect("generated store contracts") {
         for edge in module.handwritten {
             println!(
-                "cargo:warning={} omits digest for {}:{}",
+                "cargo:warning={} names hand-written {}:{}, which must bear its digest by hand",
                 module.stem, edge.namespace, edge.name
             );
         }
