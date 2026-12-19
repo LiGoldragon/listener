@@ -619,7 +619,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "listener-entry"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "1.7.1"
+version = "1.7.2"
 dependencies = [
  "datom-codec",
  "ethos-zero",
@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus-engine"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "listener-place"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "datom-codec",
  "ethos-zero",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "cc",
  "datom-codec",
@@ -750,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "listener-wire"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "datom-codec",
  "ethos-zero",

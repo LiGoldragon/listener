@@ -1,6 +1,16 @@
 # Upgrades
 
-## 1.7.1 — wording only (listener-memory 1.7.1)
+## Members 1.7.1, listener-memory 1.7.2 — each member carries its own version
+
+Every workspace member now carries its version in its own manifest, and the
+workspace sets none (`[workspace.package]` no longer has `version`), as
+nix-rust-builds asks: a version every member inherits makes one member's
+release a new derivation of every member and everything depending on them.
+The members are at 1.7.1, and `listener-memory` is at 1.7.2, since its
+manifest changes too. Nothing breaks: no behaviour changes, the stored format
+is unchanged (`listener-state-v5`), and the greetings are unchanged.
+
+## listener-memory 1.7.1 — wording only
 
 The `listener-memory` build warning now says what it reports: a hand-written
 type name a generated module uses, which must bear its digest by hand (it
