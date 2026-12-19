@@ -1,5 +1,15 @@
 # Upgrades
 
+## 1.6.1: the development shell compiles the workspace
+
+A revision. The development shell now gets the native inputs that the base's
+crate overrides give the crates it compiles: for listener-recording these are
+pkg-config, libpulse, opus and ogg. It reads them from the same overrides the
+Nix crate build applies, so the list is kept in one place, and
+`nix develop -c cargo build` compiles the workspace. The code, the Matrix
+format, the Signal contracts and the emissions do not change. Each package is
+the same as 1.6.0's except for its version number.
+
 ## 1.6.0 — Jobs keep their settings; Matrix format 5
 
 Admit now persists the resolved backend order and definitions, terms,
