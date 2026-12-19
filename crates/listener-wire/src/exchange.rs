@@ -3,7 +3,9 @@
 //!
 //! The query of every exchange is the Call with its Caller: `public_call::Input`
 //! on the public socket, `meta_call::Input` on the meta socket. Each greets
-//! with the generated digest of its contract and its imports.
+//! with its `signal::Greeting::GREETING`: the digest of its `Input` composed with
+//! that of its `Output`, each of which composes the digests of the Caller and
+//! the carried Signal's own `Input` and `Output` it names.
 //!
 //! A call the Nexus refuses before it reaches its contract is a typed
 //! refusal, `Refused`; the translator hands it on as its datom, which the

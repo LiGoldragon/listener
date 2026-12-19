@@ -1,4 +1,4 @@
-use crate::Notify_Data;
+use crate::Notify;
 use listener_library::{DesktopDeadline, Detail, Failure, Program, Text};
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::{collections::HashMap, process::Stdio, time::Duration};
@@ -95,7 +95,7 @@ pub trait NotifyingDesktop {
 trait ShowingNotification {
     async fn shown(self) -> Result<(), Failure>;
 }
-impl NotifyingDesktop for Notify_Data {
+impl NotifyingDesktop for Notify {
     async fn notify(self) -> Result<(), Failure> {
         timeout(self.desktop_deadline.bound(), self.shown())
             .await
@@ -104,7 +104,7 @@ impl NotifyingDesktop for Notify_Data {
 }
 /// The notification is shown with the words the Nexus rendered; nothing is
 /// composed here.
-impl ShowingNotification for Notify_Data {
+impl ShowingNotification for Notify {
     async fn shown(self) -> Result<(), Failure> {
         // The notification standard treats body text as an optional markup fragment.
         let body = self

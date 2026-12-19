@@ -77,7 +77,7 @@ impl Effects {
     }
     // A live session can last the entire recording. Its response timer starts
     // at the end of recording (or immediately for a completed replay).
-    async fn listen(&self, request: Listen_Data, end: &mut AudioEnd) -> Exchange {
+    async fn listen(&self, request: Listen, end: &mut AudioEnd) -> Exchange {
         let deadline = duration(request.backend.timeout.0);
         let call = self.emitted(Emission::Listen(request));
         tokio::pin!(call);
@@ -159,7 +159,7 @@ impl Effects {
             && backend.protocol.streaming().is_some()
         {
             self.listen(
-                Listen_Data {
+                Listen {
                     live_location: live.clone(),
                     live_format: job.format.clone(),
                     program: job.program.clone(),
@@ -176,7 +176,7 @@ impl Effects {
         } else {
             job.end.whole().await;
             self.before_deadline(
-                Emission::Transcribe(Transcribe_Data {
+                Emission::Transcribe(Transcribe {
                     program: job.program.clone(),
                     audio_location: job.location.clone(),
                     backend: backend.clone(),
@@ -201,7 +201,7 @@ impl Effects {
         if backend.protocol.streaming().is_none() || job.trial.live_location_option.is_none() {
             job.end.whole().await;
         }
-        let request = TranscribeSpan_Data {
+        let request = TranscribeSpan {
             program: job.program.clone(),
             span_source: span_source(job),
             sample_span: span,
@@ -340,7 +340,7 @@ trait CopyingText {
 impl CopyingText for Effects {
     async fn copy(&self, ready: Ready, desktop: &DesktopSettings) -> Handing {
         let sent = self
-            .emitted(Emission::Copy(Copy_Data {
+            .emitted(Emission::Copy(Copy {
                 program: desktop.copy_program.0.clone(),
                 text: ready.text,
                 desktop_deadline: desktop.desktop_deadline,
@@ -386,7 +386,7 @@ impl HandingText for Effects {
             Delivery::Copied => self.copy(ready, &desktop).await,
             Delivery::Pasted => {
                 let sent = self
-                    .emitted(Emission::Paste(Paste_Data {
+                    .emitted(Emission::Paste(Paste {
                         program: desktop.paste_program.0.clone(),
                         text: ready.text.clone(),
                         desktop_deadline: desktop.desktop_deadline,

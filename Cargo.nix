@@ -1220,7 +1220,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.59.0";
+            packageId = "windows-sys 0.52.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_System_Diagnostics_Debug" ];
           }
@@ -1233,14 +1233,14 @@ rec {
       };
       "ethos-zero" = rec {
         crateName = "ethos-zero";
-        version = "41.0.0";
+        version = "52.0.1";
         edition = "2024";
         crateBin = [];
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/ethos-zero";
-          rev = "ab7a180db70193a0e6cd0a6e4467b49aab977e74";
-          sha256 = "1g3a22h1z564a09y9x4yj54avx2rnny3mzshm1n891m8lz5bwh37";
+          rev = "ffd49c26c51d53ac1fd7d0cab50c383ac4ac3405";
+          sha256 = "1304px9306jllmragg28p2vdr15xp0z5qlxf74qnwpqdhadk9mw9";
         };
         libName = "ethos_zero";
         dependencies = [
@@ -1948,7 +1948,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -2027,7 +2027,6 @@ rec {
           {
             name = "signal";
             packageId = "signal";
-            optional = true;
             usesDefaultFeatures = false;
           }
           {
@@ -2085,13 +2084,13 @@ rec {
         ];
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "listener-library/datom" ];
-          "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-place" "dep:listener-recording" "dep:ogg" "dep:rustix" "dep:rustls" "dep:serde_json" "dep:signal" "dep:tokio" "dep:tokio-rustls" "dep:tokio-tungstenite" "dep:translator-contract" "dep:ureq" "dep:webpki-roots" "dep:zbus" ];
+          "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-place" "dep:listener-recording" "dep:ogg" "dep:rustix" "dep:rustls" "dep:serde_json" "dep:tokio" "dep:tokio-rustls" "dep:tokio-tungstenite" "dep:translator-contract" "dep:ureq" "dep:webpki-roots" "dep:zbus" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         crateBin = [
           {
@@ -2178,13 +2177,13 @@ rec {
       };
       "listener-library" = rec {
         crateName = "listener-library";
-        version = "0.6.0";
+        version = "0.7.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/listener-library";
-          rev = "f9e0d521ebfce4871964a5db0e9d585b41a3909a";
-          sha256 = "16ns7bfxlavkw1mxlhck6bf2y6250m3i682jc8hmj9gj57nn52fm";
+          rev = "f54797906eece4ba55adcaa84a46eb58392f07f1";
+          sha256 = "11hcfpzi51fr0c99nh62rwm1wlvs0am0s3znhjpjg6y1lw4jph7x";
         };
         libName = "listener_library";
         dependencies = [
@@ -2246,7 +2245,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2324,7 +2323,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         crateBin = [
           {
@@ -2424,7 +2423,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2479,7 +2478,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -2538,7 +2537,7 @@ rec {
       };
       "listener-wire" = rec {
         crateName = "listener-wire";
-        version = "1.6.0";
+        version = "1.7.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-wire; };
         libName = "listener_wire";
@@ -2737,13 +2736,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "1.4.0";
+        version = "1.5.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "3a500e35c18a7db830e1b28e6f8a57307446c3e6";
-          sha256 = "0byfg2gcwhi7whhb1zrgb84c2p7lcd5chc2yb7bz2nz00ayzkxir";
+          rev = "c91bf088a7208d3edf5c1eeecb9529bbadd09ced";
+          sha256 = "12ikv6yisnnqbc30h6117gh2j9i5zd3f4wz5lg7p4pnd42c7wknk";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -2868,13 +2867,13 @@ rec {
       };
       "nexus" = rec {
         crateName = "nexus";
-        version = "0.17.0";
+        version = "0.18.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0";
-          sha256 = "1kg8hzyd5bx3bjn9b358gms75hifp9i0i9m0wpi7sgqjjllwgx4b";
+          rev = "b066d9d26f75058f3d38c198036e53c1d1d20a2b";
+          sha256 = "0537zyx84s3qch4kny2b1991wdv16pcs8f4i6pv3zay5lm8l00vv";
         };
         dependencies = [
           {
@@ -2934,13 +2933,13 @@ rec {
       };
       "nexus-exchange" = rec {
         crateName = "nexus-exchange";
-        version = "0.11.0";
+        version = "0.12.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0";
-          sha256 = "1kg8hzyd5bx3bjn9b358gms75hifp9i0i9m0wpi7sgqjjllwgx4b";
+          rev = "b066d9d26f75058f3d38c198036e53c1d1d20a2b";
+          sha256 = "0537zyx84s3qch4kny2b1991wdv16pcs8f4i6pv3zay5lm8l00vv";
         };
         libName = "nexus_exchange";
         dependencies = [
@@ -2980,13 +2979,13 @@ rec {
       };
       "nexus-querying" = rec {
         crateName = "nexus-querying";
-        version = "0.11.0";
+        version = "0.12.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0";
-          sha256 = "1kg8hzyd5bx3bjn9b358gms75hifp9i0i9m0wpi7sgqjjllwgx4b";
+          rev = "b066d9d26f75058f3d38c198036e53c1d1d20a2b";
+          sha256 = "0537zyx84s3qch4kny2b1991wdv16pcs8f4i6pv3zay5lm8l00vv";
         };
         libName = "nexus_querying";
         dependencies = [
@@ -3010,13 +3009,13 @@ rec {
       };
       "nexus-serving" = rec {
         crateName = "nexus-serving";
-        version = "0.12.0";
+        version = "0.13.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0";
-          sha256 = "1kg8hzyd5bx3bjn9b358gms75hifp9i0i9m0wpi7sgqjjllwgx4b";
+          rev = "b066d9d26f75058f3d38c198036e53c1d1d20a2b";
+          sha256 = "0537zyx84s3qch4kny2b1991wdv16pcs8f4i6pv3zay5lm8l00vv";
         };
         libName = "nexus_serving";
         dependencies = [
@@ -4018,7 +4017,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.59.0";
+            packageId = "windows-sys 0.52.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_Networking_WinSock" ];
           }
@@ -4420,14 +4419,14 @@ rec {
       };
       "signal" = rec {
         crateName = "signal";
-        version = "16.0.0";
+        version = "18.0.0";
         edition = "2024";
         links = "signal";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal";
-          rev = "f8483cd7f8ad45ccf4067768bc8999a6b3ecfa6f";
-          sha256 = "14jj1y86y06ckm37z23xry3982mzqldxsrfvx9i1757n3fivm5j6";
+          rev = "1ba7c856c48da8bea78868ddb0026eea5d091a16";
+          sha256 = "1pk3dfanmj7jbpah9lw90m8ph50xmd0bnc739f6ypwp2pchn2vsf";
         };
         dependencies = [
           {
@@ -4485,13 +4484,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "1.2.0";
+        version = "1.3.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "3619efbed4b55286e18c8b443195b86db2844ede";
-          sha256 = "18ahqmfyzcvh3aay7zlrbmsilz318fnd4rcgm919mjs2dwr54x46";
+          rev = "73758a4750ff573c4fac00d0c0a7bbbf9f2dfbde";
+          sha256 = "1y8sdiagy9s59smgv09iqmxr316gy1pqpprpr547m1l781l5hdyf";
         };
         libName = "signal_listener";
         dependencies = [
@@ -4734,7 +4733,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.59.0";
+            packageId = "windows-sys 0.52.0";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Storage_FileSystem" "Win32_Foundation" ];
           }
@@ -5315,14 +5314,14 @@ rec {
       };
       "translator" = rec {
         crateName = "translator";
-        version = "0.13.0";
+        version = "0.14.0";
         edition = "2021";
         crateBin = [];
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "ec4980317a06b2d0c2d3430e6d4f9e6dd47c7eb0";
-          sha256 = "1qq7h1swds5582zybnyj9rpvwvvrgg29ap5wxkhx4bmfs4vljpbk";
+          rev = "6c878ba8cc8ab7ae1de89b3a5dbd7a91f62cbcd1";
+          sha256 = "1fzsiam83jjvk2ws1q7lga9lm8iik4gza65m3dhvndygdb5w9d5s";
         };
         dependencies = [
           {
@@ -5373,13 +5372,13 @@ rec {
       };
       "translator-client" = rec {
         crateName = "translator-client";
-        version = "0.9.0";
+        version = "0.10.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080";
-          sha256 = "1m65qi0k32192dr57rybm2rqwicxr7nk9iy920ccj7vzxk97ah8r";
+          rev = "ff0629ac3d71b6ff54d237e81fb5611dc7382f47";
+          sha256 = "1pldcgyw4brikgxz4j190y6sp252skm2mn907jhf9c20zvbra6zr";
         };
         libName = "translator_client";
         dependencies = [
@@ -5424,13 +5423,13 @@ rec {
       };
       "translator-contract" = rec {
         crateName = "translator-contract";
-        version = "0.4.0";
+        version = "0.7.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080";
-          sha256 = "1m65qi0k32192dr57rybm2rqwicxr7nk9iy920ccj7vzxk97ah8r";
+          rev = "ff0629ac3d71b6ff54d237e81fb5611dc7382f47";
+          sha256 = "1pldcgyw4brikgxz4j190y6sp252skm2mn907jhf9c20zvbra6zr";
         };
         libName = "translator_contract";
         dependencies = [
@@ -5438,6 +5437,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "protos";
@@ -5464,13 +5468,13 @@ rec {
       };
       "translator-serving" = rec {
         crateName = "translator-serving";
-        version = "0.12.0";
+        version = "0.15.2";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080";
-          sha256 = "1m65qi0k32192dr57rybm2rqwicxr7nk9iy920ccj7vzxk97ah8r";
+          rev = "ff0629ac3d71b6ff54d237e81fb5611dc7382f47";
+          sha256 = "1pldcgyw4brikgxz4j190y6sp252skm2mn907jhf9c20zvbra6zr";
         };
         libName = "translator_serving";
         dependencies = [
@@ -5478,6 +5482,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "nexus-exchange";
@@ -5513,7 +5522,7 @@ rec {
           {
             name = "rustix";
             packageId = "rustix";
-            features = [ "process" "rand" ];
+            features = [ "rand" ];
           }
           {
             name = "signal";
@@ -5524,7 +5533,7 @@ rec {
             name = "tokio";
             packageId = "tokio";
             usesDefaultFeatures = false;
-            features = [ "macros" "net" "rt" "signal" ];
+            features = [ "macros" "net" "process" "rt" "signal" ];
           }
           {
             name = "translator";
@@ -5543,7 +5552,7 @@ rec {
             name = "tokio";
             packageId = "tokio";
             usesDefaultFeatures = false;
-            features = [ "macros" "net" "rt" "rt-multi-thread" "signal" ];
+            features = [ "macros" "net" "process" "rt" "rt-multi-thread" "signal" ];
           }
         ];
         features = {
@@ -6354,7 +6363,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_System" "Win32_System_Memory" "Win32_System_Threading" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Security_Authorization" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_Memory" "Win32_System_Threading" "default" ];
       };
       "windows-sys 0.59.0" = rec {
         crateName = "windows-sys";
@@ -6613,7 +6622,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Com" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_UI" "Win32_UI_Shell" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_System" "Win32_System_Com" "Win32_UI" "Win32_UI_Shell" "default" ];
       };
       "windows-sys 0.61.2" = rec {
         crateName = "windows-sys";

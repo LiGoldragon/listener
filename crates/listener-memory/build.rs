@@ -29,7 +29,7 @@ fn main() {
         beside: Vec::new(),
     };
     for module in nexus.assemble().expect("generated store contracts") {
-        for edge in module.omitted {
+        for edge in module.handwritten {
             println!(
                 "cargo:warning={} omits digest for {}:{}",
                 module.stem, edge.namespace, edge.name

@@ -7,6 +7,7 @@ use crate::{
     SpanTranscription_Data, Transcription_Data,
 };
 use listener_library::{Detail, Failure};
+use nexus::Unobserved;
 use std::future::Future;
 
 /// A body is driven to its end on a runtime built for the one emission.
@@ -25,12 +26,13 @@ impl<Success, Body: Future<Output = Result<Success, Failure>>> Driving<Success> 
     }
 }
 
-/// Ethos Zero 36 generates each emission's outcome, but no dispatch body.
+/// Ethos Zero generates each emission's outcome, but no dispatch body. None of
+/// these emissions ends unobserved: each carries its own failure.
 impl translator_contract::Emittable for Emission {
     type Outcome = Outcome;
 
-    fn emit(&self) -> Outcome {
-        match self {
+    fn emit(&self) -> Result<Outcome, Unobserved> {
+        Ok(match self {
             Self::Listen(request) => Outcome::Listening(
                 request
                     .clone()
@@ -74,6 +76,6 @@ impl translator_contract::Emittable for Emission {
                     .driven()
                     .map_or_else(Notifying_Data::Failure, |()| Notifying_Data::Notified),
             ),
-        }
+        })
     }
 }

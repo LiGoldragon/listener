@@ -141,7 +141,128 @@ pub struct Record {
     pub delivery_claim: super::previous::DeliveryClaim,
 }
 #[rustfmt::skip]
-pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(4803272707501631442i64),
-    &[super::previous::DIGEST],
-);
+impl ::signal::Contracted for NodeLimit {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-7170262161124084019i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for DepthLimit {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-1980007094570116458i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for TextBudget {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5291532895349753849i64),
+        &[
+            <NodeLimit as ::signal::Contracted>::CONTRACT_DIGEST,
+            <DepthLimit as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Configuration {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(1049413261952810910i64),
+        &[
+            <super::previous::Backend as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Order as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Delivery as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Sequence as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::AudioKept as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::TextKept as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Term as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Kilobits as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Source as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::HistoryLength as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::PasteProgram as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::CopyProgram as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::SecretProgram as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::AudioDirectory as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::LiveDirectory as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Segmenting as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Stall as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Reopenings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::StartDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::DesktopDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Budget as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::RecordingSettings as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Budget {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5251248425813250251i64),
+        &[<TextBudget as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Rejection {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(2193387504629122470i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Unobserved {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5254027738176316670i64),
+        &[<Rejection as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Failing {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-1381743144708766197i64),
+        &[
+            <super::previous::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Unobserved as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Try {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(8222197352592709506i64),
+        &[
+            <super::previous::BackendName as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Failing as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Job {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-4397832760111614181i64),
+        &[
+            <super::previous::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Moment as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::State as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Delivery as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::BackendName as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Transcript as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Try as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::Handing as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::AudioKeeping as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::LiveLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::RecordingSettings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::ImportedText as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Record {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-3802222422447565485i64),
+        &[
+            <Job as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Configuration as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::previous::DeliveryClaim as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}

@@ -1,7 +1,7 @@
 use crate::{
-    Listen_Data, Listening_Data, Listening_Data_Heard_Data as ListeningHeard,
-    SpanTranscription_Data_Heard_Data as SpanHeard, Transcribe_Data, TranscribeSpan_Data,
-    Transcription_Data, Transcription_Data_Heard_Data as Heard,
+    Listen, Listening_Data, Listening_Data_Heard_Data as ListeningHeard,
+    SpanTranscription_Data_Heard_Data as SpanHeard, Transcribe, TranscribeSpan, Transcription_Data,
+    Transcription_Data_Heard_Data as Heard,
 };
 use base64::{
     Engine,
@@ -96,7 +96,7 @@ impl Bounded for Backend {
 pub trait Transcribing {
     async fn transcribe(self) -> Result<Transcription_Data, Failure>;
 }
-impl Transcribing for Transcribe_Data {
+impl Transcribing for Transcribe {
     async fn transcribe(self) -> Result<Transcription_Data, Failure> {
         let deadline = Instant::now()
             .checked_add(self.backend.bound()?)
@@ -195,7 +195,7 @@ impl Transcribing for Transcribe_Data {
 pub trait Listening {
     async fn listen(self) -> Result<Listening_Data, Failure>;
 }
-impl Listening for Listen_Data {
+impl Listening for Listen {
     async fn listen(self) -> Result<Listening_Data, Failure> {
         let listener_library::Protocol::OpenAiRealtimeTranscription(streaming) =
             self.backend.protocol.clone()
@@ -252,7 +252,7 @@ impl Listening for Listen_Data {
 pub trait TranscribingSpan {
     async fn transcribe_span(self) -> Result<SpanHeard, Failure>;
 }
-impl TranscribingSpan for TranscribeSpan_Data {
+impl TranscribingSpan for TranscribeSpan {
     async fn transcribe_span(self) -> Result<SpanHeard, Failure> {
         let deadline = Instant::now()
             .checked_add(self.backend.bound()?)

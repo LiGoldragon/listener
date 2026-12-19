@@ -2,7 +2,7 @@
 //! ends at once: during its credential call, while the service is still
 //! opening, or while it streams. Its connection closes, nothing more is sent,
 //! and it is not opened again.
-use crate::{Listen_Data, transcription::Listening};
+use crate::{Listen, transcription::Listening};
 use futures_util::{SinkExt, StreamExt};
 use listener_library::*;
 use listener_place::LiveLocating;
@@ -105,13 +105,13 @@ fn listening(
     entry: &str,
     reopenings: i64,
     chunk: i64,
-) -> Listen_Data {
+) -> Listen {
     let streaming = Streaming {
         sample_rate: SampleRate(16000),
         chunk: Chunk(Milliseconds(chunk)),
         shortest: Shortest(Milliseconds(100)),
     };
-    Listen_Data {
+    Listen {
         program: Program(program.into()),
         live_location: LiveLocation {
             directory: Directory(directory.to_string_lossy().into_owned()),

@@ -5,7 +5,7 @@
 //! phrase may hold are listed beside the phrase, and the same lists refuse a
 //! Wording that holds a slot its phrase cannot fill, when it is set and when a
 //! Create brings it in.
-use crate::{InterruptionCause, Notice, NoticeBody, NoticeTitle, Notify_Data};
+use crate::{InterruptionCause, Notice, NoticeBody, NoticeTitle, Notify};
 use listener_library::{
     BackendName, Delivery, DesktopDeadline, Detail, Failing, Failure, FailureWording,
     InterruptionWording, JobId, NoticeWording, Notification, Part, Phrase, Text, UnobservedWording,
@@ -315,10 +315,10 @@ impl Notifications for NoticeWording {
 /// A notice turned into the finished words the translator shows, within the
 /// deadline it has to show them.
 pub trait Rendering {
-    fn rendered(&self, wording: &Wording, desktop_deadline: DesktopDeadline) -> Notify_Data;
+    fn rendered(&self, wording: &Wording, desktop_deadline: DesktopDeadline) -> Notify;
 }
 impl Rendering for Notice {
-    fn rendered(&self, wording: &Wording, desktop_deadline: DesktopDeadline) -> Notify_Data {
+    fn rendered(&self, wording: &Wording, desktop_deadline: DesktopDeadline) -> Notify {
         let notices = &wording.notice_wording;
         // Each arm: the notification, then what fills it, as `every` lists.
         let (notification, filling) = match self {
@@ -369,7 +369,7 @@ impl Rendering for Notice {
                 },
             ),
         };
-        Notify_Data {
+        Notify {
             application_name: wording.application_name.clone(),
             notice_title: NoticeTitle(Text(notification.summary.0.said(&filling))),
             notice_body: NoticeBody(Text(notification.body.0.said(&filling))),

@@ -2,7 +2,7 @@
 //! cannot fill. The words are the test's own, one sentence per phrase.
 use super::{CheckingWording, Rendering};
 use crate::{
-    DeliveryFailed_Data, InterruptionCause, Notice, NoticeBody, NoticeTitle, Notify_Data,
+    DeliveryFailed_Data, InterruptionCause, Notice, NoticeBody, NoticeTitle, Notify,
     RecordingInterrupted_Data,
 };
 use listener_library::Part::{BackendSlot, DetailSlot, FailureSlot, JobSlot, Said, StatusSlot};
@@ -146,8 +146,8 @@ fn wording() -> Wording {
     }
 }
 
-fn notify(title: &str, body: &str) -> Notify_Data {
-    Notify_Data {
+fn notify(title: &str, body: &str) -> Notify {
+    Notify {
         application_name: ApplicationName(words("Hearing")),
         notice_title: NoticeTitle(Text(title.into())),
         notice_body: NoticeBody(Text(body.into())),

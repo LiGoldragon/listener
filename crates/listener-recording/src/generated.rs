@@ -67,7 +67,57 @@ pub struct Stopped {}
 )]
 pub struct Erased(pub alloc::vec::Vec<listener_library::AudioLocation>);
 #[rustfmt::skip]
-pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-2988712864578118888i64),
-    &[::listener_library::DIGEST],
-);
+impl ::signal::Contracted for Capture {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-6640380833152188489i64),
+        &[
+            <::listener_library::Kilobits as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Source as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AudioLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::RecordingSettings as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Stop {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(1084754388983967046i64),
+        &[<::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Erase {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(8392929099042912296i64),
+        &[<::listener_library::AudioLocation as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for EraseLive {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5636783003845131962i64),
+        &[<::listener_library::LiveLocation as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Capturing {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-7896513154428050434i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Stopped {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(2597444965653621653i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Erased {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-3543820864112755606i64),
+        &[<::listener_library::AudioLocation as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}

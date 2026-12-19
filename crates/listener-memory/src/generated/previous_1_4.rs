@@ -207,7 +207,176 @@ pub struct Record {
     pub delivery_claim: DeliveryClaim,
 }
 #[rustfmt::skip]
-pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(1760131515348510363i64),
-    &[::nexus::DIGEST, ::listener_library::DIGEST],
-);
+impl ::signal::Contracted for Failure {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(2218462590353795148i64),
+        &[
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Failing {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-1381743144708766197i64),
+        &[
+            <Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::nexus::Unobserved as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Try {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(8222197352592709506i64),
+        &[
+            <::listener_library::BackendName as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Failing as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for FailureWording {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(1354279160122604250i64),
+        &[
+            <::listener_library::ProgramUnstartedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ProgramWithoutInputWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ProgramUnobservedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::TextUnsuppliedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ProgramEndedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::KeyUnsuppliedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AudioUnreadableWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::DeadlineReachedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AddressRefusedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ModelInvalidWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ExchangeIncompleteWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ServiceStatusWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ResponseMalformedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveUnsupportedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::FormatInvalidWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::StallInvalidWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ReopeningsInvalidWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveAudioUnreadableWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveAddressRefusedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveEventMalformedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::StreamStalledWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveDeadlineReachedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ServiceClosedOpeningWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ServiceClosedSegmentsWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::SessionRejectedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::NetworkWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ServiceWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::RuntimeUnbuiltWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::BusUnreachableWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::NotificationFailedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::NotificationUnidentifiedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::DescribedWords as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Wording {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(3282734223963498863i64),
+        &[
+            <::listener_library::ApplicationName as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::NoticeWording as ::signal::Contracted>::CONTRACT_DIGEST,
+            <FailureWording as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::UnobservedWording as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::InterruptionWording as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Configuration {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5171086144757107976i64),
+        &[
+            <::listener_library::Backend as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Order as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Delivery as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Sequence as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AudioKept as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::TextKept as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Term as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Kilobits as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Source as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::HistoryLength as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::PasteProgram as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::CopyProgram as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::SecretProgram as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AudioDirectory as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveDirectory as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Segmenting as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Stall as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Reopenings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::StartDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::DesktopDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Budget as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::RecordingSettings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Wording as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Audio {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-6553190711533066839i64),
+        &[<::listener_library::Directory as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Job {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-6922512909349491832i64),
+        &[
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Moment as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::State as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Delivery as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::BackendName as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Transcript as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Try as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Handing as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Audio as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::RecordingSettings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <ImportedText as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for ImportedText {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(2238003042283670499i64),
+        &[<::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Record {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-1224859871175114096i64),
+        &[
+            <Job as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Configuration as ::signal::Contracted>::CONTRACT_DIGEST,
+            <DeliveryClaim as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for DeliveryClaim {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(4223625796567668735i64),
+        &[<::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}

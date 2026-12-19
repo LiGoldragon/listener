@@ -8,6 +8,100 @@
 #[rustfmt::skip]
 extern crate alloc;
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Listen {
+    pub program: listener_library::Program,
+    pub live_location: listener_library::LiveLocation,
+    pub live_format: listener_library::LiveFormat,
+    pub backend: listener_library::Backend,
+    pub term_vector: alloc::vec::Vec<listener_library::Term>,
+    pub segmenting: listener_library::Segmenting,
+    pub stall: listener_library::Stall,
+    pub reopenings: listener_library::Reopenings,
+    pub sample_position_option: core::option::Option<SamplePosition>,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Transcribe {
+    pub program: listener_library::Program,
+    pub audio_location: listener_library::AudioLocation,
+    pub backend: listener_library::Backend,
+    pub term_vector: alloc::vec::Vec<listener_library::Term>,
+    pub segmenting: listener_library::Segmenting,
+    pub reopenings: listener_library::Reopenings,
+    pub sample_position_option: core::option::Option<SamplePosition>,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct TranscribeSpan {
+    pub program: listener_library::Program,
+    pub span_source: SpanSource,
+    pub sample_span: SampleSpan,
+    pub backend: listener_library::Backend,
+    pub term_vector: alloc::vec::Vec<listener_library::Term>,
+    pub reopenings: listener_library::Reopenings,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Paste {
+    pub program: listener_library::Program,
+    pub text: listener_library::Text,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Copy {
+    pub program: listener_library::Program,
+    pub text: listener_library::Text,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct NoticeTitle(pub listener_library::Text);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct NoticeBody(pub listener_library::Text);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Notify {
+    pub application_name: listener_library::ApplicationName,
+    pub notice_title: NoticeTitle,
+    pub notice_body: NoticeBody,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -164,107 +258,13 @@ pub enum WatchLoss {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Listen_Data {
-    pub program: listener_library::Program,
-    pub live_location: listener_library::LiveLocation,
-    pub live_format: listener_library::LiveFormat,
-    pub backend: listener_library::Backend,
-    pub term_vector: alloc::vec::Vec<listener_library::Term>,
-    pub segmenting: listener_library::Segmenting,
-    pub stall: listener_library::Stall,
-    pub reopenings: listener_library::Reopenings,
-    pub sample_position_option: core::option::Option<SamplePosition>,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Transcribe_Data {
-    pub program: listener_library::Program,
-    pub audio_location: listener_library::AudioLocation,
-    pub backend: listener_library::Backend,
-    pub term_vector: alloc::vec::Vec<listener_library::Term>,
-    pub segmenting: listener_library::Segmenting,
-    pub reopenings: listener_library::Reopenings,
-    pub sample_position_option: core::option::Option<SamplePosition>,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct TranscribeSpan_Data {
-    pub program: listener_library::Program,
-    pub span_source: SpanSource,
-    pub sample_span: SampleSpan,
-    pub backend: listener_library::Backend,
-    pub term_vector: alloc::vec::Vec<listener_library::Term>,
-    pub reopenings: listener_library::Reopenings,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Paste_Data {
-    pub program: listener_library::Program,
-    pub text: listener_library::Text,
-    pub desktop_deadline: listener_library::DesktopDeadline,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Copy_Data {
-    pub program: listener_library::Program,
-    pub text: listener_library::Text,
-    pub desktop_deadline: listener_library::DesktopDeadline,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct NoticeTitle(pub listener_library::Text);
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct NoticeBody(pub listener_library::Text);
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Notify_Data {
-    pub application_name: listener_library::ApplicationName,
-    pub notice_title: NoticeTitle,
-    pub notice_body: NoticeBody,
-    pub desktop_deadline: listener_library::DesktopDeadline,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub enum Emission {
-    Listen(Listen_Data),
-    Transcribe(Transcribe_Data),
-    TranscribeSpan(TranscribeSpan_Data),
-    Paste(Paste_Data),
-    Copy(Copy_Data),
-    Notify(Notify_Data),
+    Listen(Listen),
+    Transcribe(Transcribe),
+    TranscribeSpan(TranscribeSpan),
+    Paste(Paste),
+    Copy(Copy),
+    Notify(Notify),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -377,26 +377,258 @@ pub trait Emitted {
     type Outcome;
 }
 #[rustfmt::skip]
-impl Emitted for Listen_Data {
+impl Emitted for Listen {
     type Outcome = Listening_Data;
 }
 #[rustfmt::skip]
-impl Emitted for Transcribe_Data {
+impl Emitted for Transcribe {
     type Outcome = Transcription_Data;
 }
 #[rustfmt::skip]
-impl Emitted for TranscribeSpan_Data {
+impl Emitted for TranscribeSpan {
     type Outcome = SpanTranscription_Data;
 }
 #[rustfmt::skip]
-impl Emitted for Paste_Data {
+impl Emitted for Paste {
     type Outcome = Pasting_Data;
 }
 #[rustfmt::skip]
-impl Emitted for Copy_Data {
+impl Emitted for Copy {
     type Outcome = Copying_Data;
 }
 #[rustfmt::skip]
-impl Emitted for Notify_Data {
+impl Emitted for Notify {
     type Outcome = Notifying_Data;
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Listen {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-4650944008855542013i64),
+        &[
+            <::listener_library::Program as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveFormat as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Backend as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Term as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Segmenting as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Stall as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Reopenings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SamplePosition as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Transcribe {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(7875099499073559100i64),
+        &[
+            <::listener_library::Program as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AudioLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Backend as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Term as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Segmenting as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Reopenings as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SamplePosition as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for TranscribeSpan {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-3439739494736027297i64),
+        &[
+            <::listener_library::Program as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SpanSource as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SampleSpan as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Backend as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Term as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Reopenings as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Paste {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(7354932151837066982i64),
+        &[
+            <::listener_library::Program as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::DesktopDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Copy {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(8254245132804410362i64),
+        &[
+            <::listener_library::Program as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::DesktopDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Notify {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(3560500535332337640i64),
+        &[
+            <::listener_library::ApplicationName as ::signal::Contracted>::CONTRACT_DIGEST,
+            <NoticeTitle as ::signal::Contracted>::CONTRACT_DIGEST,
+            <NoticeBody as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::DesktopDeadline as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for NoticeTitle {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5748722346445696781i64),
+        &[<::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for NoticeBody {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(1053566851284704179i64),
+        &[<::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for First {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(5844532689535711446i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for SamplePosition {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(303940692878676609i64),
+        &[
+            <::listener_library::SampleRate as ::signal::Contracted>::CONTRACT_DIGEST,
+            <First as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for SampleSpan {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-7830733811181863395i64),
+        &[
+            <::listener_library::SampleRate as ::signal::Contracted>::CONTRACT_DIGEST,
+            <First as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Count as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Count {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-3811572419948971159i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for SpanSource {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(1050307698154737116i64),
+        &[
+            <::listener_library::LiveLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::LiveFormat as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::AudioLocation as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for SegmentResult {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-5261510173595273639i64),
+        &[
+            <::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SampleSpan as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SamplePosition as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Incomplete {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-8664669731365030523i64),
+        &[
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <SegmentResult as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Notice {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-4826147485596211571i64),
+        &[
+            <::listener_library::Try as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Delivery as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failing as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <InterruptionCause as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for InterruptionCause {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(2387498160875298705i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for WatchLoss {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(8000857778830734011i64),
+        &[
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::JobId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Emission {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(1033527493420560749i64),
+        &[
+            <Listen as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Transcribe as ::signal::Contracted>::CONTRACT_DIGEST,
+            <TranscribeSpan as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Paste as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Copy as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Notify as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Outcome {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-3077623779807475002i64),
+        &[
+            <::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ProviderId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Incomplete as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ProviderId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <Incomplete as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Text as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::ProviderId as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Failure as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
 }

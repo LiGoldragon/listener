@@ -71,11 +71,29 @@ impl Answerable for Input {
     }
 }
 #[rustfmt::skip]
-pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-6034732279897912506i64),
-    &[::shared_translator::DIGEST, ::signal_listener::DIGEST],
-);
-#[rustfmt::skip]
 impl ::signal::Contracted for Input {
-    const CONTRACT_DIGEST: ::signal::ContractDigest = DIGEST;
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-8558707111215497218i64),
+        &[
+            <::shared_translator::Caller as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::signal_listener::Input as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Greeting for Input {
+    const GREETING: ::signal::ContractDigest = ::signal::Handshake::composed(
+        <Input as ::signal::Contracted>::CONTRACT_DIGEST,
+        &[<Output as ::signal::Contracted>::CONTRACT_DIGEST],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for Output {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(-4479112251759639049i64),
+        &[
+            <::signal_listener::Output as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::shared_translator::UserId as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
 }

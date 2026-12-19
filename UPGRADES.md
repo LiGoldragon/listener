@@ -1,5 +1,63 @@
 # Upgrades
 
+## 1.7.0 — on Signal 18.0.0 and Ethos Zero 52.0.1; the greetings move
+
+A repin; no behaviour and no stored format changes. Matrix format 5
+(`listener-state-v5`) is as 1.6.0 left it: every record's shape in the
+regenerated `listener-memory` modules is unchanged (the diff of their generated
+Rust is only the per-type `Contracted` impls and the removed file digests), and
+no stored value carries a digest.
+
+What moved (short revisions):
+
+- listener-library 0.7.0 (f547979), signal-listener 1.3.0 (73758a4) and
+  meta-signal-listener 1.5.0 (c91bf08);
+- signal 18.0.0 (1ba7c85); nexus 0.18.0, nexus-exchange and nexus-querying
+  0.12.0, nexus-serving 0.13.0 (b066d9d);
+- translator 0.14.0 (6c878ba) and translator-client 0.10.0,
+  translator-contract 0.7.0, translator-serving 0.15.2 (ff0629a), now one
+  translator in the graph, not two;
+- ethos-zero 52.0.1 (ffd49c2); datom-codec (f95ddde) and protos (e1d7e96)
+  stay.
+
+What breaks:
+
+- **Both socket greetings change.** `listener-wire`'s `public_call::Input` and
+  `meta_call::Input` are regenerated; each now bears `signal::Contracted` with
+  its own `CONTRACT_DIGEST`, and `signal::Greeting` with a `GREETING`, the
+  `Input`'s digest composed with the `Output`'s. A 1.6.0 client or Nexus
+  refuses a 1.7.0 peer at the greeting before dispatch, and the reverse:
+  upgrade the Nexus, Translator, CLIs and outside wire clients together. The
+  values, from the `Greeting::GREETING` of each socket's `Input`:
+
+  | Socket | 1.6.0 (`Contracted::CONTRACT_DIGEST`, the file `DIGEST`) | 1.7.0 (`Greeting::GREETING`) |
+  |---|---|---|
+  | public (`public_call::Input`) | -7415158400981011105 | -5043136483466147078 |
+  | meta (`meta_call::Input`) | -2282774610039219633 | -2920581376316143318 |
+
+  The inner contracts' own greetings are likewise new: `signal_listener::Input`
+  -8043733157025412056 to -1569205468408666484, `meta_signal_listener::Input`
+  8103736016778172113 to -7638580118882624245.
+- **In Rust:** every per-file `DIGEST` is removed: `listener_place::DIGEST`,
+  `listener_recording::DIGEST`, `listener_wire::{public_call, meta_call}::DIGEST`
+  and the `listener_memory::generated` modules' `DIGEST`, besides those of the
+  repinned crates. Read the digest of the type meant, `Contracted::CONTRACT_DIGEST`,
+  or a socket's `Greeting::GREETING`; bring `signal::Greeting` into scope where
+  `Input::greeting()` or `Input::receipt(..)` is called.
+- **In Rust:** the emission requests are types of their own name: `Listen_Data`,
+  `Transcribe_Data`, `TranscribeSpan_Data`, `Paste_Data`, `Copy_Data` and
+  `Notify_Data` of `listener-emission` are `Listen`, `Transcribe`,
+  `TranscribeSpan`, `Paste`, `Copy` and `Notify`. Their datoms are unchanged.
+  The outcomes (`Listening_Data` and the rest) keep their names.
+- **In Rust:** `translator_contract::Emittable::emit` returns
+  `Result<Outcome, nexus::Unobserved>`; the emission's impl answers `Ok` of its
+  outcome, as every failure is carried in the outcome itself.
+
+How to upgrade: deploy the Nexus, Translator, CLIs and clients of 1.7.0
+together; no Matrix migration is needed. A Rust client repins signal-listener
+and meta-signal-listener with signal 18.0.0, as above, and renames what its own
+build refuses.
+
 ## 1.6.0 — Jobs keep their settings; Matrix format 5
 
 Admit now persists the resolved backend order and definitions, terms,

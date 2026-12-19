@@ -53,7 +53,35 @@ pub enum StartFailure {
     Io(listener_library::Detail),
 }
 #[rustfmt::skip]
-pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-2994955263041722367i64),
-    &[::listener_library::DIGEST],
-);
+impl ::signal::Contracted for Startup {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(7556125724559099299i64),
+        &[
+            <PublicationCapacity as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Configuration as ::signal::Contracted>::CONTRACT_DIGEST,
+            <PublicationCapacity as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for PublicationCapacity {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(7501430556676678250i64),
+        &[],
+    );
+}
+#[rustfmt::skip]
+impl ::signal::Contracted for StartFailure {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(3667062631909863837i64),
+        &[
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+            <::listener_library::Detail as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}

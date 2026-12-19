@@ -92,7 +92,9 @@ failures to start are typed too, printed as their datoms.
 ## What is checked at the greeting
 
 `listener-wire` owns two generated Signal Inputs. Each greets with its
-composed public- or meta-call digest, not a hash of the outer file alone.
+`Greeting::GREETING`, the digest of the `Input` composed with that of the
+`Output`, each composing the digests of the types it names, not a hash of the
+outer file alone.
 The translator and any direct query client must agree with the Nexus on the
 wrapper, Caller and inner contract; a changed listener-library thus reaches
 both greetings. Ordinary and meta still have separate roots. See UPGRADES.md
