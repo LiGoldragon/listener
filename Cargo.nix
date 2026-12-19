@@ -1948,7 +1948,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.7.1";
+        version = "1.7.2";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -2090,7 +2090,7 @@ rec {
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.7.1";
+        version = "1.7.2";
         edition = "2024";
         crateBin = [
           {
@@ -2245,7 +2245,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.7.2";
+        version = "1.7.3";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2323,7 +2323,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.7.1";
+        version = "1.7.2";
         edition = "2024";
         crateBin = [
           {
@@ -2478,7 +2478,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "1.7.1";
+        version = "1.7.2";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };

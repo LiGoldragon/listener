@@ -1,5 +1,19 @@
 # Upgrades
 
+## listener-memory 1.7.3; listener-recording, listener-emission, listener-nexus-engine and listener-entry 1.7.2 — every member inherits its package fields
+
+`listener-memory`, `listener-recording` and `listener-emission` wrote
+`edition`, `rust-version`, `license`, `repository` and `publish` literally,
+while the other four inherited them from `[workspace.package]`. All seven now
+inherit them; the values are the same. The three take a revision for their
+changed manifests, `listener-memory` 1.7.3 and the other two 1.7.2.
+`listener-nexus-engine` and `listener-entry` take a revision too, 1.7.2, since
+they are rebuilt on the changed siblings (`listener-memory`,
+`listener-emission`, `listener-recording`), as 1.7.1's entry says.
+`listener-place` and `listener-wire` depend on none of them and stay at 1.7.1.
+Nothing breaks: no behaviour changes, the stored format is unchanged
+(`listener-state-v5`), and the greetings are unchanged.
+
 ## Members 1.7.1, listener-memory 1.7.2 — each member carries its own version
 
 Every workspace member now carries its version in its own manifest, and the
@@ -7,7 +21,12 @@ workspace sets none (`[workspace.package]` no longer has `version`), as
 nix-rust-builds asks: a version every member inherits makes one member's
 release a new derivation of every member and everything depending on them.
 The members are at 1.7.1, and `listener-memory` is at 1.7.2, since its
-manifest changes too. Nothing breaks: no behaviour changes, the stored format
+manifest changes too. This undoes how 1.3.0 kept audit sgav's gap closed (one
+version every member inherited, after the engine of 1.2.2 was rebuilt on a
+changed memory crate and still numbered 1.2.0); the gap is now kept closed by
+hand: a member rebuilt on a changed sibling takes a revision too, as vision
+versioning writes it (two builds that differ in any byte differ in number).
+Nothing breaks: no behaviour changes, the stored format
 is unchanged (`listener-state-v5`), and the greetings are unchanged.
 
 ## listener-memory 1.7.1 — wording only
