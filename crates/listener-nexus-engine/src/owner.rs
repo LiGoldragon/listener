@@ -1,21 +1,18 @@
 //! One owner serializes the durable transitions and their live publication.
 //! Hearing and desktop effects return to it as events; they hold no store lock.
 use crate::{
-    Refusing,
-    effects::{
-        AudioEnd, Effects, HandingText, HandingWork, HearingJob, HearingWork, Notifying, duration,
-    },
+    effects::{AudioEnd, Effects, HearingWork},
     journal::{ConfigurationChange, Journal, PublishingListener},
 };
-use listener_emission::{InterruptionCause, Notice, RecordingInterrupted_Data};
+use listener_emission::{InterruptionCause, Notice};
 use listener_library::{
     AudioLocation, Handing, Hearing, JobId, Level, LiveFormat, LiveLocation, Moment, Options, Text,
 };
 use listener_memory::{
     ExecutingMemory, InspectingMemory, Memory, operations as memory,
-    state::{Audio, DesktopSettings, Job},
+    state::{Audio, Job},
 };
-use listener_place::{AudioLocating, ListingLive, StartFailure, random_bytes};
+use listener_place::{AudioLocating, ListingLive, random_bytes};
 use listener_recording::{
     Capture, ControllingRecording, End, EraseLive, ErasingLive, Refusal, RemovingLiveStreams,
     RestoringAudio, StartingRecording,
@@ -25,9 +22,10 @@ use nexus::Capacity;
 use signal_listener as ordinary;
 use std::{
     collections::HashMap,
+    error::Error,
     fs, io,
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     sync::{mpsc, oneshot, watch},
@@ -35,8 +33,8 @@ use tokio::{
     time::timeout,
 };
 
-// A meta input can carry a whole Wording or Configuration; each event is
-// moved once, through the owner's channel.
+// A meta input can carry a whole Configuration; each event is moved once,
+// through the owner's channel.
 #[allow(clippy::large_enum_variant)]
 pub enum Event {
     Ordinary(ordinary::Input, oneshot::Sender<Reply>),
@@ -154,7 +152,7 @@ pub trait Running {
         capacity: Capacity,
         events: mpsc::UnboundedSender<Event>,
         effects: Effects,
-    ) -> Result<(Self, memory::Recovery), StartFailure>
+    ) -> Result<(Self, memory::Recovery), Box<dyn Error + Send + Sync>>
     where
         Self: Sized;
     async fn run(self, recovery: memory::Recovery, inbox: mpsc::UnboundedReceiver<Event>);
@@ -165,23 +163,19 @@ impl Running for Owner {
         capacity: Capacity,
         events: mpsc::UnboundedSender<Event>,
         effects: Effects,
-    ) -> Result<(Self, memory::Recovery), StartFailure> {
-        let memo = memory
-            .execute(memory::Input::Recover.execution()?)
-            .map_err(Refusing::refused)?;
+    ) -> Result<(Self, memory::Recovery), Box<dyn Error + Send + Sync>> {
+        let memo = memory.execute(memory::Input::Recover.execution()?)?;
         let memory::Output::Recovered(recovery) = memo.output else {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         };
-        let jobs = memory
-            .execute(memory::Input::Pending.execution()?)
-            .map_err(Refusing::refused)?;
+        let jobs = memory.execute(memory::Input::Pending.execution()?)?;
         let memory::Output::Standing(jobs) = jobs.output else {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         };
-        let configuration = memory.inspect().map_err(Refusing::refused)?.configuration;
+        let configuration = memory.inspect()?.configuration;
         // A capacity the publisher refuses is a startup it cannot use.
-        let journal =
-            Journal::start(jobs, configuration, capacity).ok_or(StartFailure::StartupUnreadable)?;
+        let journal = Journal::start(jobs, configuration, capacity)
+            .ok_or(io::Error::from(io::ErrorKind::InvalidInput))?;
         Ok((
             Self {
                 memory,
@@ -490,7 +484,7 @@ impl Dispatching for Owner {
         let settings = job.job_settings_option.ok_or(())?;
         let work = HearingWork {
             program: settings.secret_program.0,
-            desktop: settings.desktop_settings,
+            desktop_deadline: settings.desktop_deadline,
             location,
             trial,
             end,
@@ -508,7 +502,7 @@ impl Dispatching for Owner {
         let settings = self.job(&id).and_then(|job| job.job_settings_option);
         if let Ok(memory::Output::Next(next)) =
             self.commit(memory::Input::Record(memory::Record_Data {
-                job_id: id.clone(),
+                job_id: id,
                 hearing: Hearing::Exhausted(Vec::new()),
             }))
         {
@@ -517,32 +511,16 @@ impl Dispatching for Owner {
                 let effects = self.effects.clone();
                 tokio::spawn(async move {
                     effects
-                        .notify(Notice::Exhausted(id), &settings.desktop_settings)
+                        .notify(Notice::Exhausted, settings.desktop_deadline)
                         .await;
                 });
             }
         }
     }
     fn deliver(&self, next: memory::Next) {
-        if let memory::Next::Deliverable(memory::Deliverable_Data {
-            ready,
-            paste_program,
-            copy_program,
-            desktop_deadline,
-            wording,
-        }) = next
-        {
-            let id = ready.job_id.clone();
-            let text = ready.text.clone();
-            let work = HandingWork {
-                ready,
-                desktop: DesktopSettings {
-                    paste_program,
-                    copy_program,
-                    desktop_deadline,
-                    wording,
-                },
-            };
+        if let memory::Next::Deliverable(work) = next {
+            let id = work.ready.job_id.clone();
+            let text = work.ready.text.clone();
             let effects = self.effects.clone();
             let events = self.events.clone();
             tokio::spawn(async move {
@@ -552,7 +530,7 @@ impl Dispatching for Owner {
         }
     }
     fn interrupted(&self, id: JobId, end: End) {
-        let interruption_cause = match end {
+        let cause = match end {
             End::Stopped => return,
             End::MicrophoneLost => InterruptionCause::MicrophoneLost,
             End::Unwritable => InterruptionCause::Unwritable,
@@ -565,11 +543,8 @@ impl Dispatching for Owner {
         tokio::spawn(async move {
             effects
                 .notify(
-                    Notice::RecordingInterrupted(RecordingInterrupted_Data {
-                        job_id: id,
-                        interruption_cause,
-                    }),
-                    &settings.desktop_settings,
+                    Notice::RecordingInterrupted(cause),
+                    settings.desktop_deadline,
                 )
                 .await;
         });
@@ -691,9 +666,12 @@ impl Answering for Owner {
         match ready {
             Ok(ready) => {
                 let text = ready.text.clone();
-                let work = HandingWork {
+                let settings = self.journal.settings();
+                let work = memory::Deliverable_Data {
                     ready,
-                    desktop: DesktopSettings::from(&self.journal.settings()),
+                    paste_program: settings.paste_program,
+                    copy_program: settings.copy_program,
+                    desktop_deadline: settings.desktop_deadline,
                 };
                 let effects = self.effects.clone();
                 tokio::spawn(async move {
@@ -765,7 +743,8 @@ impl Answering for Owner {
                     source: fresh.source,
                     recording_settings: fresh.recording_settings,
                 };
-                let deadline = duration(fresh.start_deadline.0);
+                // The configuration is validated before it enters the Matrix.
+                let deadline = Duration::from_secs(fresh.start_deadline.0.0 as u64);
                 let events = self.events.clone();
                 tokio::spawn(async move {
                     match timeout(deadline, request.begin())

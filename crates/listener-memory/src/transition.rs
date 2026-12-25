@@ -2,25 +2,8 @@ use crate::{
     ApplyingConfiguration, Error, Transitioning, ValidatingConfiguration, ViewingJob,
     operations::*, state::*,
 };
-use listener_emission::CheckingWording;
 use listener_library::*;
 use meta_signal_listener::Set;
-use std::path::Path;
-
-trait ConfigurationText {
-    fn is_configuration_name(&self) -> bool;
-    fn is_configuration_path(&self) -> bool;
-}
-
-impl ConfigurationText for str {
-    fn is_configuration_name(&self) -> bool {
-        !self.is_empty() && !self.contains('\0')
-    }
-
-    fn is_configuration_path(&self) -> bool {
-        self.is_configuration_name() && Path::new(self).is_absolute()
-    }
-}
 
 impl ViewingJob for Job {
     fn text(&self) -> Option<&Text> {
@@ -66,22 +49,13 @@ impl ValidatingConfiguration for Configuration {
             Channels::Mono => 1,
             Channels::Stereo => 2,
         };
-        let bad = !self.audio_directory.0.0.is_configuration_path()
-            || !self.live_directory.0.0.is_configuration_path()
-            || self.segmenting.quiet.0.0 >= 0
+        let bad = self.segmenting.quiet.0.0 >= 0
             || self.segmenting.pause.0.0 <= 0
             || self.segmenting.pause.0.0 >= self.segmenting.longest.0.0.saturating_mul(1000)
             || self.reopenings.0 < 0
             || self.start_deadline.0.0 <= 0
             || self.desktop_deadline.0.0 <= 0
             || self.stall.0.0 <= 0
-            || !self.paste_program.0.0.is_configuration_path()
-            || !self.copy_program.0.0.is_configuration_path()
-            || !self.secret_program.0.0.is_configuration_path()
-            || !settings.pulse_application_name.0.is_configuration_name()
-            || matches!(&settings.pulse_server, PulseServer::Named(address) if !address.0.is_configuration_name())
-            || self.budget.0.node_limit.0 <= 0
-            || self.budget.0.depth_limit.0 <= 0
             || self.kilobits.0 <= 0
             || self.history_length.0 < 0
             || self.backend_vector.iter().any(|backend| {
@@ -112,9 +86,7 @@ impl ValidatingConfiguration for Configuration {
             || settings.page_packets.0 <= 0
             || settings.level_interval.0.0 <= 0
             || !(0..=10).contains(&settings.encoding_complexity.0)
-            || !(0..=100).contains(&settings.expected_packet_loss.0)
-            // Every phrase holds only the slots its context can fill.
-            || !self.wording.fillable();
+            || !(0..=100).contains(&settings.expected_packet_loss.0);
         if bad {
             return Err(Error::InvalidConfiguration);
         }
@@ -169,22 +141,9 @@ impl ApplyingConfiguration for Configuration {
             Set::Reopenings(value) => self.reopenings = *value,
             Set::StartDeadline(value) => self.start_deadline = *value,
             Set::DesktopDeadline(value) => self.desktop_deadline = *value,
-            Set::Budget(budget) => self.budget = Budget(budget.clone()),
             Set::RecordingSettings(settings) => self.recording_settings = settings.clone(),
-            Set::Wording(wording) => self.wording = wording.clone(),
         }
         self.validate()
-    }
-}
-
-impl From<&Configuration> for DesktopSettings {
-    fn from(configuration: &Configuration) -> Self {
-        Self {
-            paste_program: configuration.paste_program.clone(),
-            copy_program: configuration.copy_program.clone(),
-            desktop_deadline: configuration.desktop_deadline,
-            wording: configuration.wording.clone(),
-        }
     }
 }
 
@@ -217,7 +176,9 @@ impl JobSettings {
             reopenings: configuration.reopenings,
             secret_program: configuration.secret_program.clone(),
             sequence: configuration.sequence.clone(),
-            desktop_settings: DesktopSettings::from(configuration),
+            paste_program: configuration.paste_program.clone(),
+            copy_program: configuration.copy_program.clone(),
+            desktop_deadline: configuration.desktop_deadline,
         }
     }
 }
@@ -258,18 +219,11 @@ impl Transitioning for Record {
                 && let Some(ready) = job.ready()
             {
                 self.delivery_claim.0 = Some(job.job_id.clone());
-                let DesktopSettings {
-                    paste_program,
-                    copy_program,
-                    desktop_deadline,
-                    wording,
-                } = settings.desktop_settings.clone();
                 return Next::Deliverable(Deliverable_Data {
                     ready,
-                    paste_program,
-                    copy_program,
-                    desktop_deadline,
-                    wording,
+                    paste_program: settings.paste_program.clone(),
+                    copy_program: settings.copy_program.clone(),
+                    desktop_deadline: settings.desktop_deadline,
                 });
             }
             earlier_unsettled = true;

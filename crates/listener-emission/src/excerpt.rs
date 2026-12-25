@@ -3,14 +3,25 @@
 //! Span coordinates are mono samples at the rate used by the first live
 //! provider.  They deliberately describe the unpadded audio; padding is a
 //! property of a provider adapter and must never enter a retry.
-use crate::{OnSampleClock, SamplePosition, SampleSpan, SpanSource};
+use crate::{SamplePosition, SampleSpan, Sound};
 use listener_library::{Channels, LiveFormat, SampleRate};
 use listener_place::{AudioLocating, LiveLocating};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
+impl SamplePosition {
+    /// A position is an absolute boundary on the unpadded recording timeline.
+    /// Preserve its zero origin when a later backend has a different sample rate.
+    pub fn preceding(&self, rate: SampleRate) -> Option<u64> {
+        let first = u128::try_from(self.first.0).ok()?;
+        let from = u128::try_from(self.sample_rate.0).ok().filter(|n| *n > 0)?;
+        let to = u128::try_from(rate.0).ok().filter(|n| *n > 0)?;
+        u64::try_from(first * to / from).ok()
+    }
+}
+
 pub async fn pcm16(
-    source: SpanSource,
-    span: SampleSpan,
+    sound: &Sound,
+    span: &SampleSpan,
     output_rate: SampleRate,
 ) -> Result<Vec<i16>, ()> {
     let first = u64::try_from(span.first.0).map_err(|_| ())?;
@@ -21,8 +32,8 @@ pub async fn pcm16(
         return Err(());
     }
 
-    match source {
-        SpanSource::Live(live) => {
+    match sound {
+        Sound::Live(live) => {
             let input_rate = positive_rate(&live.live_format.sample_rate)?;
             let (begin, end) = input_bounds(first, count, input_rate, coordinate_rate)?;
             let channels = channel_count(&live.live_format);
@@ -62,7 +73,7 @@ pub async fn pcm16(
                 output_rate,
             )
         }
-        SpanSource::Kept(location) => {
+        Sound::Kept(location) => {
             let mut replay = crate::opus::open(location.audio_path()).await?;
             let format = replay.format.clone();
             let input_rate = positive_rate(&format.sample_rate)?;
@@ -109,7 +120,7 @@ pub async fn pcm16(
 /// made it to the raw file. No earlier decoded sample is sent to the backend.
 pub async fn remaining_wave(
     path: std::path::PathBuf,
-    start: SamplePosition,
+    start: &SamplePosition,
 ) -> Result<Option<Vec<u8>>, ()> {
     let mut replay = crate::opus::open(path).await?;
     let width = channel_count(&replay.format);

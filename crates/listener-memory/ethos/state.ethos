@@ -6,13 +6,13 @@ Matrix
   :listener_library:LiveLocation :listener_library:Backend :listener_library:Term
   :listener_library:Segmenting :listener_library:Stall :listener_library:Reopenings
   :listener_library:SecretProgram :listener_library:Sequence :listener_library:PasteProgram
-  :listener_library:CopyProgram :listener_library:DesktopDeadline :listener_library:Wording ]
+  :listener_library:CopyProgram :listener_library:DesktopDeadline ]
 [ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> } ]
 []
 []
 [ Job.{ JobId Moment State Delivery ⟦BackendName⟧ ⟦Transcript⟧
     ⟦Try⟧ Option<Handing> Audio Option<LiveLocation> RecordingSettings ImportedText.Option<Text>
     Option<JobSettings> }
-  JobSettings.{ ⟦Backend⟧ ⟦Term⟧ Segmenting Stall Reopenings SecretProgram Sequence DesktopSettings }
-  DesktopSettings.{ PasteProgram CopyProgram DesktopDeadline Wording }
+  JobSettings.{ ⟦Backend⟧ ⟦Term⟧ Segmenting Stall Reopenings SecretProgram Sequence
+    PasteProgram CopyProgram DesktopDeadline }
   Audio.[ Kept.Directory Erased ] ]

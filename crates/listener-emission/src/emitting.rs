@@ -1,18 +1,24 @@
-//! How each emission is carried out in the world: the translator's end of the
-//! contract, under the `emitting` feature.
-use crate::desktop::{Delivering, NotifyingDesktop};
-use crate::transcription::{Listening, Transcribing, TranscribingSpan};
+//! How each emission is made, and its outcome.
 use crate::{
-    Copying_Data, Emission, Listening_Data, Notifying_Data, Outcome, Pasting_Data,
-    SpanTranscription_Data, Transcription_Data,
+    Copying_Data, Emission, Hearing_Data, Notifying_Data, Outcome, Pasting_Data, desktop::Giving,
 };
-use listener_library::{Detail, Failure};
-use std::future::Future;
+use listener_library::{Detail, Failure, Seconds};
+use nexus::Unobserved;
+use std::{future::Future, time::Duration};
+
+/// The time some seconds are; the settings are checked before the Nexus keeps
+/// them.
+pub trait Bounding {
+    fn bound(self) -> Duration;
+}
+impl Bounding for Seconds {
+    fn bound(self) -> Duration {
+        Duration::from_secs(u64::try_from(self.0).unwrap_or_default())
+    }
+}
 
 /// A body is driven to its end on a runtime built for the one emission.
-trait Driving<Success>: Future<Output = Result<Success, Failure>> + Sized {
-    /// The body's own result, or the failure of a runtime that could not be
-    /// built.
+pub trait Driving<Success>: Future<Output = Result<Success, Failure>> + Sized {
     fn driven(self) -> Result<Success, Failure>;
 }
 impl<Success, Body: Future<Output = Result<Success, Failure>>> Driving<Success> for Body {
@@ -25,55 +31,29 @@ impl<Success, Body: Future<Output = Result<Success, Failure>>> Driving<Success> 
     }
 }
 
-/// Ethos Zero 36 generates each emission's outcome, but no dispatch body.
 impl translator_contract::Emittable for Emission {
     type Outcome = Outcome;
 
-    fn emit(&self) -> Outcome {
-        match self {
-            Self::Listen(request) => Outcome::Listening(
-                request
-                    .clone()
-                    .listen()
-                    .driven()
-                    .unwrap_or_else(Listening_Data::Failure),
-            ),
-            Self::Transcribe(request) => Outcome::Transcription(
-                request
-                    .clone()
-                    .transcribe()
-                    .driven()
-                    .unwrap_or_else(Transcription_Data::Failure),
-            ),
-            Self::TranscribeSpan(request) => {
-                Outcome::SpanTranscription(request.clone().transcribe_span().driven().map_or_else(
-                    SpanTranscription_Data::Failure,
-                    SpanTranscription_Data::Heard,
-                ))
-            }
-            Self::Paste(request) => Outcome::Pasting(
-                request
+    fn emit(&self) -> Result<Outcome, Unobserved> {
+        Ok(match self {
+            Self::Hear(hear) => Outcome::Hearing(hear.hear().unwrap_or_else(Hearing_Data::Failure)),
+            Self::Paste(paste) => Outcome::Pasting(
+                paste
                     .program
-                    .clone()
-                    .deliver(request.text.clone(), request.desktop_deadline)
-                    .driven()
-                    .map_or_else(Pasting_Data::Failure, |()| Pasting_Data::Pasted),
+                    .give(&paste.text, paste.desktop_deadline)?
+                    .map_or(Pasting_Data::Pasted, Pasting_Data::Failure),
             ),
-            Self::Copy(request) => Outcome::Copying(
-                request
-                    .program
-                    .clone()
-                    .deliver(request.text.clone(), request.desktop_deadline)
-                    .driven()
-                    .map_or_else(Copying_Data::Failure, |()| Copying_Data::Copied),
+            Self::Copy(copy) => Outcome::Copying(
+                copy.program
+                    .give(&copy.text, copy.desktop_deadline)?
+                    .map_or(Copying_Data::Copied, Copying_Data::Failure),
             ),
-            Self::Notify(words) => Outcome::Notifying(
-                words
-                    .clone()
-                    .notify()
+            Self::Notify(notify) => Outcome::Notifying(
+                notify
+                    .show()
                     .driven()
                     .map_or_else(Notifying_Data::Failure, |()| Notifying_Data::Notified),
             ),
-        }
+        })
     }
 }

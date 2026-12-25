@@ -51,6 +51,7 @@ pub struct SampleSpan {
 pub struct Live_Data {
     pub live_location: listener_library::LiveLocation,
     pub live_format: listener_library::LiveFormat,
+    pub stall: listener_library::Stall,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -58,7 +59,7 @@ pub struct Live_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub enum SpanSource {
+pub enum Sound {
     Live(Live_Data),
     Kept(listener_library::AudioLocation),
 }
@@ -89,33 +90,13 @@ pub struct Incomplete {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct DeliveryFailed_Data {
-    pub job_id: listener_library::JobId,
-    pub delivery: listener_library::Delivery,
-    pub failing: listener_library::Failing,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct RecordingInterrupted_Data {
-    pub job_id: listener_library::JobId,
-    pub interruption_cause: InterruptionCause,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub enum Notice {
     BackendFailed(listener_library::Try),
-    Exhausted(listener_library::JobId),
-    Copied(listener_library::JobId),
-    DeliveryFailed(DeliveryFailed_Data),
-    RecordingInterrupted(RecordingInterrupted_Data),
+    Exhausted,
+    Copied,
+    PasteFailed(listener_library::Failing),
+    CopyFailed(listener_library::Failing),
+    RecordingInterrupted(InterruptionCause),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -164,45 +145,14 @@ pub enum WatchLoss {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Listen_Data {
+pub struct Hear_Data {
     pub program: listener_library::Program,
-    pub live_location: listener_library::LiveLocation,
-    pub live_format: listener_library::LiveFormat,
-    pub backend: listener_library::Backend,
-    pub term_vector: alloc::vec::Vec<listener_library::Term>,
-    pub segmenting: listener_library::Segmenting,
-    pub stall: listener_library::Stall,
-    pub reopenings: listener_library::Reopenings,
-    pub sample_position_option: core::option::Option<SamplePosition>,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Transcribe_Data {
-    pub program: listener_library::Program,
-    pub audio_location: listener_library::AudioLocation,
+    pub sound: Sound,
     pub backend: listener_library::Backend,
     pub term_vector: alloc::vec::Vec<listener_library::Term>,
     pub segmenting: listener_library::Segmenting,
     pub reopenings: listener_library::Reopenings,
-    pub sample_position_option: core::option::Option<SamplePosition>,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct TranscribeSpan_Data {
-    pub program: listener_library::Program,
-    pub span_source: SpanSource,
-    pub sample_span: SampleSpan,
-    pub backend: listener_library::Backend,
-    pub term_vector: alloc::vec::Vec<listener_library::Term>,
-    pub reopenings: listener_library::Reopenings,
+    pub segment_result_vector: alloc::vec::Vec<SegmentResult>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -232,24 +182,8 @@ pub struct Copy_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct NoticeTitle(pub listener_library::Text);
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct NoticeBody(pub listener_library::Text);
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub struct Notify_Data {
-    pub application_name: listener_library::ApplicationName,
-    pub notice_title: NoticeTitle,
-    pub notice_body: NoticeBody,
+    pub notice: Notice,
     pub desktop_deadline: listener_library::DesktopDeadline,
 }
 #[rustfmt::skip]
@@ -259,9 +193,7 @@ pub struct Notify_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Emission {
-    Listen(Listen_Data),
-    Transcribe(Transcribe_Data),
-    TranscribeSpan(TranscribeSpan_Data),
+    Hear(Hear_Data),
     Paste(Paste_Data),
     Copy(Copy_Data),
     Notify(Notify_Data),
@@ -272,7 +204,7 @@ pub enum Emission {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Listening_Data_Heard_Data {
+pub struct Hearing_Data_Heard_Data {
     pub text: listener_library::Text,
     pub provider_id_option: core::option::Option<listener_library::ProviderId>,
 }
@@ -282,50 +214,9 @@ pub struct Listening_Data_Heard_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub enum Listening_Data {
-    Heard(Listening_Data_Heard_Data),
+pub enum Hearing_Data {
+    Heard(Hearing_Data_Heard_Data),
     Partial(Incomplete),
-    Failure(listener_library::Failure),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Transcription_Data_Heard_Data {
-    pub text: listener_library::Text,
-    pub provider_id_option: core::option::Option<listener_library::ProviderId>,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum Transcription_Data {
-    Heard(Transcription_Data_Heard_Data),
-    Partial(Incomplete),
-    Failure(listener_library::Failure),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct SpanTranscription_Data_Heard_Data {
-    pub text: listener_library::Text,
-    pub provider_id_option: core::option::Option<listener_library::ProviderId>,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum SpanTranscription_Data {
-    Heard(SpanTranscription_Data_Heard_Data),
     Failure(listener_library::Failure),
 }
 #[rustfmt::skip]
@@ -365,9 +256,7 @@ pub enum Notifying_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Outcome {
-    Listening(Listening_Data),
-    Transcription(Transcription_Data),
-    SpanTranscription(SpanTranscription_Data),
+    Hearing(Hearing_Data),
     Pasting(Pasting_Data),
     Copying(Copying_Data),
     Notifying(Notifying_Data),
@@ -377,16 +266,8 @@ pub trait Emitted {
     type Outcome;
 }
 #[rustfmt::skip]
-impl Emitted for Listen_Data {
-    type Outcome = Listening_Data;
-}
-#[rustfmt::skip]
-impl Emitted for Transcribe_Data {
-    type Outcome = Transcription_Data;
-}
-#[rustfmt::skip]
-impl Emitted for TranscribeSpan_Data {
-    type Outcome = SpanTranscription_Data;
+impl Emitted for Hear_Data {
+    type Outcome = Hearing_Data;
 }
 #[rustfmt::skip]
 impl Emitted for Paste_Data {

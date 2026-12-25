@@ -1,6 +1,10 @@
+use listener_emission::Words;
 use listener_entry::ListenerTranslator;
-use translator_serving::{TranslatorError, TranslatorRunning};
+use std::error::Error;
+use translator_serving::TranslatorRunning;
 
-fn main() -> Result<(), TranslatorError> {
+/// Serves with the words its one argument names, and not without them.
+fn main() -> Result<(), Box<dyn Error>> {
+    Words::of_process()?;
     match TranslatorRunning::run(ListenerTranslator)? {}
 }

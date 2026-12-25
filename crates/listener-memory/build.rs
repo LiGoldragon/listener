@@ -2,28 +2,19 @@ use ethos_zero::{Actualizing, Assembling, File, Module, Nexus, Potential};
 
 fn main() {
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest"));
-    let modules = [
-        "state",
-        "previous",
-        "previous-1-2",
-        "previous-1-3",
-        "previous-1-4",
-        "previous-1-5",
-        "operations",
-    ]
-    .into_iter()
-    .map(|file| {
-        let source =
-            std::fs::read_to_string(root.join(format!("ethos/{file}.ethos"))).expect("source");
-        Module {
-            // The name a module is imported by, as a namespace.
-            stem: file.replace('-', "_"),
-            file: Potential::<File>::from(source)
-                .actualize()
-                .expect("checked Ethos"),
-        }
-    })
-    .collect();
+    let modules = ["state", "operations"]
+        .into_iter()
+        .map(|stem| {
+            let source =
+                std::fs::read_to_string(root.join(format!("ethos/{stem}.ethos"))).expect("source");
+            Module {
+                stem: stem.to_owned(),
+                file: Potential::<File>::from(source)
+                    .actualize()
+                    .expect("checked Ethos"),
+            }
+        })
+        .collect();
     let nexus = Nexus {
         modules,
         beside: Vec::new(),

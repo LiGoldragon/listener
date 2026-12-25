@@ -1,5 +1,35 @@
 # Upgrades
 
+## 1.8.0: the words leave the Nexus; Matrix format 6
+
+Every word a notification shows is in one datom file, which the translator is
+started with (`crates/listener-emission/words.datom`), a whole sentence for
+each thing that can happen. The Nexus says only what happened, typed.
+
+- **`Wording` and `Budget` are gone** from the configuration, from `Set` and
+  from the Matrix. An initial configuration loses `{ NodeLimit DepthLimit }`
+  before its recording settings, and the words at its end.
+- **Four emissions**: `Hear`, for every backend, live or from the kept
+  recording, and `Paste`, `Copy` and `Notify`. The two programs and the secret
+  program are run by the translator library's process call. A program stopped
+  at its deadline goes `Unanswered`, and one that cannot be started is
+  `Unadmitted`; `DeadlineReached` and `ProgramUnstarted` were said before.
+- **The Nexus times no emission.** The translator bounds each; the Nexus waits
+  for the outcome or for the connection's end.
+- **A start that fails** prints the system's own error, not a `StartFailure`
+  datom.
+- **The store is format 6, schema `listener-state-v6`.** A store of format 5,
+  which 1.6 and 1.7 wrote, is upgraded on open, with every job and setting. The
+  upgrades from the formats before it are gone: a 1.1 to 1.5 store is opened
+  once by 1.6.1 first.
+- **Pins** move to listener-library 0.8.0, signal-listener 1.4.0 and
+  meta-signal-listener 1.6.0. The public and meta greetings change.
+
+To upgrade: give the translator a wrapper that `exec`s it with the words file,
+and take the budget and the words out of the initial configuration. Keep a
+sealed copy of the store before 1.8.0 first opens it: 1.7 cannot open format 6.
+Move the Nexus, Translator, CLIs and outside clients together.
+
 ## 1.6.1: the development shell compiles the workspace
 
 A revision. The development shell now gets the native inputs that the base's

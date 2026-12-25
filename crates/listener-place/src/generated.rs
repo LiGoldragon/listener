@@ -35,25 +35,7 @@ pub enum Startup {
 )]
 pub struct PublicationCapacity(pub i64);
 #[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum StartFailure {
-    StartupUnreadable,
-    StartupInvalid(listener_library::Detail),
-    BootstrapUnreadable(listener_library::Detail),
-    AdmissionInvalid(listener_library::Detail),
-    RuntimeForeign,
-    StoreRefused(listener_library::Detail),
-    TranslatorUnobservable(listener_library::Detail),
-    RuntimeUnwatched,
-    PeerCredentialsUnreadable(listener_library::Detail),
-    Io(listener_library::Detail),
-}
-#[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-2994955263041722367i64),
+    ::signal::ContractDigest(7712322503091132579i64),
     &[::listener_library::DIGEST],
 );

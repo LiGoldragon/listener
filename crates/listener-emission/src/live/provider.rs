@@ -1,9 +1,11 @@
 use super::{CommitKind, Failure, Service};
+use crate::emitting::Bounding;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
 use listener_library::Detail;
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, time::Duration};
+use tokio::time::timeout;
 use tokio_tungstenite::{
     connect_async,
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
@@ -12,18 +14,21 @@ type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 pub(super) struct Provider {
     socket: Socket,
+    /// The time the service has to take one message.
+    limit: Duration,
     shortest: usize,
     commits: VecDeque<usize>,
 }
 impl Provider {
-    pub(super) async fn open(c: &Service<'_>, key: &str) -> Result<Self, Failure> {
-        // Only the handshake is bounded here. A healthy open session may
-        // listen for the entire recording, however long the speaker takes.
-        tokio::time::timeout(c.backend_timeout()?, Self::handshake(c, key))
+    pub(super) async fn open(c: &Service<'_>) -> Result<Self, Failure> {
+        // The handshake is bounded, and each message sent after it. A healthy
+        // session may listen for the entire recording, however long it is.
+        let limit = c.backend.timeout.0.bound();
+        timeout(limit, Self::handshake(c, limit))
             .await
             .map_err(|_| Failure::LiveDeadlineReached)?
     }
-    async fn handshake(c: &Service<'_>, key: &str) -> Result<Self, Failure> {
+    async fn handshake(c: &Service<'_>, limit: Duration) -> Result<Self, Failure> {
         let shortest = u128::try_from(c.streaming.shortest.0.0)
             .map_err(|_| Failure::LiveAudioUnreadable)?
             * u128::try_from(c.streaming.sample_rate.0)
@@ -52,7 +57,7 @@ impl Provider {
             .map_err(|_| Failure::LiveAddressRefused)?;
         request.headers_mut().insert(
             "Authorization",
-            HeaderValue::from_str(&format!("Bearer {key}"))
+            HeaderValue::from_str(&format!("Bearer {}", c.key))
                 .map_err(|_| Failure::LiveAddressRefused)?,
         );
         let (mut socket, _) = connect_async(request)
@@ -114,6 +119,7 @@ impl Provider {
                 {
                     return Ok(Self {
                         socket,
+                        limit,
                         shortest,
                         commits: VecDeque::new(),
                     });
@@ -158,9 +164,12 @@ impl Provider {
         Ok(())
     }
     async fn send(&mut self, value: Value) -> Result<(), Failure> {
-        self.socket
-            .send(Message::Text(value.to_string()))
+        self.sent(Message::Text(value.to_string())).await
+    }
+    async fn sent(&mut self, message: Message) -> Result<(), Failure> {
+        timeout(self.limit, self.socket.send(message))
             .await
+            .map_err(|_| Failure::LiveDeadlineReached)?
             .map_err(|e| Failure::Network(Detail(e.to_string())))
     }
     pub(super) async fn event(&mut self) -> Result<Option<Event>, Failure> {
@@ -171,10 +180,7 @@ impl Provider {
             .ok_or(Failure::ServiceClosedSegments)?
             .map_err(|e| Failure::Network(Detail(e.to_string())))?;
         if let Message::Ping(bytes) = message {
-            self.socket
-                .send(Message::Pong(bytes))
-                .await
-                .map_err(|e| Failure::Network(Detail(e.to_string())))?;
+            self.sent(Message::Pong(bytes)).await?;
             return Ok(None);
         }
         if matches!(message, Message::Pong(_)) {

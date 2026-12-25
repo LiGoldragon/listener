@@ -17,8 +17,8 @@ use tokio::{fs::File, io::AsyncReadExt, io::unix::AsyncFd, time::Instant};
 /// and 256 bytes of name), after the reader aligns the buffer.
 const EVENT_BUFFER_BYTES: usize = 4096;
 
-/// A job's sound is made before its Listen is sent, and erased only when the
-/// job is heard or cancelled. While the job is being heard, then, a sound that
+/// A job's sound is made before the job is sent to be heard, and erased only when
+/// the job is heard or cancelled. While the job is being heard, then, a sound that
 /// is gone means the job was withdrawn.
 pub struct Withdrawal {
     sound: Sound,

@@ -14,8 +14,7 @@ workspace = true
 base64.workspace = true
 futures-util.workspace = true
 listener-library.workspace = true
-# The binary prints a start failure as its datom.
-listener-place = { path = "../listener-place", features = ["datom"] }
+listener-place = { path = "../listener-place" }
 listener-memory = { path = "../listener-memory" }
 listener-emission = { path = "../listener-emission" }
 listener-recording = { path = "../listener-recording" }

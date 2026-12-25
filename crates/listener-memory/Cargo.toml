@@ -8,28 +8,15 @@ repository = "https://github.com/LiGoldragon/listener"
 publish = false
 build = "build.rs"
 
-[features]
-# The upgrade decodes the words 1.2.0 showed into the frozen 1.4 Wording.
-default = ["datom"]
-datom = ["signal-listener/datom", "meta-signal-listener/datom"]
-
 [dependencies]
 signal.workspace = true
-# The upgrade decodes the words 1.2.0 showed from their frozen datom.
-listener-library = { workspace = true, features = ["datom"] }
-listener-emission = { path = "../listener-emission" }
+listener-library.workspace = true
 signal-listener.workspace = true
 meta-signal-listener.workspace = true
 matrix-engine.workspace = true
 nexus.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-datom-codec.workspace = true
-protos.workspace = true
 tempfile = "3"
-
-[dev-dependencies]
-# The kernel the engine is built on, to write a row as the 1.1.0 store held it.
-matrix = { git = "https://github.com/LiGoldragon/matrix.git", rev = "403422674d4dfe6e1f5a20a5b1f327dd3ea53535" }
 
 [build-dependencies]
 ethos-zero.workspace = true
@@ -38,3 +25,5 @@ ethos-zero.workspace = true
 unsafe_code = "forbid"
 unused = { level = "warn", priority = -1 }
 dead_code = "warn"
+# The generated types name the datom feature; the Nexus reads no datom.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("datom"))'] }

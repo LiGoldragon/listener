@@ -1,0 +1,78 @@
+; What the Listener tells him: for each thing that can happen, a title and a
+; whole sentence. {backend} stands for the backend's name, and {detail} for
+; what the backend, the program or the system said.
+{
+  Listener
+
+  ; a backend gave no text
+  {
+    «No text from {backend}»
+    ⦃
+      KeyUnsupplied.«The key for {backend} could not be read.»
+      AudioUnreadable.«The kept recording could not be read.»
+      DeadlineReached.«{backend} did not answer in time.»
+      AddressRefused.«The address of {backend} must begin with https, or be on this machine.»
+      ModelInvalid.«The model named for {backend} cannot be asked for.»
+      ExchangeIncomplete.«The connection to {backend} broke before it had answered.»
+      ServiceStatus.«{backend} refused with HTTP status {detail}.»
+      ResponseMalformed.«The answer of {backend} could not be read.»
+      LiveUnsupported.«{backend} cannot listen while the recording runs.»
+      LiveAudioUnreadable.«The running recording could not be read.»
+      LiveAddressRefused.«The address of {backend} must begin with wss, or be on this machine.»
+      LiveEventMalformed.«{backend} sent something that could not be read.»
+      LiveDeadlineReached.«{backend} did not answer in time while it listened.»
+      StreamStalled.«The running recording stopped growing before it ended.»
+      ServiceClosedOpening.«{backend} closed the connection before it began to listen.»
+      ServiceClosedSegments.«{backend} closed the connection before it had given the whole text.»
+      SessionRejected.«{backend} refused to listen.»
+      Network.«The connection to {backend} failed: {detail}»
+      Service.«{backend} refused: {detail}»
+      RuntimeUnbuilt.«The translator could not begin: {detail}»
+      NothingHeard.«{backend} heard no speech.»
+      Unsubmitted.«The translator was not there, so {backend} was not asked.»
+      Unadmitted.«The translator did not take the work, so {backend} was not asked.»
+      Undecodable.«The translator could not read its work, so {backend} was not asked.»
+      Unanswered.«The translator ended before {backend} had answered.»
+    ⦄
+  }
+
+  ; no backend gave a text
+  { «Nothing transcribed» «No backend gave a text; the recording is kept.» }
+
+  ; the text was copied
+  { «Text copied» «The text is on the clipboard.» }
+
+  ; the text was not pasted
+  {
+    «Text not pasted»
+    ⦃
+      ProgramEnded.«The paste program failed: {detail}»
+      Unsubmitted.«The translator was not there, so nothing was pasted.»
+      Unadmitted.«The paste program could not be started.»
+      Undecodable.«The translator could not read its work, so nothing was pasted.»
+      Unanswered.«The paste program did not end in time; the text may have been pasted.»
+    ⦄
+  }
+
+  ; the text was not copied
+  {
+    «Text not copied»
+    ⦃
+      ProgramEnded.«The copy program failed: {detail}»
+      Unsubmitted.«The translator was not there, so nothing was copied.»
+      Unadmitted.«The copy program could not be started.»
+      Undecodable.«The translator could not read its work, so nothing was copied.»
+      Unanswered.«The copy program did not end in time; the text may be on the clipboard.»
+    ⦄
+  }
+
+  ; the recording ended before he ended it
+  {
+    «Recording interrupted»
+    ⦃
+      MicrophoneLost.«The microphone went away; what it had recorded is transcribed.»
+      Unwritable.«The recording could not be written further; what was written is transcribed.»
+      Gap.«The sound had a gap, which ended the recording; what came before it is transcribed.»
+    ⦄
+  }
+}

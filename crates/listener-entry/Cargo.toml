@@ -12,12 +12,9 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-datom-codec.workspace = true
 listener-emission = { path = "../listener-emission", features = ["emitting"] }
-listener-library.workspace = true
 listener-place = { path = "../listener-place", features = ["datom"] }
 listener-wire = { path = "../listener-wire", features = ["datom"] }
-protos.workspace = true
 signal = { workspace = true, features = ["datom"] }
 translator-client = { workspace = true, features = ["datom"] }
 translator-serving = { workspace = true, features = ["text"] }

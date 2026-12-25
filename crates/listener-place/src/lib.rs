@@ -5,7 +5,7 @@
 mod generated;
 pub use generated::*;
 
-use listener_library::{AudioLocation, Detail, JobId, LiveDirectory, LiveLocation};
+use listener_library::{AudioLocation, JobId, LiveDirectory, LiveLocation};
 use std::{
     fs::{self, DirBuilder},
     io,
@@ -84,10 +84,10 @@ impl LiveLocating for LiveLocation {
 pub trait Preparing {
     /// Makes the runtime directory private to its user; a runtime directory
     /// another user owns refuses.
-    fn prepare(&self) -> Result<(), StartFailure>;
+    fn prepare(&self) -> io::Result<()>;
 }
 impl Preparing for Place {
-    fn prepare(&self) -> Result<(), StartFailure> {
+    fn prepare(&self) -> io::Result<()> {
         let runtime = Path::new(&self.runtime.0);
         DirBuilder::new()
             .recursive(true)
@@ -95,7 +95,7 @@ impl Preparing for Place {
             .create(runtime)?;
         let metadata = fs::metadata(runtime)?;
         if metadata.uid() != rustix::process::geteuid().as_raw() {
-            return Err(StartFailure::RuntimeForeign);
+            return Err(io::ErrorKind::PermissionDenied.into());
         }
         if metadata.permissions().mode() & 0o077 != 0 {
             fs::set_permissions(runtime, fs::Permissions::from_mode(0o700))?;
@@ -104,25 +104,22 @@ impl Preparing for Place {
     }
 }
 
-/// An I/O failure at start that no other failure names: the system's words.
-impl From<io::Error> for StartFailure {
-    fn from(error: io::Error) -> Self {
-        Self::Io(Detail(error.to_string()))
-    }
-}
-
-/// A start failure as the datom a process prints on standard error.
+/// A value read from its datom text, within a budget of the text's own length.
 #[cfg(feature = "datom")]
-pub trait Reporting {
-    fn datom(&self) -> String;
-}
-#[cfg(feature = "datom")]
-impl Reporting for StartFailure {
-    fn datom(&self) -> String {
-        use datom_codec::Datomizable;
-        use protos::{Protosizable, Textualizable};
-        self.datomize(Vec::new()).protosize().textualize()
-    }
+pub fn read_datom<T: datom_codec::Composing>(
+    text: String,
+) -> Result<T, Box<dyn std::error::Error>> {
+    use datom_codec::{Actualizing, Budget, Potential};
+    let steps = text.len().saturating_add(1);
+    let mut budget = Budget {
+        remaining: i64::try_from(steps)?,
+        reader: protos::ReaderBudget::try_from(steps).map_err(|error| format!("{error:?}"))?,
+        depth: 0,
+        maximum_depth: signal::MAXIMUM_SIGNAL_DEPTH as i64,
+    };
+    Ok(Potential::<T>::from(text)
+        .actualize(&mut budget)
+        .map_err(|error| format!("{error:?}"))?)
 }
 
 /// Get a kernel-generated identity without sharing state between places.

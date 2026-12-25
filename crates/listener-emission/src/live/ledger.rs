@@ -2,7 +2,7 @@
 //! rate. Text and failures survive a change of connection or of provider.
 use super::{CommitKind, Event, Failure, Heard, Hearing, Provider};
 use crate::{Count, First, Incomplete, SamplePosition, SampleSpan, SegmentResult};
-use listener_library::{SampleRate, Text};
+use listener_library::{ProviderId, SampleRate, Text};
 use std::collections::HashMap;
 
 enum Answer {
@@ -158,13 +158,13 @@ impl Ledger {
         if let Some(error) = interruption {
             return Err(error);
         }
-        let provider_id = match &self.spans[..] {
+        let provider_id_option = match &self.spans[..] {
             [
                 Span {
                     answer: Answer::Completed { id, .. },
                     ..
                 },
-            ] => Some(id.clone()),
+            ] => Some(ProviderId(id.clone())),
             _ => None,
         };
         let texts = self
@@ -175,9 +175,9 @@ impl Ledger {
                 _ => Err(Failure::LiveEventMalformed),
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Hearing::Whole(Heard {
-            text: texts.join(joiner),
-            provider_id,
+        Ok(Hearing::Heard(Heard {
+            text: Text(texts.join(joiner)),
+            provider_id_option,
         }))
     }
 }

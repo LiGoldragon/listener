@@ -2,26 +2,20 @@ Emission
 [ :listener_library:Program :listener_library:AudioLocation :listener_library:Backend
   :listener_library:Term :listener_library:Text :listener_library:ProviderId
   :listener_library:Failure :listener_library:Try :listener_library:JobId
-  :listener_library:LiveLocation :listener_library:SampleRate :listener_library:LiveFormat :listener_library:Segmenting :listener_library:Reopenings :listener_library:Stall
-  :listener_library:Delivery :listener_library:Failing :listener_library:ApplicationName
-  :listener_library:DesktopDeadline :listener_library:Detail ]
-[ Listen.{ Program LiveLocation LiveFormat Backend ⟦Term⟧ Segmenting Stall Reopenings Option<SamplePosition> }
-  Transcribe.{ Program AudioLocation Backend ⟦Term⟧ Segmenting Reopenings Option<SamplePosition> }
-  TranscribeSpan.{ Program SpanSource SampleSpan Backend ⟦Term⟧ Reopenings }
+  :listener_library:LiveLocation :listener_library:SampleRate :listener_library:LiveFormat
+  :listener_library:Segmenting :listener_library:Reopenings :listener_library:Stall
+  :listener_library:Failing :listener_library:DesktopDeadline :listener_library:Detail ]
+[ Hear.{ Program Sound Backend ⟦Term⟧ Segmenting Reopenings ⟦SegmentResult⟧ }
   Paste.{ Program Text DesktopDeadline } Copy.{ Program Text DesktopDeadline }
-  Notify.{ ApplicationName NoticeTitle.Text NoticeBody.Text DesktopDeadline } ]
-[ Listening.[ Heard.{ Text Option<ProviderId> } Partial.Incomplete Failure ]
-  Transcription.[ Heard.{ Text Option<ProviderId> } Partial.Incomplete Failure ]
-  SpanTranscription.[ Heard.{ Text Option<ProviderId> } Failure ]
-  Pasting.[ Pasted Failure ] Copying.[ Copied Failure ]
-  Notifying.[ Notified Failure ] ]
+  Notify.{ Notice DesktopDeadline } ]
+[ Hearing.[ Heard.{ Text Option<ProviderId> } Partial.Incomplete Failure ]
+  Pasting.[ Pasted Failure ] Copying.[ Copied Failure ] Notifying.[ Notified Failure ] ]
 [ First.Integer SamplePosition.{ SampleRate First }
   SampleSpan.{ SampleRate First Count.Integer }
-  SpanSource.[ Live.{ LiveLocation LiveFormat } Kept.AudioLocation ]
+  Sound.[ Live.{ LiveLocation LiveFormat Stall } Kept.AudioLocation ]
   SegmentResult.[ Completed.Text Missing.SampleSpan Remaining.SamplePosition ]
   Incomplete.{ Failure ⟦SegmentResult⟧ }
-  Notice.[ BackendFailed.Try Exhausted.JobId Copied.JobId
-    DeliveryFailed.{ JobId Delivery Failing }
-    RecordingInterrupted.{ JobId InterruptionCause } ]
+  Notice.[ BackendFailed.Try Exhausted Copied PasteFailed.Failing CopyFailed.Failing
+    RecordingInterrupted.InterruptionCause ]
   InterruptionCause.[ MicrophoneLost Unwritable Gap ]
   WatchLoss.[ WatchUnarmed.{ JobId Detail } WatchUnread.{ JobId Detail } ] ]

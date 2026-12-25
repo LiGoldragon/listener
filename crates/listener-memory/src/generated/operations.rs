@@ -234,7 +234,6 @@ pub struct Deliverable_Data {
     pub paste_program: listener_library::PasteProgram,
     pub copy_program: listener_library::CopyProgram,
     pub desktop_deadline: listener_library::DesktopDeadline,
-    pub wording: listener_library::Wording,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -280,7 +279,7 @@ pub enum Applying {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(3496903425031151949i64),
+    ::signal::ContractDigest(9006881078152541133i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

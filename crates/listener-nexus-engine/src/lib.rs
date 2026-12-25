@@ -1,17 +1,13 @@
-//! Listener's typed runtime. Its words are the Wording it keeps; what it
-//! cannot start for is a typed `StartFailure`, which its `main` prints as a
-//! datom.
+//! The Listener's Nexus: what it keeps, and what it has its translator do.
 #![forbid(unsafe_code)]
 mod effects;
 mod journal;
 mod owner;
-mod readiness;
 mod serving;
 
 use effects::Effects;
-use listener_library::Detail;
 use listener_memory::{CreatingMemory, MemoryDefinition, OpeningMemory};
-use listener_place::{Preparing, STORE_FILE, StartFailure, Startup};
+use listener_place::{Preparing, STORE_FILE, Startup};
 use listener_wire::ListenerNexus;
 use nexus::Capacity;
 use nexus_exchange::ValidAdmission;
@@ -20,21 +16,18 @@ use nexus_serving::{
     NexusBootstrap, PublicConnection,
 };
 use owner::{Owner, Running};
-use readiness::TranslatorWatch;
+use rustix::{net::sockopt::socket_peercred, process::geteuid};
 use serving::{Bounds, Dispatcher};
+use shared_translator::ProcessId;
 use signal::{Capacious, FrameCapacity};
-use std::{os::unix::fs::DirBuilderExt, os::unix::net::UnixStream, path::Path, sync::Arc};
+use std::{
+    error::Error,
+    os::unix::{fs::DirBuilderExt, net::UnixStream},
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
 use tokio::sync::{Mutex, mpsc};
-
-/// A refusal of the store, as the failure to start it is.
-pub(crate) trait Refusing {
-    fn refused(self) -> StartFailure;
-}
-impl Refusing for listener_memory::Error {
-    fn refused(self) -> StartFailure {
-        StartFailure::StoreRefused(Detail(format!("{self:?}")))
-    }
-}
 
 pub trait StartingNexus {
     /// Starts the Nexus the pair launcher bootstrapped: its place, its admission
@@ -42,21 +35,17 @@ pub trait StartingNexus {
     fn start(
         self,
         bootstrap: NexusBootstrap,
-    ) -> impl std::future::Future<Output = Result<(), StartFailure>> + Send;
+    ) -> impl Future<Output = Result<(), Box<dyn Error + Send + Sync>>> + Send;
 }
 impl StartingNexus for Startup {
-    async fn start(self, bootstrap: NexusBootstrap) -> Result<(), StartFailure> {
+    async fn start(self, bootstrap: NexusBootstrap) -> Result<(), Box<dyn Error + Send + Sync>> {
         let place = bootstrap.place.clone();
         let backlog = match &self {
             Self::Create(create) => &create.publication_capacity,
             Self::Open(capacity) => capacity,
         };
-        if usize::try_from(backlog.0).ok().is_none_or(|size| size == 0) {
-            return Err(StartFailure::StartupUnreadable);
-        }
         let capacity = Capacity(backlog.0);
-        let admission = ValidAdmission::try_from(&bootstrap.admission)
-            .map_err(|message| StartFailure::AdmissionInvalid(Detail(message.to_owned())))?;
+        let admission = ValidAdmission::try_from(&bootstrap.admission)?;
         place.prepare()?;
         let definition = MemoryDefinition {
             path: Path::new(&place.state.0).join(STORE_FILE),
@@ -67,11 +56,9 @@ impl StartingNexus for Startup {
                     .recursive(true)
                     .mode(0o700)
                     .create(&place.state.0)?;
-                definition
-                    .create(create.configuration)
-                    .map_err(Refusing::refused)?
+                definition.create(create.configuration)?
             }
-            Startup::Open(_) => definition.open().map_err(Refusing::refused)?,
+            Startup::Open(_) => definition.open()?,
         };
         let translator = bootstrap.peer_identity.process_id;
         let listeners = Arc::new(Listeners::<ListenerNexus>::bind(
@@ -82,9 +69,12 @@ impl StartingNexus for Startup {
         listeners.publish_public(listeners.stage_public()?);
         // Nothing begins before the paired translator listens: recovery would
         // otherwise claim a delivery and send emissions no translator takes.
-        TranslatorWatch::arm(&listeners.paths().translator, translator)?
-            .listening()
-            .await?;
+        listening(
+            &listeners.paths().translator,
+            translator,
+            admission.retry_delay,
+        )
+        .await;
         let (failed, mut failure) = mpsc::unbounded_channel();
         let effects = Effects {
             emission: Arc::new(EmissionLane::from(listeners.paths().translator.clone())),
@@ -120,7 +110,7 @@ impl StartingNexus for Startup {
                         ));
                     }
                     Err(error) => {
-                        let _ = meta_failed.send(StartFailure::from(error));
+                        let _ = meta_failed.send(error);
                         return;
                     }
                 }
@@ -138,35 +128,32 @@ impl StartingNexus for Startup {
                         ));
                     }
                     Err(error) => {
-                        let _ = failed.send(StartFailure::from(error));
+                        let _ = failed.send(error);
                         return;
                     }
                 }
             }
         });
         tokio::select! {
-            Some(error) = failure.recv() => Err(error),
+            Some(error) = failure.recv() => Err(error.into()),
             () = owner.run(recovery, inbox) => Ok(()),
         }
+    }
+}
+
+/// Ends when the paired translator listens at its socket, as the kernel names
+/// the process that does.
+async fn listening(socket: &Path, translator: ProcessId, retry_delay: Duration) {
+    while !UnixStream::connect(socket)
+        .and_then(|stream| Ok(socket_peercred(&stream)?))
+        .is_ok_and(|peer| i64::from(peer.pid.as_raw_nonzero().get()) == translator.0)
+    {
+        tokio::time::sleep(retry_delay).await;
     }
 }
 
 /// Whether the peer connected to a meta stream is this Nexus's own user, as the
 /// kernel records it at connect; any other peer's stream is closed unserved.
 fn stream_is_own(stream: &UnixStream) -> bool {
-    match rustix::net::sockopt::socket_peercred(stream) {
-        Ok(peer) => peer.uid == rustix::process::geteuid(),
-        Err(error) => {
-            report(&StartFailure::PeerCredentialsUnreadable(Detail(
-                error.to_string(),
-            )));
-            false
-        }
-    }
-}
-
-/// A failure printed on standard error as its datom.
-pub fn report(failure: &StartFailure) {
-    use listener_place::Reporting;
-    eprintln!("{}", failure.datom());
+    socket_peercred(stream).is_ok_and(|peer| peer.uid == geteuid())
 }

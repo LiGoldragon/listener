@@ -6,23 +6,6 @@
 #[allow(clippy::large_enum_variant)]
 #[path = "generated/operations.rs"]
 pub mod operations;
-// 1.1.0's `OpusFrameDuration` arms all end in `Milliseconds`; the frozen names stay.
-#[allow(clippy::enum_variant_names)]
-#[path = "generated/previous.rs"]
-mod previous;
-// 1.2's store types, frozen; what 1.2 kept as 1.1.0 did is 1.1.0's.
-#[path = "generated/previous_1_2.rs"]
-mod previous_1_2;
-// 1.3's store types, frozen: the recording settings before the level interval.
-#[path = "generated/previous_1_3.rs"]
-mod previous_1_3;
-// 1.4's store types, frozen: the failures, wording and configuration before
-// the nothing-heard failure and the retranscription delivery.
-#[path = "generated/previous_1_4.rs"]
-mod previous_1_4;
-// 1.5's store types, frozen: format 4 before the job snapshot field.
-#[path = "generated/previous_1_5.rs"]
-mod previous_1_5;
 #[path = "generated/state.rs"]
 pub mod state;
 mod store;
@@ -36,19 +19,12 @@ pub use store::{Memory, MemoryDefinition};
 #[derive(Debug)]
 pub enum Error {
     Storage(matrix_engine::Error),
-    Kernel(matrix_engine::StorageKernelError),
     File(std::io::Error),
     MissingStore,
     StoreAlreadyExists,
     StoreNotRegular,
     /// Another open or create holds the store's directory.
     StoreHeld,
-    /// An open was refused for `open`, and removing the copy it left refused
-    /// for `cleanup`.
-    CleanupFailed {
-        open: Box<Error>,
-        cleanup: std::io::Error,
-    },
     Poisoned,
     MissingRecord,
     MissingIdentity,
@@ -57,28 +33,12 @@ pub enum Error {
     WrongState(JobId),
     InvalidConfiguration,
     UnknownBackend(listener_library::BackendName),
-    /// The words 1.2.0 showed, frozen beside the upgrade, did not decode.
-    WordingUnreadable,
-    /// The level interval an upgraded store takes, frozen beside the upgrade,
-    /// did not decode.
-    LevelUnreadable,
-    /// The retranscription delivery an upgraded store takes, frozen beside the
-    /// upgrade, did not decode.
-    RetranscriptionUnreadable,
-    /// The words of nothing heard an upgraded store takes, frozen beside the
-    /// upgrade, did not decode.
-    NothingHeardUnreadable,
-    /// The engine could not carry the 1.2, 1.3 or 1.4 record into this format.
+    /// The engine could not carry the stored record into this format.
     UpgradeFailed(matrix_engine::StorageFailure),
 }
 impl From<matrix_engine::Error> for Error {
     fn from(error: matrix_engine::Error) -> Self {
         Self::Storage(error)
-    }
-}
-impl From<matrix_engine::StorageKernelError> for Error {
-    fn from(error: matrix_engine::StorageKernelError) -> Self {
-        Self::Kernel(error)
     }
 }
 impl From<std::io::Error> for Error {

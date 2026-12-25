@@ -1,13 +1,12 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
-    ValidatingConfiguration, ViewingJob, operations, previous_1_2, previous_1_3, previous_1_4,
-    previous_1_5, state,
+    ValidatingConfiguration, ViewingJob, operations, state,
 };
 use listener_library::Configuration;
 use matrix_engine::{
-    Decision, Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
+    Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
     MatrixVersion, QueryPlan, RecordKey, SchemaHash, SchemaVersion, TableDescriptor, TableName,
-    TableReference, UpgradeFrom, UpgradeOutcome,
+    TableReference, UpgradeOutcome,
 };
 use signal_listener::JobChange;
 use std::{
@@ -18,9 +17,9 @@ use std::{
     sync::Mutex,
 };
 
-mod upgrade;
+mod previous;
 
-/// The kernel schema the 1.1.0 file already holds. The kernel cannot restamp
+/// The kernel schema the file has held since 1.1.0. The kernel cannot restamp
 /// it, so it stays 2 for good; the state evolves by its family instead.
 const SCHEMA_VERSION: SchemaVersion = SchemaVersion::new(2);
 /// The table the state family lives in, named when it was first kept; each
@@ -36,162 +35,29 @@ impl EngineRecord for state::Record {
     }
 }
 
-/// A frozen datom that did not decode is the error that names it.
-impl From<&upgrade::Unreadable> for Error {
-    fn from(unreadable: &upgrade::Unreadable) -> Self {
-        match unreadable {
-            upgrade::Unreadable::Wording => Self::WordingUnreadable,
-            upgrade::Unreadable::Level => Self::LevelUnreadable,
-            upgrade::Unreadable::Retranscription => Self::RetranscriptionUnreadable,
-            upgrade::Unreadable::NothingHeard => Self::NothingHeardUnreadable,
-        }
-    }
-}
-
-/// A family names itself once, so it is declared and registered alike.
-trait Familial: Sized {
-    fn descriptor() -> TableDescriptor<Self>;
-}
-
-/// The record since 1.6.0: active jobs also retain their effective settings.
+/// The record since 1.8.0: no words, and no budget for reading text.
 impl MatrixDefinition for state::Record {
     fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(5)
+        MatrixVersion::new(6)
     }
 
     fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v5")
+        SchemaHash::for_label("listener-state-v6")
     }
 }
 
-/// The record 1.5.x kept (format 4), frozen before job snapshots.
-impl MatrixDefinition for previous_1_5::Record {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(4)
-    }
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v4")
-    }
+/// The state family, with the format before it, which an open upgrades.
+fn descriptor() -> TableDescriptor<state::Record> {
+    TableDescriptor::new(
+        STATE_TABLE,
+        FamilyName::new(STATE_FAMILY),
+        state::Record::schema_hash(),
+    )
+    .with_predecessor::<previous::Record>()
 }
 
-/// The record 1.4.x kept: the level interval in each recording settings, and
-/// no nothing-heard failure and no retranscription delivery.
-impl MatrixDefinition for previous_1_4::Record {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(3)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v3")
-    }
-}
-
-/// The record 1.3.x kept: typed failures and the Wording in its configuration,
-/// and no level interval.
-impl MatrixDefinition for previous_1_3::Record {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(2)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v2")
-    }
-}
-
-/// The record 1.2.x kept: failures as prose, and no Wording.
-impl MatrixDefinition for previous_1_2::Record {
-    fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(1)
-    }
-
-    fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v1")
-    }
-}
-
-/// Format 4 gains snapshots for active jobs; settled jobs remain unsnapshotted.
-impl UpgradeFrom<previous_1_5::Record> for state::Record {
-    type Refusal = upgrade::Unreadable;
-    fn upgrade_from(before: previous_1_5::Record) -> Decision<Self, Self::Refusal> {
-        Decision::Ready(before.snapshotted())
-    }
-}
-
-/// Every value kept, the configuration with the retranscription delivery and
-/// its Wording with the nothing-heard words 1.4 did not keep. Refused, the 1.4
-/// record stands as it was.
-impl UpgradeFrom<previous_1_4::Record> for state::Record {
-    type Refusal = upgrade::Unreadable;
-
-    fn upgrade_from(before: previous_1_4::Record) -> Decision<Self, Self::Refusal> {
-        use upgrade::Completing as _;
-        match upgrade::additions_1_5() {
-            Ok(additions) => Decision::Ready(before.completed(additions)),
-            Err(unreadable) => Decision::Refused(unreadable),
-        }
-    }
-}
-
-/// Every value kept, each recording settings with the level interval 1.3 did
-/// not keep, and the two values 1.4 did not keep. Refused, the 1.3 record
-/// stands as it was.
-impl UpgradeFrom<previous_1_3::Record> for state::Record {
-    type Refusal = upgrade::Unreadable;
-
-    fn upgrade_from(before: previous_1_3::Record) -> Decision<Self, Self::Refusal> {
-        use upgrade::{Completing as _, Leveling as _};
-        match (upgrade::level_1_4(), upgrade::additions_1_5()) {
-            (Ok(level_interval), Ok(additions)) => {
-                Decision::Ready(before.leveled(level_interval).completed(additions))
-            }
-            (Err(unreadable), _) | (_, Err(unreadable)) => Decision::Refused(unreadable),
-        }
-    }
-}
-
-/// Every value kept, each prose failure as `Described`; the Wording is the
-/// words 1.2.0 showed, each recording settings takes the level interval, and
-/// the two values 1.4 did not keep are given. Refused, the 1.2 record stands
-/// as it was.
-impl UpgradeFrom<previous_1_2::Record> for state::Record {
-    type Refusal = upgrade::Unreadable;
-
-    fn upgrade_from(before: previous_1_2::Record) -> Decision<Self, Self::Refusal> {
-        use upgrade::{Completing as _, Rewording as _};
-        match (
-            upgrade::wording_1_2(),
-            upgrade::level_1_4(),
-            upgrade::additions_1_5(),
-        ) {
-            (Ok(wording), Ok(level_interval), Ok(additions)) => Decision::Ready(
-                before
-                    .reworded(wording, level_interval)
-                    .completed(additions),
-            ),
-            (Err(unreadable), _, _) | (_, Err(unreadable), _) | (_, _, Err(unreadable)) => {
-                Decision::Refused(unreadable)
-            }
-        }
-    }
-}
-
-impl Familial for state::Record {
-    fn descriptor() -> TableDescriptor<Self> {
-        TableDescriptor::new(
-            STATE_TABLE,
-            FamilyName::new(STATE_FAMILY),
-            Self::schema_hash(),
-        )
-        .with_predecessor::<previous_1_5::Record>()
-        .with_predecessor::<previous_1_4::Record>()
-        .with_predecessor::<previous_1_3::Record>()
-        .with_predecessor::<previous_1_2::Record>()
-    }
-}
-
-/// Component-owned database identity: the path of the Matrix file,
-/// `listener.matrix`. A 1.5, 1.4, 1.3 or 1.2 record in it, or a 1.1.0 store, `listener.memory`
-/// beside it, is upgraded when this is opened.
+/// Component-owned database identity: the path of the Matrix file. A record of
+/// the format before this one is upgraded when it is opened.
 pub struct MemoryDefinition {
     pub path: PathBuf,
 }
@@ -208,28 +74,25 @@ struct Storage {
 /// as long as this is held: the open or create that holds it is the only one
 /// that may create, copy or remove the store's files.
 struct Held {
-    directory: File,
+    _directory: File,
 }
 
 trait Holding: Sized {
     /// Takes the lock on `parent`; a lock already held refuses with
     /// [`Error::StoreHeld`].
     fn on(parent: &Path) -> Result<Self, Error>;
-    fn sync(&self) -> Result<(), std::io::Error>;
 }
 
 impl Holding for Held {
     fn on(parent: &Path) -> Result<Self, Error> {
         let directory = File::open(parent)?;
         match directory.try_lock() {
-            Ok(()) => Ok(Self { directory }),
+            Ok(()) => Ok(Self {
+                _directory: directory,
+            }),
             Err(TryLockError::WouldBlock) => Err(Error::StoreHeld),
             Err(TryLockError::Error(error)) => Err(error.into()),
         }
-    }
-
-    fn sync(&self) -> Result<(), std::io::Error> {
-        self.directory.sync_all()
     }
 }
 
@@ -244,31 +107,13 @@ trait Opening: Sized {
 }
 
 impl Opening for Opened {
-    /// The state family registered, an older record upgraded across the
-    /// direct edge indicated by its stored identity.
     fn at(path: &Path) -> Result<Self, Error> {
-        let mut engine = Engine::open(
-            EngineOpen::new(path, SCHEMA_VERSION).with_family(&state::Record::descriptor()),
-        )?;
-        let stored = engine
-            .catalog()
-            .family_identity(&STATE_TABLE)
-            .map(|identity| identity.schema_hash());
-        let outcome = if stored == Some(previous_1_2::Record::schema_hash()) {
-            engine.upgrade_table::<previous_1_2::Record, _>(state::Record::descriptor())
-        } else if stored == Some(previous_1_3::Record::schema_hash()) {
-            engine.upgrade_table::<previous_1_3::Record, _>(state::Record::descriptor())
-        } else if stored == Some(previous_1_5::Record::schema_hash()) {
-            engine.upgrade_table::<previous_1_5::Record, _>(state::Record::descriptor())
-        } else {
-            engine.upgrade_table::<previous_1_4::Record, _>(state::Record::descriptor())
-        };
-        let table = match outcome {
+        let mut engine =
+            Engine::open(EngineOpen::new(path, SCHEMA_VERSION).with_family(&descriptor()))?;
+        let table = match engine.upgrade_table::<previous::Record, _>(descriptor()) {
             UpgradeOutcome::Upgraded(receipt) => receipt.table(),
             UpgradeOutcome::AlreadyCurrent(table) => table,
-            UpgradeOutcome::Refused(refusal) => {
-                return Err(refusal.reason().into());
-            }
+            UpgradeOutcome::Refused(refusal) => match *refusal.reason() {},
             UpgradeOutcome::Failed(failure) => return Err(Error::UpgradeFailed(failure)),
         };
         Ok(Self { engine, table })
@@ -303,35 +148,6 @@ impl Asserting for Opened {
         let commit = self.engine.begin_atomic_commit().assert(self.table, record);
         self.engine.commit_atomic(commit)?;
         Ok(())
-    }
-}
-
-trait Importing {
-    /// The row 1.1.0 kept in the kernel table the engine copied, upgraded.
-    fn legacy(&self) -> Result<Option<state::Record>, Error>;
-}
-
-impl Importing for Opened {
-    /// Through 1.2's types, then into the current ones with the words 1.2.0
-    /// showed, the level interval an upgraded store takes, and the two values
-    /// 1.4 did not keep.
-    fn legacy(&self) -> Result<Option<state::Record>, Error> {
-        use upgrade::{Advancing as _, Completing as _, Rewording as _};
-        let Some(row) = self
-            .engine
-            .storage_reader()
-            .read(|transaction| upgrade::LEGACY.get(transaction, upgrade::LEGACY_KEY))?
-        else {
-            return Ok(None);
-        };
-        let wording = upgrade::wording_1_2().map_err(|unreadable| Error::from(&unreadable))?;
-        let level_interval = upgrade::level_1_4().map_err(|unreadable| Error::from(&unreadable))?;
-        let additions = upgrade::additions_1_5().map_err(|unreadable| Error::from(&unreadable))?;
-        Ok(Some(
-            row.advance()
-                .reworded(wording, level_interval)
-                .completed(additions),
-        ))
     }
 }
 
@@ -376,18 +192,6 @@ impl StagingMemory for StagedMemory {
     }
 }
 
-/// The file 1.1.0 wrote beside a Matrix file, `listener.memory` for
-/// `listener.matrix`.
-trait Legacy {
-    fn legacy_path(&self) -> PathBuf;
-}
-
-impl Legacy for MemoryDefinition {
-    fn legacy_path(&self) -> PathBuf {
-        self.path.with_extension("memory")
-    }
-}
-
 impl MemoryDefinition {
     /// The directory the store lives in.
     fn parent(&self) -> Result<&Path, Error> {
@@ -404,13 +208,10 @@ impl CreatingMemory for MemoryDefinition {
         let parent = self.parent()?.to_owned();
         fs::create_dir_all(&parent)?;
         let held = Held::on(&parent)?;
-        // A 1.1.0 store beside the destination is a store that exists.
-        for path in [&self.path, &self.legacy_path()] {
-            match fs::symlink_metadata(path) {
-                Ok(_) => return Err(Error::StoreAlreadyExists),
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
-            }
+        match fs::symlink_metadata(&self.path) {
+            Ok(_) => return Err(Error::StoreAlreadyExists),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
         let name = self.path.file_name().ok_or(Error::StoreNotRegular)?;
         let stage = StagedMemory::stage(&parent, name)?;
@@ -445,68 +246,23 @@ impl MemoryDefinition {
     fn open_held(self, held: Held) -> Result<Memory, Error> {
         // The component owns this path. The engine's open creates what is
         // missing, so this check is not an atomic guard against external unlink.
-        // A store only 1.1.0 wrote is `listener.memory`: the engine copies it
-        // to this path.
-        let legacy_path = self.legacy_path();
-        let matrix_present = match fs::symlink_metadata(&self.path) {
-            Ok(metadata) if metadata.is_file() => true,
+        match fs::symlink_metadata(&self.path) {
+            Ok(metadata) if metadata.is_file() => {}
             Ok(_) => return Err(Error::StoreNotRegular),
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                match fs::symlink_metadata(&legacy_path) {
-                    Ok(metadata) if metadata.is_file() => false,
-                    Ok(_) => return Err(Error::StoreNotRegular),
-                    Err(error) if error.kind() == ErrorKind::NotFound => {
-                        return Err(Error::MissingStore);
-                    }
-                    Err(error) => return Err(error.into()),
-                }
-            }
+            Err(error) if error.kind() == ErrorKind::NotFound => return Err(Error::MissingStore),
             Err(error) => return Err(error.into()),
-        };
-        match self.opened() {
-            Ok(opened) => Ok(Memory {
-                storage: Mutex::new(Storage {
-                    opened,
-                    path: self.path,
-                }),
-                _held: held,
-            }),
-            Err(error) if matrix_present => Err(error),
-            Err(error) => Err(self.withdrawn(&held, error)),
         }
-    }
-
-    /// A refused open leaves the copy the engine made, and the engine never
-    /// copies again: the copy is taken away, so that the 1.1.0 file is read
-    /// afresh by the next open. The path was absent when the lock was taken
-    /// and the lock is still held, so any file there is the engine's copy for
-    /// this open. A copy never made is nothing to remove; any other failure to
-    /// remove it is returned with the refusal that caused it.
-    fn withdrawn(&self, held: &Held, refusal: Error) -> Error {
-        let cleaned = match fs::remove_file(&self.path) {
-            Ok(()) => held.sync(),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
-        };
-        match cleaned {
-            Ok(()) => refusal,
-            Err(cleanup) => Error::CleanupFailed {
-                open: Box::new(refusal),
-                cleanup,
-            },
-        }
-    }
-
-    /// The engine at the path, holding the state record: the engine's own
-    /// record when it has one, otherwise the 1.1.0 row, asserted once.
-    fn opened(&self) -> Result<Opened, Error> {
         let opened = Opened::at(&self.path)?;
         if opened.state()?.is_none() {
-            let record = opened.legacy()?.ok_or(Error::MissingRecord)?;
-            record.configuration.validate()?;
-            opened.assert(record)?;
+            return Err(Error::MissingRecord);
         }
-        Ok(opened)
+        Ok(Memory {
+            storage: Mutex::new(Storage {
+                opened,
+                path: self.path,
+            }),
+            _held: held,
+        })
     }
 }
 
