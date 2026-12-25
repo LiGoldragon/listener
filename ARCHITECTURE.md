@@ -24,7 +24,7 @@ press need not wait for its audio to finish syncing or for text to arrive.
 
 ## Hearing
 
-The walk starts at Began. A streaming backend reads the growing job stream
+The walk starts at Begun. A streaming backend reads the growing job stream
 from its beginning. A file backend waits for the Opus file to close. Failure
 advances to the next entry in the job's order. Recovery and Retranscribe
 feed the kept Opus file to the chosen backend; stale raw files are not input.
@@ -43,7 +43,7 @@ handed).
 Each output file has its own ordered writer. A delayed Opus page sync does
 not stop the microphone callback or the live writer. Each page can request a
 sync; several requests may become durable together, and buffered audio can
-grow while storage is slow. Began waits for capture and durable Opus headers,
+grow while storage is slow. Begun waits for capture and durable Opus headers,
 not for the hearing walk. If the Nexus cannot prepare that walk, it keeps
 recording and marks the job Failed once its audio is whole.
 

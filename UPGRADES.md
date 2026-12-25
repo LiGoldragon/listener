@@ -1,6 +1,6 @@
 # Upgrades
 
-## 1.8.1 — Listener on the new Ethos
+## 1.9.0 — Listener on the new Ethos
 
 Deploy the Nexus, Translator, clients and words file together. The paired
 greetings change with listener-library 0.9.0 and the ordinary and meta
