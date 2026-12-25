@@ -188,7 +188,7 @@ pub enum Admitting {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Sealing {
-    Running(listener_library::JobId),
+    JobId(listener_library::JobId),
     Idle,
 }
 #[rustfmt::skip]
@@ -198,7 +198,7 @@ pub enum Sealing {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Dropping {
-    Dropped(listener_library::JobId),
+    JobId(listener_library::JobId),
     NothingRecording,
 }
 #[rustfmt::skip]
@@ -208,7 +208,7 @@ pub enum Dropping {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Interrupting {
-    Interrupted(listener_library::JobId),
+    JobId(listener_library::JobId),
     NothingRecording,
 }
 #[rustfmt::skip]
@@ -218,10 +218,10 @@ pub enum Interrupting {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Requeueing {
-    Requeued(listener_library::JobId),
+    JobId(listener_library::JobId),
     NoSuchJob(signal_listener::NoSuchJob),
     NoAudio(signal_listener::NoAudio),
-    InProgress(listener_library::JobState),
+    JobState(listener_library::JobState),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -273,13 +273,13 @@ pub enum Finding {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Applying {
-    Applied(meta_signal_listener::Set),
+    Set(meta_signal_listener::Set),
     UnknownBackend(listener_library::UnknownBackend),
     InvalidValue,
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(9006881078152541133i64),
+    ::signal::ContractDigest(-1830292419772718903i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

@@ -212,7 +212,7 @@ impl Service<'_> {
         let session = self.open(segment::chunk_samples(self.streaming)?).await?;
         match session.finish(Some((0, samples)), "").await? {
             Hearing::Heard(heard) => Ok(heard),
-            Hearing::Partial(partial) => Err(partial.failure),
+            Hearing::Incomplete(partial) => Err(partial.failure),
             Hearing::Failure(failure) => Err(failure),
         }
     }

@@ -15,4 +15,4 @@ Matrix
     Option<JobSettings> }
   JobSettings.{ ⟦Backend⟧ ⟦Term⟧ Segmenting Stall Reopenings SecretProgram Sequence
     PasteProgram CopyProgram DesktopDeadline }
-  Audio.[ Kept.Directory Erased ] ]
+  Audio.[ Directory Erased ] ]

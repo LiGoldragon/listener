@@ -54,7 +54,7 @@ The clients `listener` and `listener-meta` take exactly one datom and send it to
 
 A call carries its caller, the user the Translator saw on its socket. The Nexus answers a call only when its caller is the user the Nexus runs as.
 
-- `listener 'Begin'` begins a recording when none is recording, and answers `Begun.Began.<job>`; while a job records it answers `Begun.Unchanged` and changes nothing. `listener 'End'` releases the recording job immediately and answers `Ended.Ended.<job>`, the job being heard as before, or answers `Ended.Unchanged` when nothing is recording. `BeginCustom.Options` begins like `Begin`, with the delivery and the backends it names for this job, and answers `CustomBegun`. A stream-capable job starts hearing as soon as its microphone is taken; a file-only job waits for its Opus file to close. `listener 'Levels'` opens a stream of the microphone's level: `Level.Opened.<n>` carries the newest level (0 before any recording), `Level.Changed.<n>` follows every level interval while a capture runs, and `Level.Lagged.<n>` replaces the view after a reader fell behind. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds. `listener 'Subscribe'` opens on the retained non-Delivered jobs. `Subscribed.Changed` updates that view; `Subscribed.Lagged` replaces it with a full snapshot. The meta subscription follows the same framing for settings. The one public socket carries both streams.
+- `listener 'Begin'` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and changes nothing. `listener 'End'` releases the recording job immediately and answers `Ended.JobId.<job>`, the job being heard as before, or answers `Ended.Unchanged` when nothing is recording. `BeginCustom.Options` begins like `Begin`, with the delivery and the backends it names for this job, and answers `CustomBegun`. A stream-capable job starts hearing as soon as its microphone is taken; a file-only job waits for its Opus file to close. `listener 'Levels'` opens a stream of the microphone's level: `Level.Opened.<n>` carries the newest level (0 before any recording), `Level.Changed.<n>` follows every level interval while a capture runs, and `Level.Lagged.<n>` replaces the view after a reader fell behind. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds. `listener 'Subscribe'` opens on the retained non-Delivered jobs. `Subscribed.Changed` updates that view; `Subscribed.Lagged` replaces it with a full snapshot. The meta subscription follows the same framing for settings. The one public socket carries both streams.
 
 Memory is the Matrix `<State>/listener.matrix` (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 6 (schema `listener-state-v6`). A record of format 5, which Listener 1.6 and 1.7 wrote, is upgraded on open; every job and setting is kept, and the words and the text budget it held go. An older store is opened once by Listener 1.6.1, which brings it to format 5. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently. Existing stores from the legacy Listener are outside this format.
 
@@ -66,10 +66,10 @@ The initial configuration is the `Configuration` from `listener-library` at the 
 {
   [ { fixture OpenAiTranscription http://127.0.0.1:8123 fixture-model fixture-key en «Transcribe all words exactly as heard.» 20 } ]
   [ fixture ]
-  Pasted Copied AsRecorded Forever Forever [ Listener ] 32 Named.fixture.monitor 50
+  Pasted Copied AsRecorded Forever Forever [ Listener ] 32 SourceName.fixture.monitor 50
   /example/paste /example/copy /example/read-key /example/state/audio
   /example/state/live { -50 600 30 « » } 5 3 2 5
-  { Named.«unix:/example/runtime/pulse.sock» Listener 48000 Mono
+  { AudioServerAddress.unix:/example/runtime/pulse.sock Listener 48000 Mono
     3840 15360 8 TwentyMilliseconds Voice Variable 5 Voice Automatic
     Disabled Disabled 0 2 SyncEachPage Interrupt 50 }
 }
@@ -81,7 +81,7 @@ The recording settings above, in order, are Pulse server and application name, s
 
 Every word a notification shows is in one datom file, which the Translator is started with; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/ethos/words.ethos` its type. It holds the application name, and for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed and a recording that was interrupted each have one sentence for each cause. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
 
-Set backends and their order separately using `listener-meta 'Configure.Backend.{ ... }'` and `listener-meta 'Configure.Order.[ ... ]'`. Terms use `Configure.AddTerm.Term` and `Configure.RemoveTerm.Term` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.Named.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
+Set backends and their order separately using `listener-meta 'Configure.Backend.{ ... }'` and `listener-meta 'Configure.Order.[ ... ]'`. Terms use `Configure.Term.<term>` and `Configure.RemoveTerm.<term>` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.SourceName.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
 
 Valid settings changes are accepted while a job is running. A dictation takes its
 capture, hearing and delivery settings when it is admitted, even
@@ -104,9 +104,9 @@ OpenAI transcription posts multipart audio, model, language, prompt and `respons
 Start with an ordered set of backends. This example uses realtime first, then the configured file backend. The model, service address, secret entry, language, instruction and timeout are backend settings, not defaults.
 
 ```datom
-Configure.Backend.{ realtime OpenAiRealtimeTranscription.{ 24000 100 100 } «wss://api.openai.com/v1/realtime?intent=transcription» gpt-live-transcribe «openai/api-key» en «Write what I say, including every hesitation and restart.» 30 }
+Configure.Backend.{ realtime OpenAiRealtimeTranscription.{ 24000 100 100 } «wss://api.openai.com/v1/realtime?intent=transcription» gpt-live-transcribe openai/api-key en «Write what I say, including every hesitation and restart.» 30 }
 Configure.Order.[ realtime fixture ]
-Configure.LiveDirectory.«/example/state/live»
+Configure.LiveDirectory./example/state/live
 Configure.Segmenting.{ -50 600 30 « » }
 Configure.Stall.5
 Configure.Reopenings.3

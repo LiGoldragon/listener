@@ -1,5 +1,20 @@
 # Upgrades
 
+## 1.8.1 — Listener on the new Ethos
+
+Deploy the Nexus, Translator, clients and words file together. The paired
+greetings change with listener-library 0.9.0 and the ordinary and meta
+contracts at 2.0.0. Update wrappers that read `Begun.Began` or `Ended.Ended`
+to read `Begun.JobId` or `Ended.JobId`; `Ended.Unchanged` stays. Use
+`Configure.Term` and the new Pulse source and server heads. Write bare
+strings where the new Codec requires them, including the pair place and
+any initial configuration.
+
+The internal renamed variants keep their positions and payload layouts.
+Matrix format 6 is unchanged. A deployment still on 1.6 or 1.7 goes through
+the existing format-5 upgrade on open; keep a sealed predecessor for
+rollback, and start the new translator with its words file.
+
 ## 1.8.0: the words leave the Nexus; Matrix format 6
 
 Every word a notification shows is in one datom file, which the translator is

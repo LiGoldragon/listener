@@ -73,7 +73,7 @@ pub async fn pcm16(
                 output_rate,
             )
         }
-        Sound::Kept(location) => {
+        Sound::AudioLocation(location) => {
             let mut replay = crate::opus::open(location.audio_path()).await?;
             let format = replay.format.clone();
             let input_rate = positive_rate(&format.sample_rate)?;

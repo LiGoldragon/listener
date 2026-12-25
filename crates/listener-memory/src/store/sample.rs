@@ -25,7 +25,7 @@ pub(super) fn configuration() -> current::Configuration {
         text_kept: current::TextKept(current::Retention::Forever),
         term_vector: vec![current::Term("Listener".into())],
         kilobits: current::Kilobits(24),
-        source: current::Source::Named(current::SourceName("fixture.monitor".into())),
+        source: current::Source::SourceName(current::SourceName("fixture.monitor".into())),
         history_length: current::HistoryLength(20),
         paste_program: current::PasteProgram(current::Program("/p".into())),
         copy_program: current::CopyProgram(current::Program("/c".into())),

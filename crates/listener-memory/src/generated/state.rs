@@ -78,6 +78,6 @@ pub struct JobSettings {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Audio {
-    Kept(listener_library::Directory),
+    Directory(listener_library::Directory),
     Erased,
 }

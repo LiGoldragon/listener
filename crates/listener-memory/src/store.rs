@@ -310,9 +310,7 @@ impl ExecutingMemory for Memory {
                 )
                 .collect(),
             set_option: match &output {
-                operations::Output::Applying(operations::Applying::Applied(set)) => {
-                    Some(set.clone())
-                }
+                operations::Output::Applying(operations::Applying::Set(set)) => Some(set.clone()),
                 _ => None,
             },
         };

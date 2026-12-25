@@ -15,7 +15,7 @@ pub trait Succeeding {
 }
 impl Succeeding for ProcessReturn {
     fn succeeded(&self) -> bool {
-        self.ending == Ending::Exited(ExitCode(0))
+        self.ending == Ending::ExitCode(ExitCode(0))
     }
 }
 
@@ -122,7 +122,7 @@ mod tests {
         );
         assert_eq!(
             give("/no/such/program"),
-            Err(Unobserved::Rejected(Rejection::Unadmitted))
+            Err(Unobserved::Rejection(Rejection::Unadmitted))
         );
         // It writes for ever, so it is stopped.
         assert_eq!(give("yes"), Err(Unobserved::Unanswered));

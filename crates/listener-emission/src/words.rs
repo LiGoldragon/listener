@@ -4,7 +4,7 @@
 #[path = "generated/words.rs"]
 mod generated;
 use crate::Notice;
-use datom_codec::{Datom, Datomizable, Form};
+use datom_codec::{Datom, Datomizable, Form, FormVariant};
 pub use generated::Words;
 use generated::{Cause, Said, Sentence, Title, Told};
 use listener_library::Failing;
@@ -21,14 +21,14 @@ impl Words {
     /// The title and the whole sentence for what happened.
     pub fn said(self, notice: &Notice) -> Said {
         match notice {
-            Notice::BackendFailed(attempt) => (self.backend_failed.0)
+            Notice::Try(attempt) => (self.backend_failed.0)
                 .said(cause(&attempt.failing))
                 .filled("{backend}", &attempt.backend_name.0),
             Notice::Exhausted => self.exhausted.0,
             Notice::Copied => self.copied.0,
             Notice::PasteFailed(failing) => self.paste_failed.0.said(cause(failing)),
             Notice::CopyFailed(failing) => self.copy_failed.0.said(cause(failing)),
-            Notice::RecordingInterrupted(cause) => {
+            Notice::InterruptionCause(cause) => {
                 (self.recording_interrupted.0).said(cause.datomize(Vec::new()))
             }
         }
@@ -39,7 +39,7 @@ impl Words {
 fn cause(failing: &Failing) -> Datom {
     match failing {
         Failing::Failure(failure) => failure.datomize(Vec::new()),
-        Failing::Unobserved(Unobserved::Rejected(rejection)) => rejection.datomize(Vec::new()),
+        Failing::Unobserved(Unobserved::Rejection(rejection)) => rejection.datomize(Vec::new()),
         Failing::Unobserved(unobserved) => unobserved.datomize(Vec::new()),
     }
 }
@@ -48,7 +48,9 @@ impl Told {
     /// The sentence of the cause; a cause that has none is said by its name.
     fn said(mut self, cause: Datom) -> Said {
         let (name, detail) = match &cause.form {
-            Form::Variant(name, carried) => (name.0.clone(), text(&carried.form)),
+            Form::FormVariant(FormVariant { symbol, datom }) => {
+                (symbol.0.clone(), text(&datom.form))
+            }
             name => (text(name), String::new()),
         };
         Said {
@@ -109,8 +111,8 @@ mod tests {
         let unobserved = || {
             [
                 Unobserved::Unsubmitted,
-                Unobserved::Rejected(Rejection::Unadmitted),
-                Unobserved::Rejected(Rejection::Undecodable),
+                Unobserved::Rejection(Rejection::Unadmitted),
+                Unobserved::Rejection(Rejection::Undecodable),
                 Unobserved::Unanswered,
             ]
             .map(Failing::Unobserved)
@@ -140,7 +142,7 @@ mod tests {
         ]
         .map(Failing::Failure);
         for failing in heard.into_iter().chain(unobserved()) {
-            whole(Notice::BackendFailed(Try {
+            whole(Notice::Try(Try {
                 backend_name: BackendName("openai".into()),
                 failing,
             }));
@@ -155,7 +157,7 @@ mod tests {
             InterruptionCause::Unwritable,
             InterruptionCause::Gap,
         ] {
-            whole(Notice::RecordingInterrupted(cause));
+            whole(Notice::InterruptionCause(cause));
         }
         whole(Notice::Exhausted);
         whole(Notice::Copied);
@@ -164,7 +166,7 @@ mod tests {
     #[test]
     fn a_sentence_carries_the_backend_and_what_was_said() {
         assert_eq!(
-            said(&Notice::BackendFailed(Try {
+            said(&Notice::Try(Try {
                 backend_name: BackendName("openai".into()),
                 failing: Failing::Failure(Failure::ServiceStatus(500)),
             })),

@@ -80,7 +80,7 @@ impl Effects {
                 // A recording is kept whole once it has ended.
                 _ => {
                     job.end.whole().await;
-                    Sound::Kept(job.location.clone())
+                    Sound::AudioLocation(job.location.clone())
                 }
             };
             let outcome = self
@@ -106,7 +106,7 @@ impl Effects {
                         try_vector: tries,
                     });
                 }
-                Ok(Outcome::Hearing(Hearing_Data::Partial(incomplete))) => {
+                Ok(Outcome::Hearing(Hearing_Data::Incomplete(incomplete))) => {
                     segments = incomplete.segment_result_vector;
                     Failing::Failure(incomplete.failure)
                 }
@@ -118,7 +118,7 @@ impl Effects {
                 backend_name,
                 failing,
             };
-            self.notify(Notice::BackendFailed(attempt.clone()), job.desktop_deadline)
+            self.notify(Notice::Try(attempt.clone()), job.desktop_deadline)
                 .await;
             tries.push(attempt);
         }

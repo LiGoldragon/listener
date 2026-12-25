@@ -22,12 +22,12 @@ Library
   Committed.{ Output Changes }
   Recovery.{ Hear.⟦JobId⟧ Next }
   Admitting.[ Fresh.{ Kilobits Source AudioLocation Option<LiveLocation> RecordingSettings StartDeadline } Running NoBackend UnknownBackend ]
-  Sealing.[ Running.JobId Idle ]
-  Dropping.[ Dropped.JobId NothingRecording ]
-  Interrupting.[ Interrupted.JobId NothingRecording ]
-  Requeueing.[ Requeued.JobId NoSuchJob NoAudio InProgress.JobState ]
+  Sealing.[ JobId Idle ]
+  Dropping.[ JobId NothingRecording ]
+  Interrupting.[ JobId NothingRecording ]
+  Requeueing.[ JobId NoSuchJob NoAudio JobState ]
   Next.[ Deliverable.{ Ready PasteProgram CopyProgram DesktopDeadline } Nothing ]
   Lasting.[ Ready NothingKept ] Finding.[ Ready NoSuchJob NothingKept ]
-  Applying.[ Applied.Set UnknownBackend InvalidValue ] ]
+  Applying.[ Set UnknownBackend InvalidValue ] ]
 []
 []

@@ -343,7 +343,7 @@ impl Running for Owner {
                             reply.answer,
                             Reply {
                                 answer: ordinary::Answer::Once((reply.output)(
-                                    ordinary::Beginning::Began(id.clone()),
+                                    ordinary::Beginning::JobId(id.clone()),
                                 )),
                                 after: Deferred::BeginHearing(id),
                             },
@@ -431,7 +431,7 @@ impl Dispatching for Owner {
     fn audio(&self, id: &JobId) -> Option<AudioLocation> {
         let job = self.job(id)?;
         match job.audio {
-            Audio::Kept(directory) => Some(AudioLocation {
+            Audio::Directory(directory) => Some(AudioLocation {
                 directory,
                 job_id: job.job_id,
             }),
@@ -471,7 +471,7 @@ impl Dispatching for Owner {
         trial.live_location_option = live;
         let job = self.job(&id).ok_or(())?;
         let location = match job.audio {
-            Audio::Kept(directory) => AudioLocation {
+            Audio::Directory(directory) => AudioLocation {
                 directory,
                 job_id: id.clone(),
             },
@@ -542,10 +542,7 @@ impl Dispatching for Owner {
         let effects = self.effects.clone();
         tokio::spawn(async move {
             effects
-                .notify(
-                    Notice::RecordingInterrupted(cause),
-                    settings.desktop_deadline,
-                )
+                .notify(Notice::InterruptionCause(cause), settings.desktop_deadline)
                 .await;
         });
     }
@@ -565,11 +562,11 @@ impl Answering for Owner {
         match input {
             Input::Begin | Input::BeginCustom(_) => unreachable!(),
             Input::End => match self.commit(memory::Input::Seal) {
-                Ok(memory::Output::Sealing(memory::Sealing::Running(id))) => {
+                Ok(memory::Output::Sealing(memory::Sealing::JobId(id))) => {
                     if let Some(task) = self.recordings.get_mut(&id) {
                         task.stop();
                     }
-                    Output::Ended(ordinary::Ending::Ended(id)).into()
+                    Output::Ended(ordinary::Ending::JobId(id)).into()
                 }
                 Ok(memory::Output::Sealing(memory::Sealing::Idle)) => {
                     Output::Ended(ordinary::Ending::Unchanged).into()
@@ -578,7 +575,7 @@ impl Answering for Owner {
             },
             Input::Cancel => {
                 match self.commit(memory::Input::Drop) {
-                    Ok(memory::Output::Dropping(memory::Dropping::Dropped(id))) => {
+                    Ok(memory::Output::Dropping(memory::Dropping::JobId(id))) => {
                         if let Some(capture) = self.recordings.get_mut(&id) {
                             capture.purpose = Purpose::Cancelled;
                             if let Some(task) = capture.hearing.take() {
@@ -621,9 +618,7 @@ impl Answering for Owner {
         use meta::{Answer, Input, Output, Refused_Data as Refusal};
         Answer::Once(match input {
             Input::Configure(set) => match self.commit(memory::Input::Apply(set)) {
-                Ok(memory::Output::Applying(memory::Applying::Applied(set))) => {
-                    Output::Configured(set)
-                }
+                Ok(memory::Output::Applying(memory::Applying::Set(set))) => Output::Configured(set),
                 Ok(memory::Output::Applying(memory::Applying::UnknownBackend(name))) => {
                     Output::Refused(Refusal::UnknownBackend(name))
                 }
@@ -690,7 +685,7 @@ impl Answering for Owner {
     fn retranscribe(&mut self, id: JobId, answer: oneshot::Sender<Reply>) {
         use ordinary::{Output, Refused_Data as Refusal};
         let refusal = match self.commit(memory::Input::Requeue(id)) {
-            Ok(memory::Output::Requeueing(memory::Requeueing::Requeued(id))) => {
+            Ok(memory::Output::Requeueing(memory::Requeueing::JobId(id))) => {
                 self.retranscriptions.insert(id.clone(), answer);
                 let whole = watch::channel(true).1;
                 if self.hear(id.clone(), None, AudioEnd(whole)).is_err() {
@@ -703,8 +698,8 @@ impl Answering for Owner {
                 Refusal::NoSuchJob(id)
             }
             Ok(memory::Output::Requeueing(memory::Requeueing::NoAudio(id))) => Refusal::NoAudio(id),
-            Ok(memory::Output::Requeueing(memory::Requeueing::InProgress(job))) => {
-                Refusal::InProgress(job)
+            Ok(memory::Output::Requeueing(memory::Requeueing::JobState(job))) => {
+                Refusal::JobState(job)
             }
             _ => Refusal::Unwritable,
         };

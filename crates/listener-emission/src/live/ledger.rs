@@ -97,7 +97,7 @@ impl Ledger {
         self.spans
             .into_iter()
             .map(|s| match s.answer {
-                Answer::Completed { text, .. } => SegmentResult::Completed(Text(text)),
+                Answer::Completed { text, .. } => SegmentResult::Text(Text(text)),
                 Answer::Pending(_) | Answer::Rejected(_) => SegmentResult::Missing(s.range),
             })
             .collect()
@@ -125,7 +125,7 @@ impl Ledger {
         };
         let mut segments = self.segments();
         segments.push(SegmentResult::Remaining(remaining));
-        Ok(Hearing::Partial(Incomplete {
+        Ok(Hearing::Incomplete(Incomplete {
             failure: reason,
             segment_result_vector: segments,
         }))
@@ -150,7 +150,7 @@ impl Ledger {
             let why = rejected
                 .or(interruption)
                 .ok_or(Failure::LiveEventMalformed)?;
-            return Ok(Hearing::Partial(Incomplete {
+            return Ok(Hearing::Incomplete(Incomplete {
                 failure: why,
                 segment_result_vector: self.segments(),
             }));

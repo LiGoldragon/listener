@@ -61,7 +61,7 @@ pub struct Live_Data {
 )]
 pub enum Sound {
     Live(Live_Data),
-    Kept(listener_library::AudioLocation),
+    AudioLocation(listener_library::AudioLocation),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -70,7 +70,7 @@ pub enum Sound {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum SegmentResult {
-    Completed(listener_library::Text),
+    Text(listener_library::Text),
     Missing(SampleSpan),
     Remaining(SamplePosition),
 }
@@ -91,12 +91,12 @@ pub struct Incomplete {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Notice {
-    BackendFailed(listener_library::Try),
+    Try(listener_library::Try),
     Exhausted,
     Copied,
     PasteFailed(listener_library::Failing),
     CopyFailed(listener_library::Failing),
-    RecordingInterrupted(InterruptionCause),
+    InterruptionCause(InterruptionCause),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -216,7 +216,7 @@ pub struct Hearing_Data_Heard_Data {
 )]
 pub enum Hearing_Data {
     Heard(Hearing_Data_Heard_Data),
-    Partial(Incomplete),
+    Incomplete(Incomplete),
     Failure(listener_library::Failure),
 }
 #[rustfmt::skip]

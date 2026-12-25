@@ -8,14 +8,14 @@ Emission
 [ Hear.{ Program Sound Backend ⟦Term⟧ Segmenting Reopenings ⟦SegmentResult⟧ }
   Paste.{ Program Text DesktopDeadline } Copy.{ Program Text DesktopDeadline }
   Notify.{ Notice DesktopDeadline } ]
-[ Hearing.[ Heard.{ Text Option<ProviderId> } Partial.Incomplete Failure ]
+[ Hearing.[ Heard.{ Text Option<ProviderId> } Incomplete Failure ]
   Pasting.[ Pasted Failure ] Copying.[ Copied Failure ] Notifying.[ Notified Failure ] ]
 [ First.Integer SamplePosition.{ SampleRate First }
   SampleSpan.{ SampleRate First Count.Integer }
-  Sound.[ Live.{ LiveLocation LiveFormat Stall } Kept.AudioLocation ]
-  SegmentResult.[ Completed.Text Missing.SampleSpan Remaining.SamplePosition ]
+  Sound.[ Live.{ LiveLocation LiveFormat Stall } AudioLocation ]
+  SegmentResult.[ Text Missing.SampleSpan Remaining.SamplePosition ]
   Incomplete.{ Failure ⟦SegmentResult⟧ }
-  Notice.[ BackendFailed.Try Exhausted Copied PasteFailed.Failing CopyFailed.Failing
-    RecordingInterrupted.InterruptionCause ]
+  Notice.[ Try Exhausted Copied PasteFailed.Failing CopyFailed.Failing
+    InterruptionCause ]
   InterruptionCause.[ MicrophoneLost Unwritable Gap ]
   WatchLoss.[ WatchUnarmed.{ JobId Detail } WatchUnread.{ JobId Detail } ] ]

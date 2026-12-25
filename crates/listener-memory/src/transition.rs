@@ -115,12 +115,12 @@ impl ApplyingConfiguration for Configuration {
             Set::Order(order) => self.order = Order(order.clone()),
             Set::Delivery(delivery) => self.delivery = delivery.clone(),
             Set::RetranscriptionDelivery(delivery) => {
-                self.retranscription_delivery = RetranscriptionDelivery(delivery.clone())
+                self.retranscription_delivery = delivery.clone()
             }
             Set::Sequence(sequence) => self.sequence = sequence.clone(),
-            Set::AudioKept(retention) => self.audio_kept = AudioKept(retention.clone()),
-            Set::TextKept(retention) => self.text_kept = TextKept(retention.clone()),
-            Set::AddTerm(term) => {
+            Set::AudioKept(retention) => self.audio_kept = retention.clone(),
+            Set::TextKept(retention) => self.text_kept = retention.clone(),
+            Set::Term(term) => {
                 if !self.term_vector.contains(term) {
                     self.term_vector.push(term.clone());
                 }
@@ -129,13 +129,11 @@ impl ApplyingConfiguration for Configuration {
             Set::Kilobits(kilobits) => self.kilobits = *kilobits,
             Set::Source(source) => self.source = source.clone(),
             Set::HistoryLength(length) => self.history_length = *length,
-            Set::PasteProgram(program) => self.paste_program = PasteProgram(program.clone()),
-            Set::CopyProgram(program) => self.copy_program = CopyProgram(program.clone()),
-            Set::SecretProgram(program) => self.secret_program = SecretProgram(program.clone()),
-            Set::AudioDirectory(directory) => {
-                self.audio_directory = AudioDirectory(directory.clone())
-            }
-            Set::LiveDirectory(value) => self.live_directory = LiveDirectory(value.clone()),
+            Set::PasteProgram(program) => self.paste_program = program.clone(),
+            Set::CopyProgram(program) => self.copy_program = program.clone(),
+            Set::SecretProgram(program) => self.secret_program = program.clone(),
+            Set::AudioDirectory(directory) => self.audio_directory = directory.clone(),
+            Set::LiveDirectory(value) => self.live_directory = value.clone(),
             Set::Segmenting(value) => self.segmenting = value.clone(),
             Set::Stall(value) => self.stall = *value,
             Set::Reopenings(value) => self.reopenings = *value,
@@ -241,7 +239,7 @@ impl Transitioning for Record {
                     return Ok(Output::Sealing(Sealing::Idle));
                 };
                 job.state = State::Transcribing;
-                Ok(Output::Sealing(Sealing::Running(job.job_id.clone())))
+                Ok(Output::Sealing(Sealing::JobId(job.job_id.clone())))
             }
             Input::Admit(options) => {
                 if self
@@ -303,7 +301,7 @@ impl Transitioning for Record {
                     transcript_vector: Vec::new(),
                     try_vector: Vec::new(),
                     handing_option: None,
-                    audio: Audio::Kept(location.directory.clone()),
+                    audio: Audio::Directory(location.directory.clone()),
                     live_location_option: live.clone(),
                     recording_settings: self.configuration.recording_settings.clone(),
                     imported_text: ImportedText(None),
@@ -328,7 +326,7 @@ impl Transitioning for Record {
                 };
                 job.state = State::Cancelled;
                 job.job_settings_option = None;
-                Ok(Output::Dropping(Dropping::Dropped(job.job_id.clone())))
+                Ok(Output::Dropping(Dropping::JobId(job.job_id.clone())))
             }
             Input::Interrupt(id) => {
                 let Some(job) = self
@@ -339,7 +337,7 @@ impl Transitioning for Record {
                     return Ok(Output::Interrupting(Interrupting::NothingRecording));
                 };
                 job.state = State::Transcribing;
-                Ok(Output::Interrupting(Interrupting::Interrupted(id.clone())))
+                Ok(Output::Interrupting(Interrupting::JobId(id.clone())))
             }
             Input::Requeue(id) => {
                 let Some(job) = self.job_vector.iter_mut().find(|job| &job.job_id == id) else {
@@ -348,7 +346,7 @@ impl Transitioning for Record {
                     )));
                 };
                 if !job.terminal() {
-                    return Ok(Output::Requeueing(Requeueing::InProgress(job.status())));
+                    return Ok(Output::Requeueing(Requeueing::JobState(job.status())));
                 }
                 if matches!(job.audio, Audio::Erased) {
                     return Ok(Output::Requeueing(Requeueing::NoAudio(
@@ -363,7 +361,7 @@ impl Transitioning for Record {
                     &self.configuration,
                     &job.backend_name_vector,
                 ));
-                Ok(Output::Requeueing(Requeueing::Requeued(id.clone())))
+                Ok(Output::Requeueing(Requeueing::JobId(id.clone())))
             }
             Input::Tries(id) => {
                 let job = self
@@ -431,7 +429,7 @@ impl Transitioning for Record {
                         .audio_kept
                         .0
                         .expired(job.moment, execution.moment)
-                        && let Audio::Kept(directory) = &job.audio
+                        && let Audio::Directory(directory) = &job.audio
                     {
                         locations.push(AudioLocation {
                             directory: directory.clone(),
@@ -440,7 +438,9 @@ impl Transitioning for Record {
                     }
                 }
                 self.job_vector.retain(|job| {
-                    !job.terminal() || job.text().is_some() || matches!(job.audio, Audio::Kept(_))
+                    !job.terminal()
+                        || job.text().is_some()
+                        || matches!(job.audio, Audio::Directory(_))
                 });
                 Ok(Output::Pruned(locations))
             }
@@ -455,7 +455,7 @@ impl Transitioning for Record {
                     if !job.terminal() {
                         continue;
                     }
-                    if let Audio::Kept(directory) = &job.audio
+                    if let Audio::Directory(directory) = &job.audio
                         && locations.iter().any(|location| {
                             location.job_id == job.job_id && &location.directory == directory
                         })
@@ -464,7 +464,9 @@ impl Transitioning for Record {
                     }
                 }
                 self.job_vector.retain(|job| {
-                    !job.terminal() || job.text().is_some() || matches!(job.audio, Audio::Kept(_))
+                    !job.terminal()
+                        || job.text().is_some()
+                        || matches!(job.audio, Audio::Directory(_))
                 });
                 Ok(Output::Forgotten)
             }
@@ -513,7 +515,7 @@ impl Transitioning for Record {
                 match configuration.apply(set) {
                     Ok(()) => {
                         self.configuration = configuration;
-                        Ok(Output::Applying(Applying::Applied(set.clone())))
+                        Ok(Output::Applying(Applying::Set(set.clone())))
                     }
                     Err(Error::UnknownBackend(name)) => Ok(Output::Applying(
                         Applying::UnknownBackend(UnknownBackend(name)),

@@ -197,7 +197,7 @@ fn job(id: &str, state: library::State, settings: Option<state::JobSettings>) ->
             ))),
         }],
         handing_option: None,
-        audio: state::Audio::Kept(library::Directory("/a".into())),
+        audio: state::Audio::Directory(library::Directory("/a".into())),
         live_location_option: None,
         recording_settings: configuration().recording_settings,
         imported_text: state::ImportedText(None),
@@ -399,7 +399,7 @@ fn a_requeued_job_takes_the_retranscription_delivery() {
         );
         assert!(matches!(
             requeued.output,
-            operations::Output::Requeueing(operations::Requeueing::Requeued(_))
+            operations::Output::Requeueing(operations::Requeueing::JobId(_))
         ));
         let after = job_of(&memory, id);
         assert_eq!(after.state, library::State::Transcribing);
@@ -418,15 +418,17 @@ fn the_retranscription_delivery_is_set_and_changes_what_a_requeue_takes() {
     let applied = execute(
         &memory,
         operations::Input::Apply(meta_signal_listener::Set::RetranscriptionDelivery(
-            library::Delivery::Pasted,
+            library::RetranscriptionDelivery(library::Delivery::Pasted),
         )),
         300,
         None,
     );
     assert!(matches!(
         applied.output,
-        operations::Output::Applying(operations::Applying::Applied(
-            meta_signal_listener::Set::RetranscriptionDelivery(library::Delivery::Pasted)
+        operations::Output::Applying(operations::Applying::Set(
+            meta_signal_listener::Set::RetranscriptionDelivery(library::RetranscriptionDelivery(
+                library::Delivery::Pasted
+            ))
         ))
     ));
     let mut expected = configuration();

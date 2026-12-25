@@ -92,10 +92,10 @@ impl Hear_Data {
                     provider_id = heard.provider_id_option;
                     // Nothing was left to hear there, and nothing is joined.
                     if !heard.text.0.is_empty() {
-                        segments.push(SegmentResult::Completed(heard.text));
+                        segments.push(SegmentResult::Text(heard.text));
                     }
                 }
-                Ok(Hearing::Partial(incomplete)) => {
+                Ok(Hearing::Incomplete(incomplete)) => {
                     segments.extend(incomplete.segment_result_vector);
                     failed = failed.or(Some(incomplete.failure));
                 }
@@ -106,7 +106,7 @@ impl Hear_Data {
             }
         }
         if let Some(failure) = failed {
-            return Ok(Hearing::Partial(Incomplete {
+            return Ok(Hearing::Incomplete(Incomplete {
                 failure,
                 segment_result_vector: segments,
             }));
@@ -114,7 +114,7 @@ impl Hear_Data {
         let texts = segments
             .iter()
             .filter_map(|segment| match segment {
-                SegmentResult::Completed(text) => Some(text.0.as_str()),
+                SegmentResult::Text(text) => Some(text.0.as_str()),
                 SegmentResult::Missing(_) | SegmentResult::Remaining(_) => None,
             })
             .collect::<Vec<_>>();
@@ -137,7 +137,7 @@ impl Hear_Data {
     ) -> Result<Hearing, Failure> {
         let limit = self.backend.timeout.0.bound();
         match (segment, &self.sound) {
-            (SegmentResult::Completed(text), _) => Ok(Hearing::Heard(Heard {
+            (SegmentResult::Text(text), _) => Ok(Hearing::Heard(Heard {
                 text: text.clone(),
                 provider_id_option: None,
             })),
@@ -147,7 +147,7 @@ impl Hear_Data {
             (SegmentResult::Remaining(position), Sound::Live(_)) => {
                 self.rest(service, position).await
             }
-            (SegmentResult::Remaining(position), Sound::Kept(_)) => {
+            (SegmentResult::Remaining(position), Sound::AudioLocation(_)) => {
                 timeout(limit, self.rest(service, position))
                     .await
                     .unwrap_or(Err(Failure::DeadlineReached))
@@ -193,7 +193,7 @@ impl Hear_Data {
                 session.rest(source, &self.segmenting, position).await
             }
             (Sound::Live(_), Service::Exchange(_)) => Err(Failure::LiveUnsupported),
-            (Sound::Kept(location), Service::Session(session)) => {
+            (Sound::AudioLocation(location), Service::Session(session)) => {
                 let replay = opus::open(location.audio_path())
                     .await
                     .map_err(|()| Failure::AudioUnreadable)?;
@@ -202,13 +202,15 @@ impl Hear_Data {
                     .await
             }
             // The whole recording is sent as the file it is kept in.
-            (Sound::Kept(location), Service::Exchange(exchange)) if position.first.0 == 0 => {
+            (Sound::AudioLocation(location), Service::Exchange(exchange))
+                if position.first.0 == 0 =>
+            {
                 let audio = tokio::fs::read(location.audio_path())
                     .await
                     .map_err(|_| Failure::AudioUnreadable)?;
                 exchange.exchange(&audio, Media::Ogg).map(Hearing::Heard)
             }
-            (Sound::Kept(location), Service::Exchange(exchange)) => {
+            (Sound::AudioLocation(location), Service::Exchange(exchange)) => {
                 match excerpt::remaining_wave(location.audio_path(), position)
                     .await
                     .map_err(|()| Failure::AudioUnreadable)?

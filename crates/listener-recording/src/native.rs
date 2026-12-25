@@ -88,7 +88,7 @@ impl PreparingRecording for Capture {
         let setting = self.recording_settings;
         let server = match setting.pulse_server {
             PulseServer::Default => None,
-            PulseServer::Named(address) => {
+            PulseServer::AudioServerAddress(address) => {
                 Some(CString::new(address.0).map_err(|_| Refusal::NoMicrophone)?)
             }
         };
@@ -96,7 +96,9 @@ impl PreparingRecording for Capture {
             CString::new(setting.pulse_application_name.0).map_err(|_| Refusal::NoMicrophone)?;
         let source = match self.source {
             Source::Default => None,
-            Source::Named(name) => Some(CString::new(name.0).map_err(|_| Refusal::NoMicrophone)?),
+            Source::SourceName(name) => {
+                Some(CString::new(name.0).map_err(|_| Refusal::NoMicrophone)?)
+            }
         };
         let sample_rate = u32::try_from(setting.sample_rate.0).map_err(|_| Refusal::Unwritable)?;
         let frame_time = match setting.opus_frame_duration {
