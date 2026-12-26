@@ -1,12 +1,12 @@
 //! What the Nexus has its translator do, each thing an emission, and what it
 //! makes of the outcome. Nothing here reads the Matrix.
 use listener_emission::{
-    Copy_Data, Copying_Data, Emission, Hear_Data, Hearing_Data, Notice, Notify_Data,
-    Notifying_Data, Outcome, Paste_Data, Pasting_Data, Sound,
+    CopyCall, Emission, Hear_Data, Hearing_Data, Notice, NotifyCall, Outcome, PasteCall, Sound,
 };
 use listener_library::{
-    AudioLocation, Backend, Configuration, Delivery, DesktopDeadline, Failing, Handing, Hearing,
-    Ready, StreamingProtocol, Transcript, Try,
+    AudioLocation, Backend, Configuration, CopyCallEnd, CopyExit, Delivery, DesktopDeadline,
+    Failing, Handing, Hearing, NotCopied, NotPasted, PasteCallEnd, PasteExit, Ready,
+    StreamingProtocol, Transcript, Try,
 };
 use nexus_serving::{EmissionLane, Emitting, Unobserved};
 use signal_listener::Handed;
@@ -37,25 +37,6 @@ pub struct HearingWork {
     pub end: AudioEnd,
 }
 
-/// Why what was asked for did not come.
-trait Explaining {
-    fn failing(self) -> Failing;
-}
-impl Explaining for Result<Outcome, Unobserved> {
-    fn failing(self) -> Failing {
-        match self {
-            Ok(
-                Outcome::Hearing(Hearing_Data::Failure(failure))
-                | Outcome::Pasting(Pasting_Data::Failure(failure))
-                | Outcome::Copying(Copying_Data::Failure(failure))
-                | Outcome::Notifying(Notifying_Data::Failure(failure)),
-            ) => Failing::Failure(failure),
-            Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
-            Err(unobserved) => Failing::Unobserved(unobserved),
-        }
-    }
-}
-
 impl Effects {
     async fn emitted(&self, emission: Emission) -> Result<Outcome, Unobserved> {
         let lane = Arc::clone(&self.emission);
@@ -73,7 +54,7 @@ impl Effects {
         let effects = Arc::clone(self);
         tokio::spawn(async move {
             let _ = effects
-                .emitted(Emission::Notify(Notify_Data {
+                .emitted(Emission::Notify(NotifyCall {
                     notice,
                     desktop_deadline,
                 }))
@@ -94,22 +75,26 @@ impl Effects {
                 work.end.whole().await;
                 Sound::Whole
             };
-            let outcome = self
+            let heard = self
                 .emitted(Emission::Hear(Hear_Data {
-                    program: settings.secret_program.0.clone(),
                     audio_location: work.location.clone(),
                     sound,
                     backend,
                     term_vector: settings.term_vector.clone(),
                 }))
                 .await;
-            if let Ok(Outcome::Hearing(Hearing_Data::Text(text))) = outcome {
-                work.end.whole().await;
-                return Hearing::Transcript(Transcript { backend_name, text });
-            }
+            let failing = match heard {
+                Ok(Outcome::Hearing(Hearing_Data::Text(text))) => {
+                    work.end.whole().await;
+                    return Hearing::Transcript(Transcript { backend_name, text });
+                }
+                Ok(Outcome::Hearing(Hearing_Data::Failure(failure))) => Failing::Failure(failure),
+                Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
+                Err(unobserved) => Failing::Unobserved(unobserved),
+            };
             let attempt = Try {
                 backend_name,
-                failing: outcome.failing(),
+                failing,
             };
             self.notify(Notice::Try(attempt.clone()), settings.desktop_deadline);
             tries.push(attempt);
@@ -127,35 +112,43 @@ impl Effects {
         let handing = match ready.delivery {
             Delivery::Kept => Handing::Kept,
             Delivery::Copied => {
-                let copy = Emission::Copy(Copy_Data {
-                    program: settings.copy_program.0,
+                let copy = Emission::Copy(CopyCall {
                     text,
                     desktop_deadline,
                 });
-                match self.emitted(copy).await {
-                    Ok(Outcome::Copying(Copying_Data::Copied)) => {
+                let end = match self.emitted(copy).await {
+                    Ok(Outcome::Copying(end)) => Ok(end),
+                    Ok(_) => Err(Unobserved::Unanswered),
+                    Err(unobserved) => Err(unobserved),
+                };
+                match end {
+                    Ok(CopyCallEnd::CopyExit(CopyExit::Copied)) => {
                         self.notify(Notice::Copied, desktop_deadline);
                         Handing::Copied
                     }
-                    outcome => {
-                        let failing = outcome.failing();
-                        self.notify(Notice::CopyFailed(failing.clone()), desktop_deadline);
-                        Handing::Failing(failing)
+                    end => {
+                        let cause = end.map_or_else(NotCopied::Unobserved, NotCopied::CopyCallEnd);
+                        self.notify(Notice::NotCopied(cause.clone()), desktop_deadline);
+                        Handing::NotCopied(cause)
                     }
                 }
             }
             Delivery::Pasted => {
-                let paste = Emission::Paste(Paste_Data {
-                    program: settings.paste_program.0,
+                let paste = Emission::Paste(PasteCall {
                     text,
                     desktop_deadline,
                 });
-                match self.emitted(paste).await {
-                    Ok(Outcome::Pasting(Pasting_Data::Pasted)) => Handing::Pasted,
-                    outcome => {
-                        let failing = outcome.failing();
-                        self.notify(Notice::PasteFailed(failing.clone()), desktop_deadline);
-                        Handing::Failing(failing)
+                let end = match self.emitted(paste).await {
+                    Ok(Outcome::Pasting(end)) => Ok(end),
+                    Ok(_) => Err(Unobserved::Unanswered),
+                    Err(unobserved) => Err(unobserved),
+                };
+                match end {
+                    Ok(PasteCallEnd::PasteExit(PasteExit::Delivered)) => Handing::Pasted,
+                    end => {
+                        let cause = end.map_or_else(NotPasted::Unobserved, NotPasted::PasteCallEnd);
+                        self.notify(Notice::NotPasted(cause.clone()), desktop_deadline);
+                        Handing::NotPasted(cause)
                     }
                 }
             }

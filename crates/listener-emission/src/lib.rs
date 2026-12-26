@@ -19,7 +19,11 @@ mod live;
 #[cfg(feature = "emitting")]
 mod opus;
 #[cfg(feature = "emitting")]
+#[rustfmt::skip]
+#[path = "generated/programs.rs"]
+mod programs;
+#[cfg(feature = "emitting")]
 mod words;
 pub use generated::*;
 #[cfg(feature = "emitting")]
-pub use words::Words;
+pub use {programs::Programs, words::Words};

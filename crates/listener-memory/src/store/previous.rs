@@ -1,12 +1,13 @@
 //! The record of format 6, as Listener 1.8 and 1.9 wrote it, and the record it
-//! becomes. What a job was tried with, how it was handed and its raw file go;
-//! so do the settings for cutting a recording, and every Gemini backend.
+//! becomes. What a job was tried with, how it was handed and its raw file go; so
+//! do the settings for cutting a recording, the three programs and every Gemini
+//! backend.
 use crate::state;
 use listener_library::{
-    AudioDirectory, AudioKept, BackendName, Configuration, CopyProgram, Delivery, DesktopDeadline,
-    Detail, HistoryLength, Instruction, JobId, Kilobits, Language, ModelName, Moment, Order,
-    PasteProgram, RecordingSettings, RetranscriptionDelivery, SecretEntry, SecretProgram, Sequence,
-    ServiceAddress, Source, Stall, StartDeadline, State, Streaming, Term, Text, TextKept, Timeout,
+    AudioDirectory, AudioKept, BackendName, Configuration, Delivery, DesktopDeadline, Detail,
+    HistoryLength, Instruction, JobId, Kilobits, Language, ModelName, Moment, Order,
+    RecordingSettings, RetranscriptionDelivery, SecretEntry, Sequence, ServiceAddress, Source,
+    Stall, StartDeadline, State, Streaming, Term, Text, TextKept, Timeout,
 };
 use matrix_engine::{Decision, MatrixDefinition, MatrixVersion, SchemaHash, UpgradeFrom};
 use nexus::Unobserved;
@@ -52,10 +53,10 @@ pub struct JobSettings {
     pub segmenting: Segmenting,
     pub stall: Stall,
     pub reopenings: i64,
-    pub secret_program: SecretProgram,
+    pub secret_program: String,
     pub sequence: Sequence,
-    pub paste_program: PasteProgram,
-    pub copy_program: CopyProgram,
+    pub paste_program: String,
+    pub copy_program: String,
     pub desktop_deadline: DesktopDeadline,
 }
 
@@ -72,9 +73,9 @@ pub struct Settings {
     pub kilobits: Kilobits,
     pub source: Source,
     pub history_length: HistoryLength,
-    pub paste_program: PasteProgram,
-    pub copy_program: CopyProgram,
-    pub secret_program: SecretProgram,
+    pub paste_program: String,
+    pub copy_program: String,
+    pub secret_program: String,
     pub audio_directory: AudioDirectory,
     pub live_directory: String,
     pub segmenting: Segmenting,
@@ -204,9 +205,6 @@ impl UpgradeFrom<Record> for state::Record {
                 kilobits: settings.kilobits,
                 source: settings.source,
                 history_length: settings.history_length,
-                paste_program: settings.paste_program,
-                copy_program: settings.copy_program,
-                secret_program: settings.secret_program,
                 audio_directory: settings.audio_directory,
                 stall: settings.stall,
                 start_deadline: settings.start_deadline,

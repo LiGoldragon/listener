@@ -23,12 +23,42 @@ pub enum Sound {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct PasteCall {
+    pub text: listener_library::Text,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct CopyCall {
+    pub text: listener_library::Text,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct NotifyCall {
+    pub notice: Notice,
+    pub desktop_deadline: listener_library::DesktopDeadline,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Notice {
     Try(listener_library::Try),
     Exhausted,
     Copied,
-    PasteFailed(listener_library::Failing),
-    CopyFailed(listener_library::Failing),
+    NotPasted(listener_library::NotPasted),
+    NotCopied(listener_library::NotCopied),
     InterruptionCause(InterruptionCause),
 }
 #[rustfmt::skip]
@@ -48,8 +78,31 @@ pub enum InterruptionCause {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum NotifyExit {
+    Notified,
+    FailedTool(listener_library::FailedTool),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum NotifyCallEnd {
+    Wordless,
+    Untuned,
+    Unstarted(calls::Unstarted),
+    Stopped(calls::Stopped),
+    NotifyExit(NotifyExit),
+    ProcessSignal(calls::ProcessSignal),
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Hear_Data {
-    pub program: listener_library::Program,
     pub audio_location: listener_library::AudioLocation,
     pub sound: Sound,
     pub backend: listener_library::Backend,
@@ -61,43 +114,11 @@ pub struct Hear_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Paste_Data {
-    pub program: listener_library::Program,
-    pub text: listener_library::Text,
-    pub desktop_deadline: listener_library::DesktopDeadline,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Copy_Data {
-    pub program: listener_library::Program,
-    pub text: listener_library::Text,
-    pub desktop_deadline: listener_library::DesktopDeadline,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Notify_Data {
-    pub notice: Notice,
-    pub desktop_deadline: listener_library::DesktopDeadline,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub enum Emission {
     Hear(Hear_Data),
-    Paste(Paste_Data),
-    Copy(Copy_Data),
-    Notify(Notify_Data),
+    Paste(PasteCall),
+    Copy(CopyCall),
+    Notify(NotifyCall),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -115,41 +136,11 @@ pub enum Hearing_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub enum Pasting_Data {
-    Pasted,
-    Failure(listener_library::Failure),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum Copying_Data {
-    Copied,
-    Failure(listener_library::Failure),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum Notifying_Data {
-    Notified,
-    Failure(listener_library::Failure),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub enum Outcome {
     Hearing(Hearing_Data),
-    Pasting(Pasting_Data),
-    Copying(Copying_Data),
-    Notifying(Notifying_Data),
+    Pasting(listener_library::PasteCallEnd),
+    Copying(listener_library::CopyCallEnd),
+    Notifying(NotifyCallEnd),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -160,14 +151,14 @@ impl Emitted for Hear_Data {
     type Outcome = Hearing_Data;
 }
 #[rustfmt::skip]
-impl Emitted for Paste_Data {
-    type Outcome = Pasting_Data;
+impl Emitted for PasteCall {
+    type Outcome = listener_library::PasteCallEnd;
 }
 #[rustfmt::skip]
-impl Emitted for Copy_Data {
-    type Outcome = Copying_Data;
+impl Emitted for CopyCall {
+    type Outcome = listener_library::CopyCallEnd;
 }
 #[rustfmt::skip]
-impl Emitted for Notify_Data {
-    type Outcome = Notifying_Data;
+impl Emitted for NotifyCall {
+    type Outcome = NotifyCallEnd;
 }

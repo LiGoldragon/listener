@@ -1,7 +1,6 @@
 //! How each emission is made, and its outcome.
-use crate::{
-    Copying_Data, Emission, Hearing_Data, Notifying_Data, Outcome, Pasting_Data, desktop::Giving,
-};
+use crate::{Emission, Hearing_Data, Outcome};
+use calls::ProcessCallable;
 use listener_library::{Detail, Failure, Seconds};
 use nexus::Unobserved;
 use std::{future::Future, time::Duration};
@@ -40,23 +39,9 @@ impl translator_contract::Emittable for Emission {
                 hear.hear()
                     .map_or_else(Hearing_Data::Failure, Hearing_Data::Text),
             ),
-            Self::Paste(paste) => Outcome::Pasting(
-                paste
-                    .program
-                    .give(&paste.text, paste.desktop_deadline)?
-                    .map_or(Pasting_Data::Pasted, Pasting_Data::Failure),
-            ),
-            Self::Copy(copy) => Outcome::Copying(
-                copy.program
-                    .give(&copy.text, copy.desktop_deadline)?
-                    .map_or(Copying_Data::Copied, Copying_Data::Failure),
-            ),
-            Self::Notify(notify) => Outcome::Notifying(
-                notify
-                    .show()
-                    .driven()
-                    .map_or_else(Notifying_Data::Failure, |()| Notifying_Data::Notified),
-            ),
+            Self::Paste(paste) => Outcome::Pasting(paste.run()),
+            Self::Copy(copy) => Outcome::Copying(copy.run()),
+            Self::Notify(notify) => Outcome::Notifying(notify.run()),
         })
     }
 }

@@ -1,10 +1,10 @@
-# Listener 2.0.0
+# Listener 3.0.0
 
-Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. It keeps no settings: every setting is the Nexus's and reaches the Translator inside the emission that needs it. The clients speak text to the Translator. It carries each call, with its caller, as typed Signal to the Nexus. The audio stays on disk.
+Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. The clients speak text to the Translator. It carries each call, with its caller, as typed Signal to the Nexus. The audio stays on disk.
 
 ## Run an isolated place
 
-Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: do not mix peers of different releases. UPGRADES.md says what each release changed.
+Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener-compile`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: do not mix peers of different releases. UPGRADES.md says what each release changed.
 
 The Nexus and the Translator are started together by `listener-pair`, the shared pair launcher:
 
@@ -42,13 +42,30 @@ exec /example/listener/bin/listener-nexus 'Open.256'
 exec /example/listener/bin/listener-translator /example/words.datom
 ```
 
+The pair is started in its state directory, where the programs are:
+
 ```sh
+cd /home/user/.local/state/nexus/main
+rm -f tuning
 listener-pair '{ main /run/user/1000/nexus/main /home/user/.local/state/nexus/main }' \
   /example/listener-nexus-open /example/listener-translator-words \
   70000 8388608 25 1048576 64
 ```
 
 Four sockets are made in the runtime directory: `listener.sock` and `listener-meta.sock` are the Nexus's; `listener-translator.sock` and `listener-meta-translator.sock` are the Translator's. The Nexus sends its emissions to `listener-translator.sock`, where the clients' ordinary text is also served. There is no emission socket of its own.
+
+## The programs
+
+Which program the Translator calls is no setting of the Nexus and is in no emission. The programs are the Translator's own, in the directory it runs in: `programs.signal`, made once from `programs.datom` before the first start by `listener-compile`, and set whole on the socket `tuning` while it runs. There are four, each with the words it always takes, and each `None` when there is none: Paste, Copy, Notify and Key.
+
+```datom
+{ Some.{ /example/listener-paste [ --mode paste --injector dotool --chord ctrl+v --settle 200 ] }
+  Some.{ /example/wl-copy [] }
+  Some.{ /example/notify-send [ -a Listener -- ] }
+  Some.{ /example/gopass [ show -o ] } }
+```
+
+A program that needs a variable is `{ /usr/bin/env [ NAME=value program ] }`. The tuning socket answers with what is now held. They are read at each call, so a change is taken by the next one. The Translator does not start without `programs.signal`, nor beside a `tuning` socket another one left: what starts the pair removes it first.
 
 The clients `listener` and `listener-meta` take exactly one datom and send it to the Translator's ordinary or meta socket. They print each answer on a line of its own. They find the place in `${XDG_CONFIG_HOME:-$HOME/.config}/nexus/listener.datom`, which holds `{ name }`, and read `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and `HOME` to resolve it. Given no datom or more than one, a client prints a usage line and exits 2; it does not print a schema. A missing, unreadable or invalid configuration file is printed as a datom naming the file, and the exit is 2. A failure the Translator answers, or a broken connection, exits 1. A call the Nexus refuses before its contract is answered as a typed refusal, `ForeignCaller.<user id>` or `Ownerless`, which the Translator hands on as its datom. The Signal contracts are the Ethos sources of `signal-listener`, `meta-signal-listener` and `listener-wire`.
 
@@ -60,14 +77,14 @@ Memory is the Matrix `<State>/listener.matrix` (matrix-engine, kernel schema 2):
 
 ## Positional configuration
 
-The initial configuration is the `Configuration` from `listener-library` at the runtime's Cargo pin. The immutable ordinary and meta Signal declarations come from the pinned `signal-listener` and `meta-signal-listener` crates. This example uses a private Pulse fixture, one loopback HTTP fixture and dummy credential and desktop programs; set paths and the source to your fixture's values.
+The initial configuration is the `Configuration` from `listener-library` at the runtime's Cargo pin. The immutable ordinary and meta Signal declarations come from the pinned `signal-listener` and `meta-signal-listener` crates. This example uses a private Pulse fixture, one loopback HTTP fixture; set paths and the source to your fixture's values.
 
 ```datom
 {
   [ { fixture OpenAiTranscription http://127.0.0.1:8123 fixture-model fixture-key en «Transcribe all words exactly as heard.» 20 } ]
   [ fixture ]
   Pasted Copied AsRecorded Forever Forever [ Listener ] 32 SourceName.fixture.monitor 50
-  /example/paste /example/copy /example/read-key /example/state/audio
+  /example/state/audio
   5 2 5
   { AudioServerAddress.unix:/example/runtime/pulse.sock Listener 48000 Mono
     3840 15360 8 TwentyMilliseconds Voice Variable 5 Voice Automatic
@@ -79,7 +96,7 @@ The recording settings above, in order, are Pulse server and application name, s
 
 ## The words
 
-Every word a notification shows is in one datom file, which the Translator is started with; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/ethos/words.ethos` its type. It holds the application name, and for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed and a recording that was interrupted each have one sentence for each cause. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
+Every word a notification shows is in one datom file, which the Translator is started with; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/ethos/words.ethos` its type. It holds for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed and a recording that was interrupted each have one sentence for each cause. What happened is a row of names, as `KeyUnsupplied.FailedTool`, and is told by the first of them that has a sentence. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
 
 Set backends and their order separately using `listener-meta 'Configure.Backend.{ ... }'` and `listener-meta 'Configure.Order.[ ... ]'`. Terms use `Configure.Term.<term>` and `Configure.RemoveTerm.<term>` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.SourceName.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
 
@@ -90,7 +107,9 @@ as it is ready and nothing else is being handed. A backend that the `Order` name
 
 ## External boundaries
 
-The secret program is called with the configured secret-entry name as its sole argument and supplies the key on standard output. Paste and copy programs take no arguments; they read the exact UTF-8 transcript from standard input. Their exit status is the observed outcome. Notifications use the desktop session's `org.freedesktop.Notifications.Notify`, with the application name, title and sentence of the words file; a successful method reply carries the notification ID.
+Each program is called with its own words first. The key program is then given the backend's secret entry, and prints the key. The notify program is given the title and the sentence, the sentence escaped for a desktop that reads markup. The paste and the copy programs are given nothing more; they read the exact text from standard input.
+
+How a call ended is answered by its name: `Untuned`, `Unstarted.NotFound`, `Stopped.TimedOut`, `TextNotTakenWhole` when it ended well and had not read the whole text, `ProcessSignal.Kill`, or its exit: `PasteExit.NoFocusedWindow`, or `FailedTool.{ <exit code> <standard error> }`. `Recall`, `RecallJob` and `Retranscribe` answer with it, as in `Recalled.{ «the text» NotPasted.PasteCallEnd.PasteExit.FocusMoved }`.
 
 OpenAI transcription posts multipart audio, model, language, prompt and `response_format=json` to `/v1/audio/transcriptions`, with bearer authentication. The configured service address is the base, and language, instruction and terms shape the request. HTTPS is required outside literal loopback. Redirects are not followed.
 
@@ -109,7 +128,7 @@ A recording that has not ended and does not grow for the `Stall` fails its try w
 
 `Cancel` ends the recording and keeps it; what a streaming service still answers is not used. `Retranscribe.<job>` hears a settled job again from its kept audio, by the `Order` as it is now, and hands the text by the configured `RetranscriptionDelivery`, not by the delivery it was recorded with. It answers when the job settles: `Retranscribed.Handed.{ text Copied }`, or `Retranscribed.Untranscribed.[ { backend Failure.… } ]` with each backend's failure, `Failure.NothingHeard` when a backend answered with no words.
 
-A desktop call ends by its deadline. `DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a paste or copy program that has not ended is killed, with everything it started (it runs in a process group of its own), and its emission goes `Unanswered`. A text that was not pasted is said and kept; it is not copied in its place, and not pasted again: `Recall` does either. What a program leaves running when it ends, as `wl-copy` does, is left running.
+A desktop call ends by its deadline. `DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a program that has not ended is killed, with everything it started (it runs in a process group of its own), `Stopped.TimedOut`; so is one that writes more than 8 MiB, `Stopped.OutputTooLarge`. A text that was not pasted is said and kept; it is not copied in its place, and not pasted again: `Recall` does either. What a program leaves running when it ends, as `wl-copy` does, is left running.
 
 For the service's expected session and event fields see the [OpenAI Realtime transcription guide](https://developers.openai.com/api/docs/guides/realtime-transcription).
 
@@ -119,9 +138,8 @@ Open repairs the tail of an interrupted Ogg recording through the last complete 
 
 ## Desktop paste under Niri
 
-`listener-paste` is a PasteProgram for Niri (Wayland). Listener runs it with no
-arguments and the transcript on standard input; so a wrapper fixes the choices
-(below). It copies the transcript to the clipboard byte for byte (`wl-copy`),
+`listener-paste` is a paste program for Niri (Wayland). Listener runs it with the
+words it is tuned with and the transcript on standard input. It copies the transcript to the clipboard byte for byte (`wl-copy`),
 then asks Niri for the focused window's app id and sends a paste chord with the
 configured injector. Exit 0 means the chord was sent; exit 3 means no
 window is focused, exit 4 that Niri's answer, as jq reads it, was not one value,
@@ -139,7 +157,7 @@ Every choice is an argument; nothing has a default:
   the text into the focused window, the clipboard is untouched; a newline is
   typed as Return, which submits many single-line fields and chat boxes, and
   typing takes time in proportion to the length (about 4 ms a character was
-  measured), so mind DesktopDeadline.
+  measured), so mind the `DesktopDeadline`.
 - `--injector wtype|dotool` — how the keys are sent. `wtype` uses Wayland's
   virtual keyboard with a keymap of its own; it was proven in a real Niri 26.04
   (nested, headless), but in one run a window focused after an earlier wtype run
@@ -161,15 +179,11 @@ Every choice is an argument; nothing has a default:
   (exit 5). This narrows the race and does not close it: the chord is not bound
   to a window.
 
-The wrapper a Home module points PasteProgram at (one path, no arguments):
+Tuned as the paste program, with the seat's keyboard layout for `dotool`:
 
-```nix
-pasteProgram = pkgs.writeShellScript "listener-paste-niri" ''
-  exec ${pkgs.callPackage ./listener-paste.nix { }}/bin/listener-paste \
-    --mode paste --injector dotool --chord ctrl+v \
-    --chord-for foot=ctrl+shift+v --chord-for kitty=ctrl+shift+v \
-    --chord-for Alacritty=ctrl+shift+v --settle 200
-'';
+```datom
+Some.{ /usr/bin/env [ DOTOOL_XKB_LAYOUT=us /example/listener-paste --mode paste --injector dotool
+  --chord ctrl+v --chord-for foot=ctrl+shift+v --settle 200 ] }
 ```
 
 The chord goes to whatever window is focused when the transcript arrives, which

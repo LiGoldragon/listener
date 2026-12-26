@@ -4,11 +4,9 @@
 #[path = "generated/words.rs"]
 mod generated;
 use crate::Notice;
-use datom_codec::{Datom, Datomizable, Form, FormVariant};
+use datom_codec::{Datomizable, Form, FormVariant};
 pub use generated::Words;
 use generated::{Cause, Said, Sentence, Title, Told};
-use listener_library::Failing;
-use nexus::Unobserved;
 
 impl Words {
     /// Read from the file the translator's one argument names, and again for
@@ -22,51 +20,64 @@ impl Words {
     pub fn said(self, notice: &Notice) -> Said {
         match notice {
             Notice::Try(attempt) => (self.backend_failed.0)
-                .said(cause(&attempt.failing))
+                .said(&attempt.failing)
                 .filled("{backend}", &attempt.backend_name.0),
             Notice::Exhausted => self.exhausted.0,
             Notice::Copied => self.copied.0,
-            Notice::PasteFailed(failing) => self.paste_failed.0.said(cause(failing)),
-            Notice::CopyFailed(failing) => self.copy_failed.0.said(cause(failing)),
-            Notice::InterruptionCause(cause) => {
-                (self.recording_interrupted.0).said(cause.datomize(Vec::new()))
-            }
+            Notice::NotPasted(cause) => self.not_pasted.0.said(cause),
+            Notice::NotCopied(cause) => self.not_copied.0.said(cause),
+            Notice::InterruptionCause(cause) => self.recording_interrupted.0.said(cause),
         }
-    }
-}
-
-/// What happened: the one variant that names it, with what it carries.
-fn cause(failing: &Failing) -> Datom {
-    match failing {
-        Failing::Failure(failure) => failure.datomize(Vec::new()),
-        Failing::Unobserved(Unobserved::Rejection(rejection)) => rejection.datomize(Vec::new()),
-        Failing::Unobserved(unobserved) => unobserved.datomize(Vec::new()),
     }
 }
 
 impl Told {
-    /// The sentence of the cause; a cause that has none is said by its name.
-    fn said(mut self, cause: Datom) -> Said {
-        let (name, detail) = match &cause.form {
-            Form::FormVariant(FormVariant { symbol, datom }) => {
-                (symbol.0.clone(), text(&datom.form))
-            }
-            name => (text(name), String::new()),
-        };
+    /// The sentence of what happened; what has none is said by its names.
+    fn said(self, happened: &impl Datomizable) -> Said {
+        let happened = happened.datomize(Vec::new());
+        let (sentence, detail) = (self.sentence(&happened.form))
+            .unwrap_or_else(|| (Sentence(happened.form.told()), String::new()));
         Said {
             title: self.title,
-            sentence: (self.cause_sentence_map)
-                .remove(&Cause(name.clone()))
-                .unwrap_or(Sentence(name)),
+            sentence,
         }
         .filled("{detail}", &detail)
     }
+
+    /// The sentence of the first name that has one, from the outside in, and
+    /// what that name carries.
+    fn sentence(&self, form: &Form) -> Option<(Sentence, String)> {
+        let (name, carried) = match form {
+            Form::FormVariant(FormVariant { symbol, datom }) => (&symbol.0, Some(&datom.form)),
+            Form::Bare(name) => (name, None),
+            _ => return None,
+        };
+        match self.cause_sentence_map.get(&Cause(name.clone())) {
+            Some(sentence) => Some((
+                sentence.clone(),
+                carried.map(Form::told).unwrap_or_default(),
+            )),
+            None => self.sentence(carried?),
+        }
+    }
 }
 
-fn text(form: &Form) -> String {
-    match form {
-        Form::Bare(text) | Form::String(text) => text.clone(),
-        _ => String::new(),
+/// What a form holds, its names and texts in a row.
+trait Telling {
+    fn told(&self) -> String;
+}
+impl Telling for Form {
+    fn told(&self) -> String {
+        match self {
+            Form::Bare(text) | Form::String(text) => text.clone(),
+            Form::FormVariant(FormVariant { symbol, datom }) => {
+                format!("{} {}", symbol.0, datom.form.told())
+            }
+            Form::Struct(parts) | Form::Vector(parts) | Form::Map(parts) => {
+                let told: Vec<_> = parts.iter().map(|part| part.form.told()).collect();
+                told.join(" ")
+            }
+        }
     }
 }
 
@@ -83,8 +94,12 @@ impl Said {
 mod tests {
     use super::*;
     use crate::InterruptionCause;
-    use listener_library::{BackendName, Detail, Failure, Try};
-    use nexus::Rejection;
+    use calls::{ExitCode, ProcessSignal, StandardError, Stopped, Unstarted};
+    use listener_library::{
+        BackendName, CopyCallEnd, CopyExit, Detail, FailedTool, Failing, Failure, KeyUnsupplied,
+        NotCopied, NotPasted, PasteCallEnd, PasteExit, Try,
+    };
+    use nexus::{Rejection, Unobserved};
 
     fn said(notice: &Notice) -> (String, String) {
         let words = include_str!("../words.datom").to_owned();
@@ -105,20 +120,32 @@ mod tests {
         }
     }
 
+    fn failed() -> FailedTool {
+        FailedTool {
+            exit_code: ExitCode(7),
+            standard_error: StandardError("what was said".into()),
+        }
+    }
+
+    fn attempt(failing: Failing) -> Notice {
+        Notice::Try(Try {
+            backend_name: BackendName("openai".into()),
+            failing,
+        })
+    }
+
     #[test]
     fn everything_that_can_happen_has_its_whole_sentence() {
         let detail = || Detail("what was said".into());
-        let unobserved = || {
-            [
-                Unobserved::Unsubmitted,
-                Unobserved::Rejection(Rejection::Unadmitted),
-                Unobserved::Rejection(Rejection::Undecodable),
-                Unobserved::Unanswered,
-            ]
-            .map(Failing::Unobserved)
-        };
+        let key = [
+            KeyUnsupplied::Untuned,
+            KeyUnsupplied::Unstarted(Unstarted::NotFound),
+            KeyUnsupplied::Stopped(Stopped::TimedOut),
+            KeyUnsupplied::NoKey,
+            KeyUnsupplied::FailedTool(failed()),
+            KeyUnsupplied::ProcessSignal(ProcessSignal::Kill),
+        ];
         let heard = [
-            Failure::KeyUnsupplied(detail()),
             Failure::AudioUnreadable,
             Failure::StreamStalled,
             Failure::DeadlineReached,
@@ -129,18 +156,43 @@ mod tests {
             Failure::ResponseMalformed,
             Failure::NothingHeard,
             Failure::RuntimeUnbuilt(detail()),
-        ]
-        .map(Failing::Failure);
-        for failing in heard.into_iter().chain(unobserved()) {
-            whole(Notice::Try(Try {
-                backend_name: BackendName("openai".into()),
-                failing,
-            }));
+        ];
+        for failure in heard.into_iter().chain(key.map(Failure::KeyUnsupplied)) {
+            whole(attempt(Failing::Failure(failure)));
         }
-        let ended = || Failing::Failure(Failure::ProgramEnded(detail()));
-        for failing in unobserved().into_iter().chain([ended()]) {
-            whole(Notice::PasteFailed(failing.clone()));
-            whole(Notice::CopyFailed(failing));
+        for unobserved in [
+            Unobserved::Unsubmitted,
+            Unobserved::Rejection(Rejection::Unadmitted),
+            Unobserved::Rejection(Rejection::Undecodable),
+            Unobserved::Unanswered,
+        ] {
+            whole(attempt(Failing::Unobserved(unobserved.clone())));
+            whole(Notice::NotPasted(NotPasted::Unobserved(unobserved.clone())));
+            whole(Notice::NotCopied(NotCopied::Unobserved(unobserved)));
+        }
+        for end in [
+            PasteCallEnd::Untuned,
+            PasteCallEnd::Unstarted(Unstarted::NotFound),
+            PasteCallEnd::Stopped(Stopped::TimedOut),
+            PasteCallEnd::TextNotTakenWhole,
+            PasteCallEnd::PasteExit(PasteExit::WrongArguments),
+            PasteCallEnd::PasteExit(PasteExit::NoFocusedWindow),
+            PasteCallEnd::PasteExit(PasteExit::FocusUnknown),
+            PasteCallEnd::PasteExit(PasteExit::FocusMoved),
+            PasteCallEnd::PasteExit(PasteExit::FailedTool(failed())),
+            PasteCallEnd::ProcessSignal(ProcessSignal::Kill),
+        ] {
+            whole(Notice::NotPasted(NotPasted::PasteCallEnd(end)));
+        }
+        for end in [
+            CopyCallEnd::Untuned,
+            CopyCallEnd::Unstarted(Unstarted::NotFound),
+            CopyCallEnd::Stopped(Stopped::TimedOut),
+            CopyCallEnd::TextNotTakenWhole,
+            CopyCallEnd::CopyExit(CopyExit::FailedTool(failed())),
+            CopyCallEnd::ProcessSignal(ProcessSignal::Kill),
+        ] {
+            whole(Notice::NotCopied(NotCopied::CopyCallEnd(end)));
         }
         for cause in [
             InterruptionCause::MicrophoneLost,
@@ -155,14 +207,20 @@ mod tests {
 
     #[test]
     fn a_sentence_carries_the_backend_and_what_was_said() {
+        let refused = Failure::Service(Detail("500: no".into()));
         assert_eq!(
-            said(&Notice::Try(Try {
-                backend_name: BackendName("openai".into()),
-                failing: Failing::Failure(Failure::Service(Detail("500: no".into()))),
-            })),
+            said(&attempt(Failing::Failure(refused))),
             (
                 "No text from openai".into(),
                 "openai refused: 500: no".into()
+            )
+        );
+        let failed = PasteCallEnd::PasteExit(PasteExit::FailedTool(failed()));
+        assert_eq!(
+            said(&Notice::NotPasted(NotPasted::PasteCallEnd(failed))),
+            (
+                "Text not pasted".into(),
+                "The paste program failed: 7 what was said".into()
             )
         );
     }

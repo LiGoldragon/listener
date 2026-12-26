@@ -1,14 +1,15 @@
 Emission
-[ :listener_library:Program :listener_library:AudioLocation :listener_library:Backend
-  :listener_library:Term :listener_library:Text :listener_library:Failure
-  :listener_library:Try :listener_library:Stall :listener_library:Failing
-  :listener_library:DesktopDeadline ]
-[ Hear.{ Program AudioLocation Sound Backend ⟦Term⟧ }
-  Paste.{ Program Text DesktopDeadline } Copy.{ Program Text DesktopDeadline }
-  Notify.{ Notice DesktopDeadline } ]
+[ :listener_library:[ AudioLocation Backend Term Text Failure Try Stall DesktopDeadline
+    PasteCallEnd CopyCallEnd NotPasted NotCopied FailedTool ]
+  :calls:[ Unstarted Stopped ProcessSignal ] ]
+[ Hear.{ AudioLocation Sound Backend ⟦Term⟧ }
+  Paste.PasteCall Copy.CopyCall Notify.NotifyCall ]
 [ Hearing.[ Text Failure ]
-  Pasting.[ Pasted Failure ] Copying.[ Copied Failure ] Notifying.[ Notified Failure ] ]
+  Pasting.PasteCallEnd Copying.CopyCallEnd Notifying.NotifyCallEnd ]
 [ Sound.[ Growing.Stall Whole ]
-  Notice.[ Try Exhausted Copied PasteFailed.Failing CopyFailed.Failing
-    InterruptionCause ]
-  InterruptionCause.[ MicrophoneLost Unwritable Gap ] ]
+  PasteCall.{ Text DesktopDeadline } CopyCall.{ Text DesktopDeadline }
+  NotifyCall.{ Notice DesktopDeadline }
+  Notice.[ Try Exhausted Copied NotPasted NotCopied InterruptionCause ]
+  InterruptionCause.[ MicrophoneLost Unwritable Gap ]
+  NotifyExit.[ Notified FailedTool ]
+  NotifyCallEnd.[ Wordless Untuned Unstarted Stopped NotifyExit ProcessSignal ] ]

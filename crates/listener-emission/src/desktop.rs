@@ -1,127 +1,131 @@
 //! What is done on the desktop: a text given to a program, a notice shown.
-use crate::{Notify_Data, Words, emitting::Bounding};
-use listener_library::{DesktopDeadline, Detail, Failure, Program, Seconds, Text};
-use nexus::Unobserved;
-use std::collections::HashMap;
-use tokio::time::timeout;
-use translator_contract::{
-    Argument, Arguments, Emittable, Ending, ExitCode, Milliseconds, ProcessCall, ProcessReturn,
-    StandardInput, Timeout,
+use crate::{CopyCall, NotifyCall, NotifyCallEnd, NotifyExit, PasteCall, Programs, Words};
+use calling::Calling;
+use calls::{
+    Ending, InputTaken, PROGRAMS, ProcessCallEnd, ProcessCallable, ProcessReturn, Resting, Timeout,
+};
+use listener_library::{
+    CopyCallEnd, CopyExit, DesktopDeadline, FailedTool, PasteCallEnd, PasteExit, Seconds,
 };
 
-/// Whether a program ended as one that did its work does.
-pub trait Succeeding {
-    fn succeeded(&self) -> bool;
+/// The seconds some call has, as it is told them.
+pub trait Timing {
+    fn timeout(self) -> Option<Timeout>;
 }
-impl Succeeding for ProcessReturn {
-    fn succeeded(&self) -> bool {
-        self.ending == Ending::ExitCode(ExitCode(0))
+impl Timing for Seconds {
+    fn timeout(self) -> Option<Timeout> {
+        Some(Timeout(self.0.saturating_mul(1000)))
+    }
+}
+impl Timing for DesktopDeadline {
+    fn timeout(self) -> Option<Timeout> {
+        self.0.timeout()
     }
 }
 
-pub trait Giving {
-    /// The program run to its end within the time it has.
-    fn run(
-        &self,
-        arguments: Vec<Argument>,
-        standard_input: StandardInput,
-        limit: Seconds,
-    ) -> Result<ProcessReturn, Unobserved>;
+impl ProcessCallable for PasteCall {
+    type End = PasteCallEnd;
 
-    /// Gives the program the text on its standard input: its failure, when it
-    /// ends with one.
-    fn give(&self, text: &Text, deadline: DesktopDeadline) -> Result<Option<Failure>, Unobserved>;
+    fn run(&self) -> PasteCallEnd {
+        let programs = PROGRAMS.read::<Programs>().ok();
+        let Some(program) = programs.and_then(|programs| programs.paste.0) else {
+            return PasteCallEnd::Untuned;
+        };
+        let ProcessReturn {
+            ending,
+            input_taken,
+            standard_error,
+            ..
+        } = match program.call(&[], &self.text.0, self.desktop_deadline.timeout()) {
+            ProcessCallEnd::Unstarted(unstarted) => return PasteCallEnd::Unstarted(unstarted),
+            ProcessCallEnd::Stopped(stopped) => return PasteCallEnd::Stopped(stopped),
+            ProcessCallEnd::ProcessReturn(returned) => returned,
+        };
+        let exit_code = match ending {
+            Ending::ProcessSignal(signal) => return PasteCallEnd::ProcessSignal(signal),
+            Ending::ExitCode(code) => code,
+        };
+        PasteCallEnd::PasteExit(match exit_code.0 {
+            0 if input_taken == InputTaken::Partly => return PasteCallEnd::TextNotTakenWhole,
+            0 => PasteExit::Delivered,
+            2 => PasteExit::WrongArguments,
+            3 => PasteExit::NoFocusedWindow,
+            4 => PasteExit::FocusUnknown,
+            5 => PasteExit::FocusMoved,
+            _ => PasteExit::FailedTool(FailedTool {
+                exit_code,
+                standard_error,
+            }),
+        })
+    }
 }
-impl Giving for Program {
-    fn run(
-        &self,
-        arguments: Vec<Argument>,
-        standard_input: StandardInput,
-        limit: Seconds,
-    ) -> Result<ProcessReturn, Unobserved> {
-        ProcessCall {
-            program: translator_contract::Program(self.0.clone()),
-            arguments: Arguments(arguments),
-            standard_input,
-            timeout: Timeout(Milliseconds(limit.0.saturating_mul(1000))),
-        }
-        .emit()
-    }
 
-    fn give(&self, text: &Text, deadline: DesktopDeadline) -> Result<Option<Failure>, Unobserved> {
-        let returned = self.run(Vec::new(), StandardInput::Text(text.0.clone()), deadline.0)?;
-        Ok((!returned.succeeded())
-            .then_some(Failure::ProgramEnded(Detail(returned.standard_error.0))))
+impl ProcessCallable for CopyCall {
+    type End = CopyCallEnd;
+
+    fn run(&self) -> CopyCallEnd {
+        let programs = PROGRAMS.read::<Programs>().ok();
+        let Some(program) = programs.and_then(|programs| programs.copy.0) else {
+            return CopyCallEnd::Untuned;
+        };
+        let ProcessReturn {
+            ending,
+            input_taken,
+            standard_error,
+            ..
+        } = match program.call(&[], &self.text.0, self.desktop_deadline.timeout()) {
+            ProcessCallEnd::Unstarted(unstarted) => return CopyCallEnd::Unstarted(unstarted),
+            ProcessCallEnd::Stopped(stopped) => return CopyCallEnd::Stopped(stopped),
+            ProcessCallEnd::ProcessReturn(returned) => returned,
+        };
+        let exit_code = match ending {
+            Ending::ProcessSignal(signal) => return CopyCallEnd::ProcessSignal(signal),
+            Ending::ExitCode(code) => code,
+        };
+        CopyCallEnd::CopyExit(match exit_code.0 {
+            0 if input_taken == InputTaken::Partly => return CopyCallEnd::TextNotTakenWhole,
+            0 => CopyExit::Copied,
+            _ => CopyExit::FailedTool(FailedTool {
+                exit_code,
+                standard_error,
+            }),
+        })
     }
 }
 
-impl Notify_Data {
-    /// Shows the notice in the words the translator was started with.
-    pub async fn show(&self) -> Result<(), Failure> {
-        let words = Words::of_process().map_err(unnotified)?;
-        timeout(self.desktop_deadline.0.bound(), self.shown(words))
-            .await
-            .unwrap_or(Err(Failure::DeadlineReached))
-    }
+/// A notice is told in the words as they are when it is shown.
+impl ProcessCallable for NotifyCall {
+    type End = NotifyCallEnd;
 
-    async fn shown(&self, words: Words) -> Result<(), Failure> {
-        let application = words.application_name.0.clone();
+    fn run(&self) -> NotifyCallEnd {
+        let Ok(words) = Words::of_process() else {
+            return NotifyCallEnd::Wordless;
+        };
+        let programs = PROGRAMS.read::<Programs>().ok();
+        let Some(program) = programs.and_then(|programs| programs.notify.0) else {
+            return NotifyCallEnd::Untuned;
+        };
         let said = words.said(&self.notice);
-        // The notification standard treats body text as an optional markup fragment.
-        let body = said
-            .sentence
-            .0
+        // A desktop may read the sentence as markup.
+        let sentence = (said.sentence.0)
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;");
-        let connection = zbus::Connection::session().await.map_err(unnotified)?;
-        connection
-            .call_method(
-                Some("org.freedesktop.Notifications"),
-                "/org/freedesktop/Notifications",
-                Some("org.freedesktop.Notifications"),
-                "Notify",
-                &(
-                    application,
-                    0u32,
-                    "",
-                    said.title.0,
-                    body,
-                    Vec::<&str>::new(),
-                    HashMap::<&str, zbus::zvariant::Value<'_>>::new(),
-                    -1i32,
-                ),
-            )
-            .await
-            .map_err(unnotified)?;
-        Ok(())
-    }
-}
-
-fn unnotified(error: impl std::fmt::Display) -> Failure {
-    Failure::NotificationFailed(Detail(error.to_string()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use nexus::Rejection;
-
-    #[test]
-    fn a_text_is_given_or_its_program_fails_or_goes_unobserved() {
-        let give = |program: &str| {
-            Program(program.into()).give(&Text("some words".into()), DesktopDeadline(Seconds(5)))
+        let words = [said.title.0, sentence];
+        let returned = match program.call(&words, "", self.desktop_deadline.timeout()) {
+            ProcessCallEnd::Unstarted(unstarted) => return NotifyCallEnd::Unstarted(unstarted),
+            ProcessCallEnd::Stopped(stopped) => return NotifyCallEnd::Stopped(stopped),
+            ProcessCallEnd::ProcessReturn(returned) => returned,
         };
-        assert_eq!(give("cat"), Ok(None));
-        assert_eq!(
-            give("false"),
-            Ok(Some(Failure::ProgramEnded(Detail(String::new()))))
-        );
-        assert_eq!(
-            give("/no/such/program"),
-            Err(Unobserved::Rejection(Rejection::Unadmitted))
-        );
-        // It writes for ever, so it is stopped.
-        assert_eq!(give("yes"), Err(Unobserved::Unanswered));
+        match returned.ending {
+            Ending::ProcessSignal(signal) => NotifyCallEnd::ProcessSignal(signal),
+            Ending::ExitCode(exit_code) => NotifyCallEnd::NotifyExit(match exit_code.0 {
+                0 => NotifyExit::Notified,
+                _ => NotifyExit::FailedTool(FailedTool {
+                    exit_code,
+                    standard_error: returned.standard_error,
+                }),
+            }),
+        }
     }
 }

@@ -1,0 +1,8 @@
+; The translator's own: what its tuning socket sets.
+Library
+[ :calls:Program ]
+[ Programs.{ Paste.Option<Program> Copy.Option<Program>
+    Notify.Option<Program>                     ; given a title and a sentence
+    Key.Option<Program> } ]                    ; given a backend's SecretEntry, prints its key
+[]
+[]

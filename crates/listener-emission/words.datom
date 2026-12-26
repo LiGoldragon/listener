@@ -1,14 +1,18 @@
 ; What the Listener tells him: for each thing that can happen, a title and a
 ; whole sentence. {backend} stands for the backend's name, and {detail} for
-; what the backend, the program or the system said.
+; what the backend, the program or the system said. What happened is a row of
+; names, and is told by the first of them that has a sentence here.
 {
-  Listener
-
   ; a backend gave no text
   {
     «No text from {backend}»
     ⦃
-      KeyUnsupplied.«The key for {backend} could not be read: {detail}»
+      Untuned.«No key program is set, so {backend} was not asked.»
+      Unstarted.«The key program could not be started, so {backend} was not asked: {detail}»
+      Stopped.«The key program was stopped before it ended, so {backend} was not asked: {detail}»
+      NoKey.«The key program gave no usable key for {backend}.»
+      FailedTool.«The key program failed, so {backend} was not asked: {detail}»
+      ProcessSignal.«The key program was ended by a signal, so {backend} was not asked: {detail}»
       AudioUnreadable.«The recording could not be read.»
       StreamStalled.«The recording stopped growing before it ended.»
       DeadlineReached.«{backend} did not answer in time.»
@@ -36,11 +40,20 @@
   {
     «Text not pasted»
     ⦃
-      ProgramEnded.«The paste program failed: {detail}»
+      Untuned.«No paste program is set.»
+      Unstarted.«The paste program could not be started: {detail}»
+      Stopped.«The paste program was stopped before it ended: {detail}; the text may have been pasted.»
+      TextNotTakenWhole.«The paste program did not read the whole text.»
+      WrongArguments.«The paste program was given a word it does not take.»
+      NoFocusedWindow.«No window is focused, so nothing was pasted.»
+      FocusUnknown.«Which window is focused could not be told, so nothing was pasted.»
+      FocusMoved.«The focus moved, so nothing was pasted.»
+      FailedTool.«The paste program failed: {detail}»
+      ProcessSignal.«The paste program was ended by a signal: {detail}»
       Unsubmitted.«The translator was not there, so nothing was pasted.»
-      Unadmitted.«The paste program could not be started.»
+      Unadmitted.«The translator did not take the work, so nothing was pasted.»
       Undecodable.«The translator could not read its work, so nothing was pasted.»
-      Unanswered.«The paste program did not end in time; the text may have been pasted.»
+      Unanswered.«The translator ended before the paste had ended; the text may have been pasted.»
     ⦄
   }
 
@@ -48,11 +61,16 @@
   {
     «Text not copied»
     ⦃
-      ProgramEnded.«The copy program failed: {detail}»
+      Untuned.«No copy program is set.»
+      Unstarted.«The copy program could not be started: {detail}»
+      Stopped.«The copy program was stopped before it ended: {detail}; the text may be on the clipboard.»
+      TextNotTakenWhole.«The copy program did not read the whole text.»
+      FailedTool.«The copy program failed: {detail}»
+      ProcessSignal.«The copy program was ended by a signal: {detail}»
       Unsubmitted.«The translator was not there, so nothing was copied.»
-      Unadmitted.«The copy program could not be started.»
+      Unadmitted.«The translator did not take the work, so nothing was copied.»
       Undecodable.«The translator could not read its work, so nothing was copied.»
-      Unanswered.«The copy program did not end in time; the text may be on the clipboard.»
+      Unanswered.«The translator ended before the copy had ended; the text may be on the clipboard.»
     ⦄
   }
 

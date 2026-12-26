@@ -8,7 +8,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
-use listener_library::{Detail, Failure, Streaming, Text};
+use listener_library::{Detail, Failure, KeyUnsupplied, Streaming, Text};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::{net::TcpStream, time::timeout};
@@ -75,7 +75,7 @@ impl Hear_Data {
         request.headers_mut().insert(
             "Authorization",
             HeaderValue::from_str(&format!("Bearer {key}"))
-                .map_err(|error| Failure::KeyUnsupplied(Detail(error.to_string())))?,
+                .map_err(|_| Failure::KeyUnsupplied(KeyUnsupplied::NoKey))?,
         );
         let (socket, _) = connect_async(request).await.map_err(unconnected)?;
         let mut session = Session {

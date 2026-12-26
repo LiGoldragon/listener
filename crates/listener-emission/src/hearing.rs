@@ -1,20 +1,56 @@
 //! What one backend hears of a recording: its text, or why there is none.
 use crate::{
-    Hear_Data,
-    desktop::{Giving, Succeeding},
+    Hear_Data, Programs,
+    desktop::Timing,
     emitting::{Bounding, Driving},
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use listener_library::{Detail, Failure, Protocol, Term, Text};
-use listener_place::{AudioLocating, random_bytes};
+use calling::Calling;
+use calls::{Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Resting};
+use listener_library::{Backend, Detail, FailedTool, Failure, KeyUnsupplied, Protocol, Term, Text};
+use listener_place::AudioLocating;
 use serde_json::Value;
 use std::{fmt::Display, io::Write, net::IpAddr};
-use translator_contract::{Argument, StandardInput};
 use ureq::{Agent, http::Uri};
+
+/// The key of a backend: what the key program prints for its entry.
+struct KeyCall<'hearing>(&'hearing Backend);
+impl ProcessCallable for KeyCall<'_> {
+    type End = Result<String, KeyUnsupplied>;
+
+    fn run(&self) -> Self::End {
+        let programs = PROGRAMS.read::<Programs>().ok();
+        let Some(program) = programs.and_then(|programs| programs.key.0) else {
+            return Err(KeyUnsupplied::Untuned);
+        };
+        let entry = self.0.secret_entry.0.clone();
+        let returned = match program.call(&[entry], "", self.0.timeout.0.timeout()) {
+            ProcessCallEnd::Unstarted(unstarted) => {
+                return Err(KeyUnsupplied::Unstarted(unstarted));
+            }
+            ProcessCallEnd::Stopped(stopped) => return Err(KeyUnsupplied::Stopped(stopped)),
+            ProcessCallEnd::ProcessReturn(returned) => returned,
+        };
+        match returned.ending {
+            Ending::ProcessSignal(signal) => Err(KeyUnsupplied::ProcessSignal(signal)),
+            Ending::ExitCode(ExitCode(0)) => {
+                match returned.standard_output.0.trim_end_matches(['\n', '\r']) {
+                    "" => Err(KeyUnsupplied::NoKey),
+                    key => Ok(key.to_owned()),
+                }
+            }
+            Ending::ExitCode(exit_code) => Err(KeyUnsupplied::FailedTool(FailedTool {
+                exit_code,
+                standard_error: returned.standard_error,
+            })),
+        }
+    }
+}
 
 impl Hear_Data {
     pub fn hear(&self) -> Result<Text, Failure> {
-        let key = self.key()?;
+        let key = KeyCall(&self.backend)
+            .run()
+            .map_err(Failure::KeyUnsupplied)?;
         let text = match &self.backend.protocol {
             Protocol::OpenAiRealtimeTranscription(streaming) => {
                 self.listened(streaming, &key).driven()?
@@ -25,20 +61,6 @@ impl Hear_Data {
             return Err(Failure::NothingHeard);
         }
         Ok(text)
-    }
-
-    /// The backend's key: what the secret program prints for its entry.
-    fn key(&self) -> Result<String, Failure> {
-        let entry = Argument(self.backend.secret_entry.0.clone());
-        let returned = self
-            .program
-            .run(vec![entry], StandardInput::Null, self.backend.timeout.0)
-            .map_err(|unobserved| Failure::KeyUnsupplied(Detail(format!("{unobserved:?}"))))?;
-        let key = returned.standard_output.0.trim_end_matches(['\n', '\r']);
-        if !returned.succeeded() || key.is_empty() {
-            return Err(Failure::KeyUnsupplied(Detail(returned.standard_error.0)));
-        }
-        Ok(key.to_owned())
     }
 
     /// The backend's address. The key is sent in the clear to this machine alone.
@@ -64,7 +86,7 @@ impl Hear_Data {
         );
         let audio = std::fs::read(self.audio_location.audio_path())
             .map_err(|_| Failure::AudioUnreadable)?;
-        let boundary = URL_SAFE_NO_PAD.encode(random_bytes::<24>().map_err(unconnected)?);
+        let boundary = &self.audio_location.job_id.0;
         let mut body = Vec::new();
         for (name, value) in [
             ("model", self.backend.model_name.0.as_str()),

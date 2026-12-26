@@ -1,5 +1,34 @@
 # Upgrades
 
+## 3.0.0 — Which program is called is the Translator's
+
+On listener-library 0.11.0, signal-listener 4.0.0, meta-signal-listener 4.0.0 and the chosen translator
+(`night/translator-chosen` of the translator repository), whose call of a program this takes up. The sockets
+stay as they were.
+
+- **No path is in an emission, and none is a setting of the Nexus.** The Translator holds its four programs,
+  Paste, Copy, Notify and Key, in `programs.signal` of the directory it runs in, and reads them at each call.
+  They are made from `programs.datom` by `listener-compile`, once, and set on its socket `tuning` while it runs.
+- **How a call ended is a type, by its name,** in the answers and in the words file: `NoFocusedWindow`,
+  `Unstarted.NotFound`, `Stopped.TimedOut`, `TextNotTakenWhole`. Before, the paste said `ProgramEnded` or
+  `Unanswered`.
+- **A notice is a call of the notify program,** given a title and a sentence. The Listener speaks no D-Bus, and
+  the application's name is one of the words that program is tuned with.
+- **The words file changes:** no application name, `NotPasted` and `NotCopied` with a sentence for each end of a
+  call, and one for each way a key was not supplied. See `words.datom`.
+
+To upgrade: stop the pair; take the new words file; write `programs.datom` in the state directory and run
+`listener-compile` there; start the pair in that directory with `Open`, after `rm -f tuning`. The store stays in
+format 7, which no Listener that ran has written: from format 6 the three programs go with the rest. An initial
+configuration loses them:
+
+```text
+Configuration.{ ... HistoryLength AudioDirectory Stall StartDeadline DesktopDeadline RecordingSettings }
+```
+
+What starts the pair in his system has to follow: the directory it runs in, `programs.datom` with the words of
+the four programs, `rm -f tuning` before a start, and the words file.
+
 ## 2.0.0 — One recording, one file, one text; Matrix format 7
 
 What nothing of his uses is taken out, and with it most of what could break in a live hearing. On

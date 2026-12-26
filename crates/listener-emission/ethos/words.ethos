@@ -2,7 +2,7 @@ Library
 []
 [ Title.String Sentence.String Cause.String
   Said.{ Title Sentence } Told.{ Title ⦃Cause Sentence⦄ }
-  Words.{ ApplicationName.String BackendFailed.Told Exhausted.Said Copied.Said
-    PasteFailed.Told CopyFailed.Told RecordingInterrupted.Told } ]
+  Words.{ BackendFailed.Told Exhausted.Said Copied.Said
+    NotPasted.Told NotCopied.Told RecordingInterrupted.Told } ]
 []
 []

@@ -10,13 +10,13 @@ build = "build.rs"
 
 [features]
 default = []
-datom = ["dep:datom-codec", "dep:protos", "listener-library/datom"]
+datom = ["calls/datom", "dep:datom-codec", "dep:protos", "listener-library/datom"]
 # How each emission is carried out in the world: the translator's end. The
 # Nexus takes the vocabulary alone and links none of these.
 emitting = [
-  "datom", "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording",
+  "datom", "dep:base64", "dep:calling", "dep:futures-util", "dep:listener-place", "dep:listener-recording",
   "listener-place/datom", "dep:ogg", "dep:serde_json", "dep:signal", "dep:tokio",
-  "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq", "dep:zbus",
+  "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq",
 ]
 
 [dependencies]
@@ -24,6 +24,8 @@ listener-library.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 datom-codec = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
+calling = { workspace = true, optional = true }
+calls.workspace = true
 futures-util = { workspace = true, features = ["sink", "std"], optional = true }
 listener-place = { path = "../listener-place", optional = true }
 listener-recording = { path = "../listener-recording", optional = true }
@@ -34,9 +36,8 @@ serde_json = { version = "1", optional = true }
 signal = { workspace = true, optional = true }
 tokio = { version = "1.53.1", default-features = false, features = ["macros", "net", "rt", "sync", "time"], optional = true }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
-translator-contract = { workspace = true, features = ["process"], optional = true }
+translator-contract = { workspace = true, optional = true }
 ureq = { version = "=3.5.1", default-features = false, features = ["rustls"], optional = true }
-zbus = { version = "=4.4.0", default-features = false, features = ["tokio"], optional = true }
 
 [build-dependencies]
 ethos-zero.workspace = true
