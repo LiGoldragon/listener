@@ -224,7 +224,9 @@ impl Transitioning for Record {
                     desktop_deadline: settings.desktop_deadline,
                 });
             }
-            earlier_unsettled = true;
+            // A job handed as soon as it is ready is not waited for either.
+            earlier_unsettled |= (job.job_settings_option.as_ref())
+                .is_some_and(|settings| settings.sequence == Sequence::AsRecorded);
         }
         Next::Nothing
     }
@@ -357,10 +359,11 @@ impl Transitioning for Record {
                 job.delivery = self.configuration.retranscription_delivery.0.clone();
                 job.handing_option = None;
                 job.try_vector.clear();
-                job.job_settings_option = Some(JobSettings::snapshot(
-                    &self.configuration,
-                    &job.backend_name_vector,
-                ));
+                // An old recording asked for again has no place among the new.
+                job.job_settings_option = Some(JobSettings {
+                    sequence: Sequence::AsReady,
+                    ..JobSettings::snapshot(&self.configuration, &job.backend_name_vector)
+                });
                 Ok(Output::Requeueing(Requeueing::JobId(id.clone())))
             }
             Input::Tries(id) => {
@@ -399,7 +402,11 @@ impl Transitioning for Record {
                     }
                     Hearing::Exhausted(tries) => {
                         job.try_vector = tries.clone();
-                        job.state = State::Failed;
+                        // A job that has a text keeps it, whatever came of asking again.
+                        job.state = match job.text() {
+                            Some(_) => State::Delivered,
+                            None => State::Failed,
+                        };
                         job.job_settings_option = None;
                     }
                 }
@@ -558,8 +565,10 @@ impl Transitioning for Record {
                 if let Some(claim) = self.delivery_claim.0.clone() {
                     self.finish_claim(&claim, Handing::Kept)?;
                 }
-                for job in &mut self.job_vector {
-                    if matches!(job.state, State::Recording | State::Transcribing) {
+                for job in self.job_vector.iter_mut().filter(|job| !job.terminal()) {
+                    // The window he spoke for is gone by now.
+                    job.delivery = self.configuration.retranscription_delivery.0.clone();
+                    if job.state != State::Waiting {
                         job.state = State::Transcribing;
                         hearing.push(job.job_id.clone());
                     }

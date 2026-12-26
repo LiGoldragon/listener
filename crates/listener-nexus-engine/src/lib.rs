@@ -136,7 +136,7 @@ impl StartingNexus for Startup {
         });
         tokio::select! {
             Some(error) = failure.recv() => Err(error.into()),
-            () = owner.run(recovery, inbox) => Ok(()),
+            ended = owner.run(recovery, inbox) => Ok(ended?),
         }
     }
 }

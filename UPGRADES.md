@@ -1,5 +1,26 @@
 # Upgrades
 
+## 1.9.1 — What broke, mended
+
+No contract, stored format, configuration or word changes. The old binaries
+open the same store.
+
+- **A start pastes nothing.** A job a stop left unfinished, still to be heard
+  or waiting to be handed, takes the `RetranscriptionDelivery` when the store
+  is opened. Before, its text was pasted into whatever window was focused.
+- **A retranscription holds no new dictation back, and is held by none.** It is
+  handed as soon as it is ready, whatever the `Sequence`.
+- **A job that has a text stays Delivered** when asking again hears nothing.
+  Before, it became Failed, and was heard once more at every start.
+- **Nothing waits for a notice.** A desktop that does not answer one holds back
+  neither the next backend nor the next text.
+- **A store that cannot be written ends the Nexus,** and the pair says the
+  storage's error. Before, it went on, and kept nothing it was told.
+- **`listener-paste` says why it sent nothing:** `no window is focused`, `the
+  focus moved`, on its standard error, so the notice carries it.
+- **The level goes back to 0** when a recording ends.
+- **A piece with no words adds no joiner** to the text of a live hearing.
+
 ## 1.9.0 — Listener on the new Ethos
 
 Deploy the Nexus, Translator, clients and words file together. The paired
@@ -33,6 +54,7 @@ each thing that can happen. The Nexus says only what happened, typed.
   for the outcome or for the connection's end.
 - **A start that fails** prints the system's own error, not a `StartFailure`
   datom.
+- **A path or a name in the settings** is no longer refused for its form.
 - **The store is format 6, schema `listener-state-v6`.** A store of format 5,
   which 1.6 and 1.7 wrote, is upgraded on open, with every job and setting. The
   upgrades from the formats before it are gone: a 1.1 to 1.5 store is opened

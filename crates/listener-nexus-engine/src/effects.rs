@@ -50,18 +50,22 @@ impl Effects {
         .unwrap_or(Err(Unobserved::Unanswered))
     }
 
-    pub async fn notify(&self, notice: Notice, desktop_deadline: DesktopDeadline) {
-        let _ = self
-            .emitted(Emission::Notify(Notify_Data {
-                notice,
-                desktop_deadline,
-            }))
-            .await;
+    /// Nothing waits for a notice.
+    pub fn notify(self: &Arc<Self>, notice: Notice, desktop_deadline: DesktopDeadline) {
+        let effects = Arc::clone(self);
+        tokio::spawn(async move {
+            let _ = effects
+                .emitted(Emission::Notify(Notify_Data {
+                    notice,
+                    desktop_deadline,
+                }))
+                .await;
+        });
     }
 
     /// The backends in their order: each hears what those before it left
     /// unheard, until nothing is left.
-    pub async fn hear(&self, mut job: HearingWork) -> Hearing {
+    pub async fn hear(self: &Arc<Self>, mut job: HearingWork) -> Hearing {
         let mut tries = Vec::new();
         let mut segments = vec![SegmentResult::Remaining(SamplePosition {
             sample_rate: job.format.sample_rate,
@@ -118,18 +122,17 @@ impl Effects {
                 backend_name,
                 failing,
             };
-            self.notify(Notice::Try(attempt.clone()), job.desktop_deadline)
-                .await;
+            self.notify(Notice::Try(attempt.clone()), job.desktop_deadline);
             tries.push(attempt);
         }
         job.end.whole().await;
-        self.notify(Notice::Exhausted, job.desktop_deadline).await;
+        self.notify(Notice::Exhausted, job.desktop_deadline);
         Hearing::Exhausted(tries)
     }
 
     /// The text handed once: pasted, copied or only kept. One not pasted is
     /// copied, unless it may have been pasted after all.
-    pub async fn hand(&self, work: Deliverable_Data) -> Handing {
+    pub async fn hand(self: &Arc<Self>, work: Deliverable_Data) -> Handing {
         let _exclusive = self.desktop.lock().await;
         let deadline = work.desktop_deadline;
         match work.ready.delivery {
@@ -155,7 +158,7 @@ impl Effects {
                     Err(unobserved) => Failing::Unobserved(unobserved),
                 };
                 let uncertain = failing == Failing::Unobserved(Unobserved::Unanswered);
-                self.notify(Notice::PasteFailed(failing), deadline).await;
+                self.notify(Notice::PasteFailed(failing), deadline);
                 if uncertain {
                     Handing::Kept
                 } else {
@@ -166,7 +169,12 @@ impl Effects {
         }
     }
 
-    async fn copy(&self, text: Text, program: CopyProgram, deadline: DesktopDeadline) -> Handing {
+    async fn copy(
+        self: &Arc<Self>,
+        text: Text,
+        program: CopyProgram,
+        deadline: DesktopDeadline,
+    ) -> Handing {
         let outcome = self
             .emitted(Emission::Copy(Copy_Data {
                 program: program.0,
@@ -188,7 +196,7 @@ impl Effects {
                 Notice::CopyFailed(Failing::Unobserved(unobserved)),
             ),
         };
-        self.notify(notice, deadline).await;
+        self.notify(notice, deadline);
         handing
     }
 }

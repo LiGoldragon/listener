@@ -46,6 +46,8 @@ pub enum Event {
     CaptureEnded(JobId, End),
     BeginHearing(JobId),
     Measured(Level),
+    /// The store refused a write; it takes no other until it is opened again.
+    Unstored(listener_memory::Error),
 }
 
 pub enum Deferred {
@@ -107,7 +109,13 @@ trait Committing {
 }
 impl Committing for Owner {
     fn commit(&self, input: memory::Input) -> Result<memory::Output, listener_memory::Error> {
-        let committed = self.memory.execute(input.execution()?)?;
+        let committed = match self.memory.execute(input.execution()?) {
+            Err(listener_memory::Error::Storage(error)) => {
+                let _ = self.events.send(Event::Unstored(error.into()));
+                return Err(listener_memory::Error::Poisoned);
+            }
+            committed => committed?,
+        };
         for change in committed.changes.job_change_vector {
             self.journal.job_changed(change);
         }
@@ -155,7 +163,12 @@ pub trait Running {
     ) -> Result<(Self, memory::Recovery), Box<dyn Error + Send + Sync>>
     where
         Self: Sized;
-    async fn run(self, recovery: memory::Recovery, inbox: mpsc::UnboundedReceiver<Event>);
+    /// Runs until the store cannot be written; that error ends the Nexus.
+    async fn run(
+        self,
+        recovery: memory::Recovery,
+        inbox: mpsc::UnboundedReceiver<Event>,
+    ) -> Result<(), listener_memory::Error>;
 }
 impl Running for Owner {
     fn recover(
@@ -189,7 +202,11 @@ impl Running for Owner {
         ))
     }
 
-    async fn run(mut self, recovery: memory::Recovery, mut inbox: mpsc::UnboundedReceiver<Event>) {
+    async fn run(
+        mut self,
+        recovery: memory::Recovery,
+        mut inbox: mpsc::UnboundedReceiver<Event>,
+    ) -> Result<(), listener_memory::Error> {
         // Recover has retired every old recorder. Memory remembers the private
         // directory per job even if configuration changed before the crash.
         if let Ok(record) = self.memory.inspect() {
@@ -351,7 +368,9 @@ impl Running for Owner {
                     }
                 },
                 Event::Measured(level) => self.journal.level_measured(level),
+                Event::Unstored(error) => return Err(error),
                 Event::CaptureEnded(id, end) => {
+                    self.journal.level_measured(Level(0));
                     if let Some(capture) = self.recordings.remove(&id) {
                         capture.whole.send_replace(true);
                         match capture.purpose {
@@ -384,6 +403,7 @@ impl Running for Owner {
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -508,12 +528,7 @@ impl Dispatching for Owner {
         {
             self.deliver(next);
             if let Some(settings) = settings {
-                let effects = self.effects.clone();
-                tokio::spawn(async move {
-                    effects
-                        .notify(Notice::Exhausted, settings.desktop_deadline)
-                        .await;
-                });
+                (self.effects).notify(Notice::Exhausted, settings.desktop_deadline);
             }
         }
     }
@@ -539,12 +554,7 @@ impl Dispatching for Owner {
         let Some(settings) = self.job(&id).and_then(|job| job.job_settings_option) else {
             return;
         };
-        let effects = self.effects.clone();
-        tokio::spawn(async move {
-            effects
-                .notify(Notice::InterruptionCause(cause), settings.desktop_deadline)
-                .await;
-        });
+        (self.effects).notify(Notice::InterruptionCause(cause), settings.desktop_deadline);
     }
 }
 

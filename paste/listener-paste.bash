@@ -108,7 +108,7 @@ focused() {
 }
 
 target=$(focused) || exit 4
-[ "$target" != none ] || exit 3
+[ "$target" != none ] || { echo "no window is focused" >&2; exit 3; }
 app_id=${target#*$'\t'}
 
 if [ "$mode" = type ]; then
@@ -127,7 +127,7 @@ fi
 still_target() {
   local now
   now=$(focused) || exit 4
-  [ "$now" = "$target" ] || exit 5
+  [ "$now" = "$target" ] || { echo "the focus moved" >&2; exit 5; }
 }
 
 # dotool makes its device when it starts; the settle lets the compositor take

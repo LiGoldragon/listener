@@ -167,7 +167,7 @@ impl Ledger {
             ] => Some(ProviderId(id.clone())),
             _ => None,
         };
-        let texts = self
+        let mut texts = self
             .spans
             .into_iter()
             .map(|s| match s.answer {
@@ -175,6 +175,7 @@ impl Ledger {
                 _ => Err(Failure::LiveEventMalformed),
             })
             .collect::<Result<Vec<_>, _>>()?;
+        texts.retain(|text| !text.is_empty());
         Ok(Hearing::Heard(Heard {
             text: Text(texts.join(joiner)),
             provider_id_option,
