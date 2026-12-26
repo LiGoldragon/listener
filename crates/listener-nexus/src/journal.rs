@@ -75,7 +75,7 @@ pub trait PublishingListener {
 }
 impl PublishingListener for Journal {
     fn start(jobs: Vec<JobState>, configuration: Configuration) -> Option<Self> {
-        let capacity = Capacity(configuration.publication_capacity.0);
+        let capacity = Capacity(256);
         Some(Self {
             jobs: Publisher::create(Jobs(jobs), capacity).ok()?,
             settings: Publisher::create(Settings(configuration), capacity).ok()?,

@@ -26,13 +26,14 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let memory = MemoryDefinition { path: STORE.into() }.open()?;
     let (events, inbox) = mpsc::unbounded_channel();
-    let (owner, recovery) = Owner::recover(memory, events.clone())?;
     let asked = Asked {
-        events,
+        events: events.clone(),
         runtime: Handle::current(),
     };
     let by_meta = asked.clone();
     NEXUS_META.serve(move |stream| by_meta.meta(stream))?;
     NEXUS.serve(move |stream| asked.ordinary(stream))?;
+    // It claims the text that is next, so nothing may fail after it.
+    let (owner, recovery) = Owner::recover(memory, events)?;
     Ok(owner.run(recovery, inbox).await?)
 }

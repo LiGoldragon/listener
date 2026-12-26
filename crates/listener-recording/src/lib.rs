@@ -9,9 +9,7 @@ mod naming;
 #[allow(unsafe_code)]
 mod native;
 
-pub use capturing::{
-    ControllingRecording, End, Recording, Refusal, RestoringAudio, StartingRecording,
-};
+pub use capturing::{ControllingRecording, End, Recording, Refusal, StartingRecording};
 
 pub use naming::{AudioLocating, random_bytes};
 

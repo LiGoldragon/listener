@@ -55,7 +55,6 @@ pub struct NotifyCall {
 )]
 pub enum Notice {
     Try(listener_library::Try),
-    Exhausted,
     Copied,
     NotPasted(listener_library::NotPasted),
     NotCopied(listener_library::NotCopied),
@@ -71,30 +70,6 @@ pub enum InterruptionCause {
     MicrophoneLost,
     Unwritable,
     Gap,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum NotifyExit {
-    Notified,
-    FailedTool(listener_library::FailedTool),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub enum NotifyCallEnd {
-    Wordless,
-    Untuned,
-    Unstarted(translator_contract::Unstarted),
-    Stopped(translator_contract::Stopped),
-    NotifyExit(NotifyExit),
-    ProcessSignal(translator_contract::ProcessSignal),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -140,7 +115,7 @@ pub enum Outcome {
     Hearing(Hearing_Data),
     Pasting(listener_library::PasteCallEnd),
     Copying(listener_library::CopyCallEnd),
-    Notifying(NotifyCallEnd),
+    Notified,
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -160,5 +135,5 @@ impl Emitted for CopyCall {
 }
 #[rustfmt::skip]
 impl Emitted for NotifyCall {
-    type Outcome = NotifyCallEnd;
+    type Outcome = ();
 }

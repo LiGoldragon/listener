@@ -94,13 +94,6 @@ pub struct BackendFailed(pub Told);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Exhausted(pub Said);
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub struct Copied(pub Said);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -131,7 +124,6 @@ pub struct RecordingInterrupted(pub Told);
 )]
 pub struct Words {
     pub backend_failed: BackendFailed,
-    pub exhausted: Exhausted,
     pub copied: Copied,
     pub not_pasted: NotPasted,
     pub not_copied: NotCopied,
@@ -139,6 +131,6 @@ pub struct Words {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(8652621577303680666i64),
+    ::signal::ContractDigest(7190740880715065574i64),
     &[],
 );

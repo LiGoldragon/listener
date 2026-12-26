@@ -35,6 +35,5 @@ enum listener_recording_result {
 };
 
 int listener_record(const listener_capture *, int control, int audio, int level);
-int listener_recover_audio(int audio);
 
 #endif

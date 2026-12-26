@@ -1,15 +1,12 @@
 Emission
 [ :listener_library:[ AudioLocation Backend Term Text Failure Try Stall DesktopDeadline
-    PasteCallEnd CopyCallEnd NotPasted NotCopied FailedTool ]
-  :translator_contract:[ Unstarted Stopped ProcessSignal ] ]
+    PasteCallEnd CopyCallEnd NotPasted NotCopied ] ]
 [ Hear.{ AudioLocation Sound Backend ⟦Term⟧ }
   Paste.PasteCall Copy.CopyCall Notify.NotifyCall ]
 [ Hearing.[ Text Failure ]
-  Pasting.PasteCallEnd Copying.CopyCallEnd Notifying.NotifyCallEnd ]
+  Pasting.PasteCallEnd Copying.CopyCallEnd Notified ]
 [ Sound.[ Growing.Stall Whole ]
   PasteCall.{ Text DesktopDeadline } CopyCall.{ Text DesktopDeadline }
   NotifyCall.{ Notice DesktopDeadline }
-  Notice.[ Try Exhausted Copied NotPasted NotCopied InterruptionCause ]
-  InterruptionCause.[ MicrophoneLost Unwritable Gap ]
-  NotifyExit.[ Notified FailedTool ]
-  NotifyCallEnd.[ Wordless Untuned Unstarted Stopped NotifyExit ProcessSignal ] ]
+  Notice.[ Try Copied NotPasted NotCopied InterruptionCause ]
+  InterruptionCause.[ MicrophoneLost Unwritable Gap ] ]

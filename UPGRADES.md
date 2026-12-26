@@ -1,5 +1,40 @@
 # Upgrades
 
+## 5.0.0 — Less behind the scenes
+
+The mends of an audit of 4.0.0, on listener-library 0.13.0, signal-listener 6.0.0 and meta-signal-listener 6.0.0.
+Each one takes something out.
+
+- **A start that fails does not lose a text.** The Nexus makes its sockets before it takes up what a stop left.
+- **A notice is of what happened, once.** `Exhausted` is gone, title and sentence: each backend that failed is
+  told, and nothing after them. A notice that could not be shown is a line on the Translator's standard error.
+- **A service's refusal is told by its own message alone.** An answer that is not the service's is told by its
+  status, and no page of it is stored or shown.
+- **The exit of the paste program is told as it is,** `FailedTool.{ <exit code> <standard error> }`. The sentences
+  for exits 2 to 5 of `listener-paste` are gone; it says them itself.
+- **A recording that was interrupted is heard as it was left.** Its file is not written to at a start.
+- **A short recording is not filled up with silence,** and the terms are no longer put into the prompt of a file
+  service: the instruction is sent as it is written.
+- **The directory of the recordings is not made.** Make it by hand, of mode 0700. A `Begin` that cannot write there
+  is `Refused.Unwritable`.
+- **Old recordings go at a `Retranscribe` too,** as at a `Begin` and at a start.
+- **`BeginCustom`, `PublicationCapacity` and `Shortest` are gone.** A reader of a stream may fall 256 changes behind.
+- **The `Order` is taken as it is given,** and a backend it names can be removed. A `Begin` is then
+  `Refused.UnknownBackend.<name>`.
+- **`listener-paste` has one way:** `--mode`, `--injector` and `wtype` are gone, and it reads Niri's answer plainly.
+- **The store has no lock of its own.** The database lets one program open it.
+- Since 1.8.0, and not said there: a path or a name in the settings is not refused for its form.
+
+To upgrade: stop the two programs; make the directory of the recordings; take the new words file; take
+`--mode paste --injector dotool` out of what `tuning` is given; start them. The store stays in format 7, which no
+Listener that ran for him has written; one that was made to try 2.0.0 to 4.0.0 is made again. An initial
+configuration loses two values:
+
+```text
+Configuration.{ ... Stall StartDeadline DesktopDeadline RecordingSettings }
+OpenAiRealtimeTranscription.{ 24000 100 }
+```
+
 ## 4.0.0 — Two programs in one place, and nothing between them
 
 The sockets of the chosen translator, at its mended revision (`1bfe083`): its `serve`, `say`, `hear`, `ask`, `emit`

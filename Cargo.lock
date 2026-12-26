@@ -384,7 +384,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -406,8 +406,8 @@ dependencies = [
 
 [[package]]
 name = "listener-library"
-version = "0.12.1"
-source = "git+https://github.com/LiGoldragon/listener-library?rev=cb0c7b0d202872edff93a019d15c3dc743933ff5#cb0c7b0d202872edff93a019d15c3dc743933ff5"
+version = "0.13.0"
+source = "git+https://github.com/LiGoldragon/listener-library?rev=736076ddc91ccd8556ced167466c387a630169d3#736076ddc91ccd8556ced167466c387a630169d3"
 dependencies = [
  "datom-codec",
  "ethos-zero",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "ethos-zero",
  "listener-library",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "futures-util",
  "listener-emission",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "cc",
  "datom-codec",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "listener-translator"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "listener-emission",
  "listener-library",
@@ -519,8 +519,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "meta-signal-listener"
-version = "5.0.1"
-source = "git+https://github.com/LiGoldragon/meta-signal-listener?rev=bc0fb068401af344abd42b90139e7102bdd7cb7a#bc0fb068401af344abd42b90139e7102bdd7cb7a"
+version = "6.0.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-listener?rev=e0c00fc2f8a3302ef33d2e883a5cf4fad1e43b26#e0c00fc2f8a3302ef33d2e883a5cf4fad1e43b26"
 dependencies = [
  "datom-codec",
  "ethos-zero",
@@ -918,8 +918,8 @@ dependencies = [
 
 [[package]]
 name = "signal-listener"
-version = "5.0.1"
-source = "git+https://github.com/LiGoldragon/signal-listener?rev=2ca9d500fde1599a3c86cd9bcd3e8020587960be#2ca9d500fde1599a3c86cd9bcd3e8020587960be"
+version = "6.0.0"
+source = "git+https://github.com/LiGoldragon/signal-listener?rev=fd3c9d32ee5585e87ef6ed4d213703a341c343bb#fd3c9d32ee5585e87ef6ed4d213703a341c343bb"
 dependencies = [
  "datom-codec",
  "ethos-zero",

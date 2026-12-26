@@ -4,7 +4,6 @@ use crate::{
     Hear_Data,
     emitting::Bounding,
     hearing::{refusal, unconnected},
-    opus::Sampling,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
@@ -35,15 +34,10 @@ impl Hear_Data {
             .await
             .unwrap_or(Err(Failure::DeadlineReached))?;
         let mut chunks = self.chunks(streaming)?;
-        let mut sent = 0;
         loop {
             tokio::select! {
                 chunk = chunks.recv() => match chunk {
-                    Some(samples) => {
-                        let samples = samples?;
-                        session.append(&samples).await?;
-                        sent += samples.len();
-                    }
+                    Some(samples) => session.append(&samples?).await?,
                     None => break,
                 },
                 // It gives no text yet, but it can refuse or go.
@@ -51,11 +45,6 @@ impl Hear_Data {
                     event?;
                 }
             }
-        }
-        // The service refuses a sound shorter than this.
-        let shortest = streaming.shortest.0.samples(streaming.sample_rate);
-        if sent < shortest {
-            session.append(&vec![0; shortest - sent]).await?;
         }
         session.send(json!({ "type": COMMIT })).await?;
         let completed = timeout(limit, session.until(COMPLETED))

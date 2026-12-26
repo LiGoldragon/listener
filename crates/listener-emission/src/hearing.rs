@@ -4,7 +4,7 @@ use crate::{
     desktop::Timing,
     emitting::{Bounding, Driving},
 };
-use listener_library::{Backend, Detail, FailedTool, Failure, KeyUnsupplied, Protocol, Term, Text};
+use listener_library::{Backend, Detail, FailedTool, Failure, KeyUnsupplied, Protocol, Text};
 use listener_recording::AudioLocating;
 use serde_json::Value;
 use std::{fmt::Display, io::Write, net::IpAddr};
@@ -91,7 +91,7 @@ impl Hear_Data {
         for (name, value) in [
             ("model", self.backend.model_name.0.as_str()),
             ("language", self.backend.language.0.as_str()),
-            ("prompt", self.prompt().as_str()),
+            ("prompt", self.backend.instruction.0.as_str()),
             ("response_format", "json"),
         ] {
             if !value.is_empty() {
@@ -133,29 +133,14 @@ impl Hear_Data {
             .and_then(|answer| Some(Text(answer["text"].as_str()?.to_owned())))
             .ok_or(Failure::ResponseMalformed)
     }
-
-    /// The instruction, and the terms the file service has no other place for.
-    fn prompt(&self) -> String {
-        let terms: Vec<_> = (self.term_vector.iter())
-            .map(|Term(term)| term.as_str())
-            .collect();
-        match terms[..] {
-            [] => self.backend.instruction.0.clone(),
-            _ => format!(
-                "{}\nTerms: {}",
-                self.backend.instruction.0,
-                terms.join(", ")
-            ),
-        }
-    }
 }
 
-/// The message in what a service said, or all that it said.
+/// The service's own message, in what it said.
 pub fn refusal(said: &str) -> Detail {
     let message = serde_json::from_str::<Value>(said)
         .ok()
         .and_then(|value| Some(value.pointer("/error/message")?.as_str()?.to_owned()));
-    Detail(message.unwrap_or_else(|| said.to_owned()))
+    Detail(message.unwrap_or_default())
 }
 
 /// What the system or the network said.

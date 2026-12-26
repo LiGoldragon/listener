@@ -90,7 +90,6 @@ impl Effects {
             tries.push(attempt);
         }
         work.end.whole().await;
-        self.notify(Notice::Exhausted, settings.desktop_deadline);
         Hearing::Exhausted(tries)
     }
 

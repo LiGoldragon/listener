@@ -13,7 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 /* The file's ordered writer. Sync requests made while a sync is in progress
@@ -533,68 +532,5 @@ int listener_record(const listener_capture *setting, int control, int audio, int
     if (recording.ogg_initialized) ogg_stream_clear(&recording.ogg);
     if (recording.encoder) opus_encoder_destroy(recording.encoder);
     free(recording.queue);
-    return result;
-}
-
-/* Finish a partial capture at its last complete page. The packet boundary
- * is checked independently of the writer's shutdown path. */
-int listener_recover_audio(int audio) {
-    ogg_sync_state sync;
-    if (ogg_sync_init(&sync) != 0) return LISTENER_ENCODER;
-    ogg_page page;
-    off_t offset = 0, header_offset = 0, end = 0;
-    unsigned char header[282];
-    unsigned char *body = NULL;
-    size_t header_bytes = 0, body_bytes = 0;
-    int result = LISTENER_FILE;
-    for (;;) {
-        long read_page = ogg_sync_pageseek(&sync, &page);
-        if (read_page > 0) {
-            /* A job has one contiguous logical stream, written by this recorder. */
-            if (page.header_len < 27 || (size_t)page.header_len > sizeof(header)) goto done;
-            if ((page.header[5] & 4) != 0) {
-                off_t eos_end = offset + read_page;
-                struct stat status;
-                if (fstat(audio, &status) != 0
-                    || (status.st_size > eos_end && ftruncate(audio, eos_end) != 0)
-                    || fdatasync(audio) != 0) goto done;
-                result = LISTENER_STOPPED;
-                goto done;
-            }
-            size_t segments = page.header[26];
-            if (segments != 0 && page.header[26 + segments] < 255 && ogg_page_granulepos(&page) > 0) {
-                unsigned char *replacement = realloc(body, (size_t)page.body_len);
-                if (!replacement) goto done;
-                body = replacement;
-                memcpy(body, page.body, (size_t)page.body_len);
-                memcpy(header, page.header, (size_t)page.header_len);
-                header_bytes = (size_t)page.header_len;
-                body_bytes = (size_t)page.body_len;
-                header_offset = offset;
-                end = offset + read_page;
-            }
-            offset += read_page;
-            continue;
-        }
-        if (read_page < 0) break;
-        char *buffer = ogg_sync_buffer(&sync, 4096);
-        if (!buffer) goto done;
-        ssize_t count = read(audio, buffer, 4096);
-        if (count < 0 && errno == EINTR) continue;
-        if (count < 0) goto done;
-        if (count == 0) break;
-        if (ogg_sync_wrote(&sync, count) != 0) goto done;
-    }
-    if (end == 0) goto done;
-    header[5] |= 4;
-    page = (ogg_page){.header = header, .header_len = (long)header_bytes,
-                      .body = body, .body_len = (long)body_bytes};
-    ogg_page_checksum_set(&page);
-    if (lseek(audio, header_offset, SEEK_SET) < 0 || !write_all(audio, header, header_bytes)
-        || ftruncate(audio, end) != 0 || fdatasync(audio) != 0) goto done;
-    result = LISTENER_STOPPED;
-done:
-    free(body);
-    ogg_sync_clear(&sync);
     return result;
 }

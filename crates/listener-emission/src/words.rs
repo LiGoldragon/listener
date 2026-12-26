@@ -24,7 +24,6 @@ impl Words {
             Notice::Try(attempt) => (self.backend_failed.0)
                 .said(&attempt.failing)
                 .filled("{backend}", &attempt.backend_name.0),
-            Notice::Exhausted => self.exhausted.0,
             Notice::Copied => self.copied.0,
             Notice::NotPasted(cause) => self.not_pasted.0.said(cause),
             Notice::NotCopied(cause) => self.not_copied.0.said(cause),
@@ -176,10 +175,6 @@ mod tests {
             PasteCallEnd::Unstarted(Unstarted::NotFound),
             PasteCallEnd::Stopped(Stopped::TimedOut),
             PasteCallEnd::TextNotTakenWhole,
-            PasteCallEnd::PasteExit(PasteExit::WrongArguments),
-            PasteCallEnd::PasteExit(PasteExit::NoFocusedWindow),
-            PasteCallEnd::PasteExit(PasteExit::FocusUnknown),
-            PasteCallEnd::PasteExit(PasteExit::FocusMoved),
             PasteCallEnd::PasteExit(PasteExit::FailedTool(failed())),
             PasteCallEnd::ProcessSignal(ProcessSignal::Kill),
         ] {
@@ -202,7 +197,6 @@ mod tests {
         ] {
             whole(Notice::InterruptionCause(cause));
         }
-        whole(Notice::Exhausted);
         whole(Notice::Copied);
     }
 

@@ -8,7 +8,6 @@ pub(super) fn configuration() -> current::Configuration {
             protocol: current::Protocol::OpenAiRealtimeTranscription(current::Streaming {
                 sample_rate: current::SampleRate(24000),
                 chunk: current::Chunk(current::Milliseconds(100)),
-                shortest: current::Shortest(current::Milliseconds(100)),
             }),
             service_address: current::ServiceAddress("wss://realtime.invalid".into()),
             model_name: current::ModelName("m".into()),
@@ -31,7 +30,6 @@ pub(super) fn configuration() -> current::Configuration {
         stall: current::Stall(current::Seconds(5)),
         start_deadline: current::StartDeadline(current::Seconds(2)),
         desktop_deadline: current::DesktopDeadline(current::Seconds(5)),
-        publication_capacity: current::PublicationCapacity(256),
         recording_settings: current::RecordingSettings {
             pulse_server: current::PulseServer::Default,
             pulse_application_name: current::PulseApplicationName("fixture".into()),

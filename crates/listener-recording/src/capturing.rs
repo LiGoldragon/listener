@@ -1,13 +1,10 @@
 use crate::AudioLocating;
-use crate::{
-    Capture,
-    native::{NativeRecording, NativeRecovery},
-};
+use crate::{Capture, native::NativeRecording};
 use listener_library::{AudioLocation, Level};
 use std::{
-    fs::{DirBuilder, File, OpenOptions},
+    fs::{File, OpenOptions},
     os::unix::{
-        fs::{DirBuilderExt, OpenOptionsExt},
+        fs::OpenOptionsExt,
         net::{UnixDatagram as LevelSocket, UnixStream as ControlStream},
     },
     path::PathBuf,
@@ -46,16 +43,11 @@ trait PreparingAudio {
 }
 impl PreparingAudio for AudioLocation {
     fn fresh_file(&self) -> std::io::Result<File> {
-        let path = self.audio_path();
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.directory.0)?;
         OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(path)
+            .open(self.audio_path())
     }
 }
 
@@ -154,21 +146,5 @@ impl ControllingRecording for Recording {
             .ok()
             .and_then(|end| *end)
             .unwrap_or(End::Unwritable)
-    }
-}
-
-pub trait RestoringAudio {
-    /// Ends a recording that was cut off at its last whole page, in place.
-    fn recover_audio(&self);
-}
-impl RestoringAudio for AudioLocation {
-    fn recover_audio(&self) {
-        if let Ok(file) = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(self.audio_path())
-        {
-            file.finish_sound_pages();
-        }
     }
 }

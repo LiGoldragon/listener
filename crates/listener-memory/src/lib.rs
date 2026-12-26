@@ -13,7 +13,6 @@ mod transition;
 
 use listener_library::{Configuration, JobId};
 use operations::{Committed, Execution};
-use std::path::PathBuf;
 pub use store::{Memory, MemoryDefinition};
 
 /// The store, in the directory the Nexus is started in.
@@ -25,9 +24,6 @@ pub enum Error {
     File(std::io::Error),
     MissingStore,
     StoreAlreadyExists,
-    StoreNotRegular,
-    /// Another open or create holds the store's directory.
-    StoreHeld,
     Poisoned,
     MissingRecord,
     MissingIdentity,
@@ -56,7 +52,7 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// Creates the initial record before installing a fresh database at its final path.
+/// Makes a store that is not there, with its first record.
 pub trait CreatingMemory {
     fn create(self, configuration: Configuration) -> Result<Memory, Error>;
 }
@@ -66,12 +62,11 @@ pub trait OpeningMemory {
 }
 /// Serializes state transformation, durable commit and returned change data.
 pub trait ExecutingMemory {
-    fn execute(&self, execution: Execution) -> Result<Committed, Error>;
+    fn execute(&mut self, execution: Execution) -> Result<Committed, Error>;
 }
 /// Reads a transaction-owned snapshot without retaining another authority.
 pub trait InspectingMemory {
     fn inspect(&self) -> Result<state::Record, Error>;
-    fn path(&self) -> Result<PathBuf, Error>;
 }
 /// Validates configured references and recording ranges before a mutation.
 pub trait ValidatingConfiguration {

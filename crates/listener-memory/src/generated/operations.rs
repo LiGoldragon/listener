@@ -34,7 +34,7 @@ pub struct Import_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Input {
-    Admit(listener_library::Options),
+    Admit,
     Seal,
     Drop,
     Interrupt(listener_library::JobId),
@@ -237,7 +237,7 @@ pub enum Applying {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-9188360535536258283i64),
+    ::signal::ContractDigest(7794694655378184747i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

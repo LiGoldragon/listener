@@ -35,15 +35,6 @@ impl ViewingJob for Job {
 }
 impl ValidatingConfiguration for Configuration {
     fn validate(&self) -> Result<(), Error> {
-        for name in &self.order.0 {
-            if !self
-                .backend_vector
-                .iter()
-                .any(|backend| &backend.backend_name == name)
-            {
-                return Err(Error::UnknownBackend(name.clone()));
-            }
-        }
         let settings = &self.recording_settings;
         let channels = match settings.channels {
             Channels::Mono => 1,
@@ -53,15 +44,13 @@ impl ValidatingConfiguration for Configuration {
             || self.desktop_deadline.0.0 <= 0
             || self.stall.0.0 <= 0
             || self.kilobits.0 <= 0
-            || self.publication_capacity.0 <= 0
             || self.history_length.0 < 0
             || self.backend_vector.iter().any(|backend| {
                 backend.timeout.0.0 <= 0
-                    || backend.protocol.streaming().is_some_and(|stream| {
-                        stream.sample_rate.0 <= 0
-                            || stream.chunk.0.0 <= 0
-                            || stream.shortest.0.0 < 0
-                    })
+                    || backend
+                        .protocol
+                        .streaming()
+                        .is_some_and(|stream| stream.sample_rate.0 <= 0 || stream.chunk.0.0 <= 0)
             })
             || self
                 .backend_vector
@@ -131,7 +120,6 @@ impl ApplyingConfiguration for Configuration {
             Set::Stall(value) => self.stall = *value,
             Set::StartDeadline(value) => self.start_deadline = *value,
             Set::DesktopDeadline(value) => self.desktop_deadline = *value,
-            Set::PublicationCapacity(value) => self.publication_capacity = *value,
             Set::RecordingSettings(settings) => self.recording_settings = settings.clone(),
         }
         self.validate()
@@ -199,15 +187,11 @@ impl Transitioning for Record {
                 }
                 None => Sealing::Idle,
             })),
-            Input::Admit(options) => {
+            Input::Admit => {
                 if self.recording().is_some() {
                     return Ok(Output::Admitting(Admitting::Running));
                 }
-                let backends = options
-                    .backend_name_vector_option
-                    .as_ref()
-                    .unwrap_or(&self.configuration.order.0)
-                    .clone();
+                let backends = self.configuration.order.0.clone();
                 if backends.is_empty() {
                     return Ok(Output::Admitting(Admitting::NoBackend));
                 }
@@ -238,10 +222,7 @@ impl Transitioning for Record {
                     job_id: id,
                     moment: execution.moment,
                     state: State::Recording,
-                    delivery: options
-                        .delivery_option
-                        .clone()
-                        .unwrap_or(self.configuration.delivery.clone()),
+                    delivery: self.configuration.delivery.clone(),
                     sequence: self.configuration.sequence.clone(),
                     backend_name_vector: backends,
                     transcript_vector: Vec::new(),

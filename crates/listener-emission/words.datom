@@ -30,9 +30,6 @@
     ⦄
   }
 
-  ; no backend gave a text
-  { «Nothing transcribed» «No backend gave a text; the recording is kept.» }
-
   ; the text was copied
   { «Text copied» «The text is on the clipboard.» }
 
@@ -44,10 +41,6 @@
       Unstarted.«The paste program could not be started: {detail}»
       Stopped.«The paste program was stopped before it ended: {detail}; the text may have been pasted.»
       TextNotTakenWhole.«The paste program did not read the whole text.»
-      WrongArguments.«The paste program was given a word it does not take.»
-      NoFocusedWindow.«No window is focused, so nothing was pasted.»
-      FocusUnknown.«Which window is focused could not be told, so nothing was pasted.»
-      FocusMoved.«The focus moved, so nothing was pasted.»
       FailedTool.«The paste program failed: {detail}»
       ProcessSignal.«The paste program was ended by a signal: {detail}»
       Unsubmitted.«The translator was not there, so nothing was pasted.»
@@ -79,7 +72,7 @@
     «Recording interrupted»
     ⦃
       MicrophoneLost.«The microphone went away; what it had recorded is transcribed.»
-      Unwritable.«The recording could not be written further; what was written is transcribed.»
+      Unwritable.«The recording could not be written further; what was written is kept.»
       Gap.«The sound had a gap, which ended the recording; what came before it is transcribed.»
     ⦄
   }

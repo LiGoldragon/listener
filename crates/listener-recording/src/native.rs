@@ -1,4 +1,4 @@
-//! Owns the two calls across the PulseAudio, Opus and Ogg ABI.
+//! Owns the call across the PulseAudio, Opus and Ogg ABI.
 use listener_library::*;
 use std::{ffi::CString, fs::File, os::fd::AsRawFd, os::raw::c_char};
 
@@ -33,7 +33,6 @@ struct NativeCapture {
 unsafe extern "C" {
     fn listener_record(settings: *const NativeCapture, control: i32, audio: i32, level: i32)
     -> i32;
-    fn listener_recover_audio(audio: i32) -> i32;
 }
 
 pub(crate) trait NativeRecording {
@@ -185,16 +184,5 @@ impl PreparingRecording for Capture {
                 level.as_raw_fd(),
             )
         })
-    }
-}
-
-pub(crate) trait NativeRecovery {
-    fn finish_sound_pages(&self);
-}
-impl NativeRecovery for File {
-    fn finish_sound_pages(&self) {
-        // The File keeps this worker's private read/write descriptor live throughout.
-        // A file it cannot end is read to its end all the same.
-        unsafe { listener_recover_audio(self.as_raw_fd()) };
     }
 }

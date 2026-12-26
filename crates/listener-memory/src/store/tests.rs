@@ -1,6 +1,6 @@
 use super::previous;
 use super::sample::configuration;
-use super::{Asserting as _, STATE_FAMILY, STATE_KEY, STATE_TABLE, StagedMemory, StagingMemory};
+use super::{STATE_FAMILY, STATE_KEY, STATE_TABLE};
 use crate::{
     CreatingMemory as _, Error, ExecutingMemory as _, InspectingMemory as _, MemoryDefinition,
     OpeningMemory as _, operations, state,
@@ -10,7 +10,7 @@ use matrix_engine::{
     Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition as _, RecordKey, SchemaVersion,
     TableDescriptor,
 };
-use std::{env, fs, path::Path, process::Command};
+use std::path::Path;
 
 fn empty_record() -> state::Record {
     state::Record {
@@ -27,7 +27,7 @@ fn definition(directory: &Path) -> MemoryDefinition {
 }
 
 fn execute(
-    memory: &crate::Memory,
+    memory: &mut crate::Memory,
     input: operations::Input,
     moment: i64,
     job_id: Option<&str>,
@@ -41,7 +41,7 @@ fn execute(
         .unwrap()
 }
 
-fn import(memory: &crate::Memory, job_id: &str, text: &str) {
+fn import(memory: &mut crate::Memory, job_id: &str, text: &str) {
     execute(
         memory,
         operations::Input::Import(operations::Import_Data {
@@ -54,82 +54,20 @@ fn import(memory: &crate::Memory, job_id: &str, text: &str) {
 }
 
 #[test]
-fn abrupt_process_exit_before_publication_leaves_no_final_file() {
-    for child in [
-        "store::tests::exit_after_schema_stamp",
-        "store::tests::exit_after_initial_commit",
-    ] {
-        let parent = tempfile::tempdir().unwrap();
-        let destination = parent.path().join("state.matrix");
-        let status = Command::new(env::current_exe().unwrap())
-            .args(["--ignored", "--exact", child])
-            .current_dir(parent.path())
-            .status()
-            .unwrap();
-        assert_eq!(status.code(), Some(73));
-        assert!(!destination.exists());
-        assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 1);
-    }
-}
-
-#[test]
-#[ignore = "subprocess fixture exits without running destructors"]
-fn exit_after_schema_stamp() {
-    let stage = StagedMemory::stage(Path::new("."), "state.matrix".as_ref()).unwrap();
-    let _database = stage.stamp().unwrap();
-    std::process::exit(73);
-}
-
-#[test]
-#[ignore = "subprocess fixture exits without running destructors"]
-fn exit_after_initial_commit() {
-    let stage = StagedMemory::stage(Path::new("."), "state.matrix".as_ref()).unwrap();
-    let database = stage.stamp().unwrap();
-    database.assert(empty_record()).unwrap();
-    std::process::exit(73);
-}
-
-#[test]
-fn publication_does_not_replace_an_existing_destination() {
-    let parent = tempfile::tempdir().unwrap();
-    let destination = parent.path().join("state.matrix");
-    fs::write(&destination, "existing").unwrap();
-    let stage = StagedMemory::stage(parent.path(), "state.matrix".as_ref()).unwrap();
-    drop(stage.stamp().unwrap());
-    assert!(matches!(
-        stage.publish(&destination, parent.path()),
-        Err(Error::StoreAlreadyExists)
-    ));
-    assert_eq!(fs::read_to_string(&destination).unwrap(), "existing");
-}
-
-#[test]
 fn created_store_reads_back_after_reopen() {
     let directory = tempfile::tempdir().unwrap();
-    let memory = definition(directory.path())
+    let mut memory = definition(directory.path())
         .create(configuration())
         .unwrap();
     assert_eq!(memory.inspect().unwrap(), empty_record());
-    import(&memory, "first", "first text");
-    execute(
-        &memory,
-        operations::Input::Admit(library::Options {
-            delivery_option: None,
-            backend_name_vector_option: None,
-        }),
-        300,
-        Some("second"),
-    );
+    import(&mut memory, "first", "first text");
+    execute(&mut memory, operations::Input::Admit, 300, Some("second"));
     let written = memory.inspect().unwrap();
     assert_eq!(written.job_vector.len(), 2);
     drop(memory);
 
     let reopened = definition(directory.path()).open().unwrap();
     assert_eq!(reopened.inspect().unwrap(), written);
-    assert_eq!(
-        reopened.path().unwrap(),
-        directory.path().join("listener.matrix")
-    );
 }
 
 #[test]
@@ -154,18 +92,14 @@ fn open_of_a_missing_store_is_refused() {
 }
 
 #[test]
-fn a_held_store_is_refused_by_create_and_open_alike() {
+fn a_store_that_is_open_is_not_opened_again() {
     let directory = tempfile::tempdir().unwrap();
     let memory = definition(directory.path())
         .create(configuration())
         .unwrap();
     assert!(matches!(
         definition(directory.path()).open(),
-        Err(Error::StoreHeld)
-    ));
-    assert!(matches!(
-        definition(directory.path()).create(configuration()),
-        Err(Error::StoreHeld)
+        Err(Error::Storage(_))
     ));
     drop(memory);
     definition(directory.path()).open().unwrap();
@@ -196,7 +130,6 @@ fn previous() -> previous::Record {
         stall,
         start_deadline,
         desktop_deadline,
-        publication_capacity: _,
         recording_settings,
         backend_vector,
     } = configuration();
@@ -219,7 +152,11 @@ fn previous() -> previous::Record {
         backend("gemini", previous::Protocol::Gemini),
         backend(
             "realtime",
-            previous::Protocol::OpenAiRealtimeTranscription(streaming),
+            previous::Protocol::OpenAiRealtimeTranscription(previous::Streaming {
+                sample_rate: streaming.sample_rate,
+                chunk: streaming.chunk,
+                shortest: 100,
+            }),
         ),
     ];
     let segmenting = previous::Segmenting {
@@ -356,28 +293,19 @@ fn a_store_of_format_6_keeps_its_jobs_and_every_setting_that_is_left() {
         configuration: configuration(),
         delivery_claim: state::DeliveryClaim(Some(library::JobId("waiting".into()))),
     };
-    let memory = definition(directory.path()).open().unwrap();
+    let mut memory = definition(directory.path()).open().unwrap();
     assert_eq!(memory.inspect().unwrap(), expected);
     // It is kept in the current format: it opens as it is.
-    import(&memory, "later", "later text");
+    import(&mut memory, "later", "later text");
     let written = memory.inspect().unwrap();
     drop(memory);
     let reopened = definition(directory.path()).open().unwrap();
     assert_eq!(reopened.inspect().unwrap(), written);
 }
 
-/// A job ended in `ending`, admitted to be delivered by paste: failed, or
-/// heard and then handed over.
-fn ended(memory: &crate::Memory, id: &str, ending: library::State) {
-    execute(
-        memory,
-        operations::Input::Admit(library::Options {
-            delivery_option: Some(library::Delivery::Pasted),
-            backend_name_vector_option: None,
-        }),
-        300,
-        Some(id),
-    );
+/// A job ended in `ending`: failed, or heard and then handed over.
+fn ended(memory: &mut crate::Memory, id: &str, ending: library::State) {
+    execute(memory, operations::Input::Admit, 300, Some(id));
     let job_id = || library::JobId(id.into());
     execute(memory, operations::Input::Seal, 301, None);
     let hearing = match ending {
@@ -414,20 +342,20 @@ fn job_of(memory: &crate::Memory, id: &str) -> state::Job {
 #[test]
 fn a_requeued_job_takes_the_retranscription_delivery() {
     let directory = tempfile::tempdir().unwrap();
-    let memory = definition(directory.path())
-        .create(configuration())
-        .unwrap();
+    let mut settings = configuration();
+    settings.delivery = library::Delivery::Pasted;
+    let mut memory = definition(directory.path()).create(settings).unwrap();
     for (id, ending) in [
         ("delivered", library::State::Delivered),
         ("failed", library::State::Failed),
     ] {
-        ended(&memory, id, ending.clone());
+        ended(&mut memory, id, ending.clone());
         let before = job_of(&memory, id);
         assert_eq!(before.state, ending);
         assert_eq!(before.delivery, library::Delivery::Pasted);
 
         let requeued = execute(
-            &memory,
+            &mut memory,
             operations::Input::Requeue(library::JobId(id.into())),
             400,
             None,
@@ -445,11 +373,11 @@ fn a_requeued_job_takes_the_retranscription_delivery() {
 #[test]
 fn the_retranscription_delivery_is_set_and_changes_what_a_requeue_takes() {
     let directory = tempfile::tempdir().unwrap();
-    let memory = definition(directory.path())
+    let mut memory = definition(directory.path())
         .create(configuration())
         .unwrap();
     let applied = execute(
-        &memory,
+        &mut memory,
         operations::Input::Apply(meta_signal_listener::Set::RetranscriptionDelivery(
             library::RetranscriptionDelivery(library::Delivery::Pasted),
         )),
@@ -471,9 +399,9 @@ fn the_retranscription_delivery_is_set_and_changes_what_a_requeue_takes() {
     // The delivery of a new job is its own setting.
     assert_eq!(configured.delivery, library::Delivery::Kept);
 
-    ended(&memory, "failed", library::State::Failed);
+    ended(&mut memory, "failed", library::State::Failed);
     execute(
-        &memory,
+        &mut memory,
         operations::Input::Requeue(library::JobId("failed".into())),
         400,
         None,

@@ -5,14 +5,12 @@ use crate::{
     journal::{ConfigurationChange, Journal, PublishingListener},
 };
 use listener_emission::{InterruptionCause, Notice};
-use listener_library::{AudioLocation, Hearing, JobId, Level, Moment, Options, Ready, State};
+use listener_library::{AudioLocation, Hearing, JobId, Level, Moment, Ready, State};
 use listener_memory::{
-    ExecutingMemory, InspectingMemory, Memory, operations as memory,
-    state::{Audio, Job},
+    ExecutingMemory, InspectingMemory, Memory, operations as memory, state::Audio,
 };
 use listener_recording::{
-    AudioLocating, Capture, ControllingRecording, End, Refusal, RestoringAudio, StartingRecording,
-    random_bytes,
+    AudioLocating, Capture, ControllingRecording, End, Refusal, StartingRecording, random_bytes,
 };
 use meta_signal_listener as meta;
 use signal_listener as ordinary;
@@ -35,21 +33,19 @@ use tokio::{
 pub enum Event {
     Ordinary(ordinary::Input, oneshot::Sender<ordinary::Answer>),
     Meta(meta::Input, oneshot::Sender<meta::Answer>),
-    /// The kept audio of an unfinished job is whole again.
-    Recovered(JobId),
     Heard(JobId, Hearing),
     Handed(JobId, ordinary::Handed),
-    Started(JobId, BeginReply, Result<(), ordinary::Refused_Data>),
+    Started(
+        JobId,
+        oneshot::Sender<ordinary::Answer>,
+        Result<(), ordinary::Refused_Data>,
+    ),
     CaptureEnded(JobId, End),
     Measured(Level),
     /// The store refused a write; it takes no other until it is opened again.
     Unstored(listener_memory::Error),
 }
 
-pub struct BeginReply {
-    output: fn(ordinary::Beginning) -> ordinary::Output,
-    answer: oneshot::Sender<ordinary::Answer>,
-}
 /// A recording that runs; dropping it stops the recorder.
 struct CaptureTask {
     stop: Option<oneshot::Sender<()>>,
@@ -67,10 +63,10 @@ pub struct Owner {
 }
 
 trait Committing {
-    fn commit(&self, input: memory::Input) -> Result<memory::Output, listener_memory::Error>;
+    fn commit(&mut self, input: memory::Input) -> Result<memory::Output, listener_memory::Error>;
 }
 impl Committing for Owner {
-    fn commit(&self, input: memory::Input) -> Result<memory::Output, listener_memory::Error> {
+    fn commit(&mut self, input: memory::Input) -> Result<memory::Output, listener_memory::Error> {
         let committed = match self.memory.execute(input.execution()?) {
             Err(listener_memory::Error::Storage(error)) => {
                 let _ = self.events.send(Event::Unstored(error.into()));
@@ -100,7 +96,7 @@ impl Executing for memory::Input {
             .map_err(io::Error::other)?
             .as_secs();
         let moment = Moment(i64::try_from(seconds).map_err(io::Error::other)?);
-        let job_id_option = if matches!(self, Self::Admit(_) | Self::Import(_)) {
+        let job_id_option = if matches!(self, Self::Admit | Self::Import(_)) {
             Some(JobId(format!(
                 "{:032x}",
                 u128::from_ne_bytes(random_bytes()?)
@@ -132,7 +128,7 @@ pub trait Running {
 }
 impl Running for Owner {
     fn recover(
-        memory: Memory,
+        mut memory: Memory,
         events: mpsc::UnboundedSender<Event>,
     ) -> Result<(Self, memory::Recovery), Box<dyn Error + Send + Sync>> {
         let memo = memory.execute(memory::Input::Recover.execution()?)?;
@@ -165,13 +161,7 @@ impl Running for Owner {
         mut inbox: mpsc::UnboundedReceiver<Event>,
     ) -> Result<(), listener_memory::Error> {
         for job_id in recovery.hear.0 {
-            if let Some(location) = self.audio(&job_id) {
-                let events = self.events.clone();
-                tokio::task::spawn_blocking(move || {
-                    location.recover_audio();
-                    let _ = events.send(Event::Recovered(job_id));
-                });
-            }
+            self.heard(job_id);
         }
         self.deliver(recovery.next);
 
@@ -181,16 +171,15 @@ impl Running for Owner {
                 Event::Meta(input, answer) => {
                     let _ = answer.send(self.meta(input));
                 }
-                Event::Recovered(id) => self.heard(id),
                 Event::Heard(job_id, hearing) => {
                     let exhausted = match &hearing {
                         Hearing::Exhausted(tries) => Some(tries.clone()),
                         Hearing::Transcript(_) => None,
                     };
-                    self.next(self.commit(memory::Input::Record(memory::Record_Data {
+                    self.next(memory::Input::Record(memory::Record_Data {
                         job_id: job_id.clone(),
                         hearing,
-                    })));
+                    }));
                     if let Some(tries) = exhausted {
                         self.retranscribed(
                             &job_id,
@@ -199,22 +188,23 @@ impl Running for Owner {
                     }
                 }
                 Event::Handed(job_id, handed) => {
-                    self.next(self.commit(memory::Input::Finish(job_id.clone())));
+                    self.next(memory::Input::Finish(job_id.clone()));
                     self.retranscribed(&job_id, ordinary::Retranscription::Handed(handed));
                 }
-                Event::Started(id, reply, started) => match started {
+                Event::Started(id, answer, started) => match started {
                     Err(refusal) => {
                         self.recordings.remove(&id);
                         let _ = self.commit(memory::Input::AbortStart(id));
                         let refused = ordinary::Output::Refused(refusal);
-                        let _ = reply.answer.send(ordinary::Answer::Once(refused));
-                        self.next(self.commit(memory::Input::Advance));
+                        let _ = answer.send(ordinary::Answer::Once(refused));
+                        self.next(memory::Input::Advance);
                     }
                     // The press is answered as soon as capture is known to
                     // have begun: what follows adds nothing to its latency.
                     Ok(()) => {
-                        let begun = (reply.output)(ordinary::Beginning::JobId(id.clone()));
-                        let _ = reply.answer.send(ordinary::Answer::Once(begun));
+                        let begun = ordinary::Beginning::JobId(id.clone());
+                        let begun = ordinary::Output::Begun(begun);
+                        let _ = answer.send(ordinary::Answer::Once(begun));
                         self.heard(id);
                     }
                 },
@@ -237,10 +227,9 @@ impl Running for Owner {
 trait Dispatching {
     /// Begins to hear a job.
     fn heard(&mut self, id: JobId);
-    fn prune(&self);
-    fn next(&self, output: Result<memory::Output, listener_memory::Error>);
-    fn job(&self, id: &JobId) -> Option<Job>;
-    fn audio(&self, id: &JobId) -> Option<AudioLocation>;
+    fn prune(&mut self);
+    /// Commits, and hands the text that is next.
+    fn next(&mut self, input: memory::Input);
     fn hear(&self, id: JobId, end: AudioEnd) -> Option<AbortHandle>;
     fn deliver(&self, next: memory::Next);
     fn interrupted(&self, end: End);
@@ -258,7 +247,7 @@ impl Dispatching for Owner {
         }
         self.prune();
     }
-    fn prune(&self) {
+    fn prune(&mut self) {
         if let Ok(memory::Output::Pruned(locations)) = self.commit(memory::Input::Prune) {
             let erased = locations
                 .into_iter()
@@ -270,32 +259,17 @@ impl Dispatching for Owner {
             let _ = self.commit(memory::Input::Forget(erased));
         }
     }
-    fn next(&self, output: Result<memory::Output, listener_memory::Error>) {
-        if let Ok(memory::Output::Next(next)) = output {
+    fn next(&mut self, input: memory::Input) {
+        if let Ok(memory::Output::Next(next)) = self.commit(input) {
             self.deliver(next);
         }
     }
-    fn audio(&self, id: &JobId) -> Option<AudioLocation> {
-        let job = self.job(id)?;
-        match job.audio {
-            Audio::Directory(directory) => Some(AudioLocation {
-                directory,
-                job_id: job.job_id,
-            }),
-            Audio::Erased => None,
-        }
-    }
-    fn job(&self, id: &JobId) -> Option<Job> {
-        self.memory
-            .inspect()
-            .ok()?
-            .job_vector
-            .into_iter()
-            .find(|job| &job.job_id == id)
-    }
     fn hear(&self, id: JobId, end: AudioEnd) -> Option<AbortHandle> {
-        let location = self.audio(&id)?;
-        let job = self.job(&id)?;
+        let jobs = self.memory.inspect().ok()?.job_vector;
+        let job = jobs.into_iter().find(|job| job.job_id == id)?;
+        let Audio::Directory(directory) = job.audio else {
+            return None;
+        };
         // One cancelled meanwhile is not heard.
         if !matches!(job.state, State::Recording | State::Transcribing) {
             return None;
@@ -309,7 +283,10 @@ impl Dispatching for Owner {
             })
             .collect();
         let work = HearingWork {
-            location,
+            location: AudioLocation {
+                directory,
+                job_id: id.clone(),
+            },
             backends,
             configuration,
             end,
@@ -352,12 +329,12 @@ impl Dispatching for Owner {
 
 trait Answering {
     fn ordinary(&mut self, input: ordinary::Input, answer: oneshot::Sender<ordinary::Answer>);
-    fn meta(&self, input: meta::Input) -> meta::Answer;
-    fn begin(&mut self, options: Options, reply: BeginReply);
+    fn meta(&mut self, input: meta::Input) -> meta::Answer;
+    fn begin(&mut self, answer: oneshot::Sender<ordinary::Answer>);
     fn end(&mut self) -> ordinary::Output;
     fn cancel(&mut self, answer: oneshot::Sender<ordinary::Answer>);
     fn recall(
-        &self,
+        &mut self,
         request: memory::Input,
         output: fn(ordinary::Handed) -> ordinary::Output,
         answer: oneshot::Sender<ordinary::Answer>,
@@ -369,18 +346,7 @@ impl Answering for Owner {
     fn ordinary(&mut self, input: ordinary::Input, answer: oneshot::Sender<ordinary::Answer>) {
         use ordinary::{Answer, Input, Output, Refused_Data as Refusal};
         let said = match input {
-            Input::Begin => {
-                let options = Options {
-                    delivery_option: None,
-                    backend_name_vector_option: None,
-                };
-                let output = Output::Begun;
-                return self.begin(options, BeginReply { output, answer });
-            }
-            Input::BeginCustom(options) => {
-                let output = Output::CustomBegun;
-                return self.begin(options, BeginReply { output, answer });
-            }
+            Input::Begin => return self.begin(answer),
             Input::Cancel => return self.cancel(answer),
             Input::Recall => {
                 return self.recall(memory::Input::Last, Output::Recalled, answer);
@@ -402,11 +368,12 @@ impl Answering for Owner {
     }
     fn end(&mut self) -> ordinary::Output {
         use ordinary::{Ending, Output, Refused_Data as Refusal};
+        // The microphone first: the store can be slow.
+        for capture in self.recordings.values_mut() {
+            capture.stop.take();
+        }
         match self.commit(memory::Input::Seal) {
             Ok(memory::Output::Sealing(memory::Sealing::JobId(id))) => {
-                if let Some(capture) = self.recordings.get_mut(&id) {
-                    capture.stop.take();
-                }
                 Output::Ended(Ending::JobId(id))
             }
             Ok(memory::Output::Sealing(memory::Sealing::Idle)) => Output::Ended(Ending::Unchanged),
@@ -417,13 +384,14 @@ impl Answering for Owner {
         use ordinary::{Answer, Output, Refused_Data as Refusal};
         let refusal = match self.commit(memory::Input::Drop) {
             Ok(memory::Output::Dropping(memory::Dropping::JobId(id))) => {
-                if let Some(hearing) =
-                    (self.recordings.remove(&id)).and_then(|capture| capture.hearing)
-                {
-                    hearing.abort();
+                if let Some(capture) = self.recordings.get_mut(&id) {
+                    capture.stop.take();
+                    if let Some(hearing) = capture.hearing.take() {
+                        hearing.abort();
+                    }
                 }
                 let _ = answer.send(Answer::Once(Output::Cancelled(id)));
-                return self.next(self.commit(memory::Input::Advance));
+                return self.next(memory::Input::Advance);
             }
             Ok(memory::Output::Dropping(memory::Dropping::NothingRecording)) => {
                 Refusal::NothingRecording
@@ -432,7 +400,7 @@ impl Answering for Owner {
         };
         let _ = answer.send(Answer::Once(Output::Refused(refusal)));
     }
-    fn meta(&self, input: meta::Input) -> meta::Answer {
+    fn meta(&mut self, input: meta::Input) -> meta::Answer {
         use meta::{Answer, Input, Output, Refused_Data as Refusal};
         Answer::Once(match input {
             Input::Configure(set) => match self.commit(memory::Input::Apply(set)) {
@@ -459,7 +427,7 @@ impl Answering for Owner {
         })
     }
     fn recall(
-        &self,
+        &mut self,
         request: memory::Input,
         output: fn(ordinary::Handed) -> ordinary::Output,
         answer: oneshot::Sender<ordinary::Answer>,
@@ -501,8 +469,7 @@ impl Answering for Owner {
         let refusal = match self.commit(memory::Input::Requeue(id)) {
             Ok(memory::Output::Requeueing(memory::Requeueing::JobId(id))) => {
                 self.retranscriptions.insert(id.clone(), answer);
-                self.hear(id, AudioEnd(watch::channel(true).1));
-                return;
+                return self.heard(id);
             }
             Ok(memory::Output::Requeueing(memory::Requeueing::NoSuchJob(id))) => {
                 Refusal::NoSuchJob(id)
@@ -522,9 +489,9 @@ impl Answering for Owner {
             let _ = answer.send(ordinary::Answer::Once(settled));
         }
     }
-    fn begin(&mut self, options: Options, reply: BeginReply) {
+    fn begin(&mut self, answer: oneshot::Sender<ordinary::Answer>) {
         use ordinary::{Beginning, Output, Refused_Data};
-        let response = match self.commit(memory::Input::Admit(options)) {
+        let response = match self.commit(memory::Input::Admit) {
             Ok(memory::Output::Admitting(memory::Admitting::Fresh(fresh))) => {
                 let id = fresh.audio_location.job_id.clone();
                 let (stop, stopping) = oneshot::channel();
@@ -556,7 +523,7 @@ impl Answering for Owner {
                     match begun {
                         Ok(mut recording) => {
                             if events
-                                .send(Event::Started(id.clone(), reply, Ok(())))
+                                .send(Event::Started(id.clone(), answer, Ok(())))
                                 .is_err()
                             {
                                 return;
@@ -584,14 +551,14 @@ impl Answering for Owner {
                             let _ = events.send(Event::CaptureEnded(id, end));
                         }
                         Err(reason) => {
-                            let _ = events.send(Event::Started(id, reply, Err(reason)));
+                            let _ = events.send(Event::Started(id, answer, Err(reason)));
                         }
                     }
                 });
                 return;
             }
             Ok(memory::Output::Admitting(memory::Admitting::Running)) => {
-                (reply.output)(Beginning::Unchanged)
+                Output::Begun(Beginning::Unchanged)
             }
             Ok(memory::Output::Admitting(memory::Admitting::NoBackend)) => {
                 Output::Refused(Refused_Data::NoBackend)
@@ -601,6 +568,6 @@ impl Answering for Owner {
             }
             _ => Output::Refused(Refused_Data::Unwritable),
         };
-        let _ = reply.answer.send(ordinary::Answer::Once(response));
+        let _ = answer.send(ordinary::Answer::Once(response));
     }
 }

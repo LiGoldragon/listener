@@ -1,4 +1,4 @@
-# Listener 4.0.0
+# Listener 5.0.0
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
@@ -17,10 +17,12 @@ Both take no argument and read no environment for themselves. They run in one di
 | `translator`, `translator-meta` | the sockets of the Translator: a datom from a client. An emission of the Nexus comes as Signal to `translator` |
 | `tuning` | the socket on which the Translator's programs are set |
 
+The directory of the recordings, `AudioDirectory`, is made by hand too, and must be there before a recording begins: a `Begin` that cannot write there is `Refused.Unwritable`.
+
 **The directory is of mode 0700.** Nothing else keeps another user out: a call carries no caller.
 
 ```sh
-mkdir -m 0700 /example/place && cd /example/place
+mkdir -m 0700 /example/place /example/place/audio && cd /example/place
 cp /example/configuration.datom /example/words.datom .
 listener-create
 listener-translator &
@@ -73,9 +75,8 @@ The Signal contracts are the Ethos sources of `signal-listener` and `meta-signal
 
 - `Begin` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and changes nothing.
 - `End` ends the recording at once and answers `Ended.JobId.<job>`, or `Ended.Unchanged` when nothing records.
-- `BeginCustom.Options` begins like `Begin`, with the delivery and the backends it names for this job, and answers `CustomBegun`.
 - `Levels` is a stream of the microphone's level: `Level.Opened.<n>` is the newest (0 before any recording), `Level.Changed.<n>` follows every level interval while a recording runs, and `Level.Lagged.<n>` stands for those a reader fell behind on. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds.
-- `Subscribe` is a stream of the jobs that are kept and not delivered: `Subscribed.Opened` is all of them, `Subscribed.Changed` is what changed, and `Subscribed.Lagged` is all of them again when a reader fell behind by more than the `PublicationCapacity`. On `translator-meta` it is the same for the settings.
+- `Subscribe` is a stream of the jobs that are kept and not delivered: `Subscribed.Opened` is all of them, `Subscribed.Changed` is what changed, and `Subscribed.Lagged` is all of them again when a reader fell behind by more than 256 changes. On `translator-meta` it is the same for the settings.
 
 A streaming backend hears the recording while it is made; a file backend waits for it to end.
 
@@ -86,7 +87,7 @@ The store is a Matrix (matrix-engine, kernel schema 2): one record, `Record`, un
 Which program the Translator calls is no setting of the Nexus and is in no emission. The programs are the Translator's own. They are set whole on the socket `tuning` while it runs, `listener tuning "$(cat programs.datom)"`, and it keeps them in `programs.signal`. There are four, each with the words it always takes, and each `None` when there is none: Paste, Copy, Notify and Key.
 
 ```datom
-{ Some.{ /example/listener-paste [ --mode paste --injector dotool --chord ctrl+v --settle 200 ] }
+{ Some.{ /example/listener-paste [ --chord ctrl+v --settle 200 ] }
   Some.{ /example/wl-copy [] }
   Some.{ /example/notify-send [ -a Listener -- ] }
   Some.{ /example/gopass [ show -o ] } }
@@ -103,15 +104,15 @@ The initial configuration is the `Configuration` from `listener-library` at the 
   [ { fixture OpenAiTranscription http://127.0.0.1:8123 fixture-model fixture-key en «Transcribe all words exactly as heard.» 20 } ]
   [ fixture ]
   Pasted Copied AsRecorded Forever Forever [ Listener ] 32 SourceName.fixture.monitor 50
-  /example/state/audio
-  5 2 5 256
+  /example/place/audio
+  5 2 5
   { AudioServerAddress.unix:/example/runtime/pulse.sock Listener 48000 Mono
     3840 15360 8 TwentyMilliseconds Voice Variable 5 Voice Automatic
     Disabled Disabled 0 2 SyncEachPage Interrupt 50 }
 }
 ```
 
-The recording settings above, in order, are Pulse server and application name, sample rate and channels, capture fragment and buffer bytes, pending PCM frames, Opus frame duration, application, bitrate control, complexity, signal, bandwidth, discontinuous transmission, forward error correction, expected loss percentage, packets per page, durability, and gap handling, and the level interval in milliseconds. A level interval that is not positive is refused as an invalid value. The four numbers before them are, in seconds, the `Stall` (how long a recording may stand still before a streaming backend gives it up), the `StartDeadline` (in which the microphone begins) and the `DesktopDeadline`; and the `PublicationCapacity`, how many changes a reader of a stream may fall behind, which is taken at the next start. A relative `AudioDirectory` is taken from the place.
+The recording settings above, in order, are Pulse server and application name, sample rate and channels, capture fragment and buffer bytes, pending PCM frames, Opus frame duration, application, bitrate control, complexity, signal, bandwidth, discontinuous transmission, forward error correction, expected loss percentage, packets per page, durability, and gap handling, and the level interval in milliseconds. A level interval that is not positive is refused as an invalid value. The three numbers before them are, in seconds, the `Stall` (how long a recording may stand still before a streaming backend gives it up), the `StartDeadline` (in which the microphone begins) and the `DesktopDeadline`. A relative `AudioDirectory` is taken from the place.
 
 ## The words
 
@@ -122,24 +123,25 @@ Set backends and their order separately with `Configure.Backend.{ ... }` and `Co
 A setting is read when it is used: a change is taken by the recording that begins next, by the hearing
 that begins next, and by the next text that is handed. A job keeps two of its own, the delivery and the
 sequence it was begun with: `AsRecorded` waits for the earlier unfinished jobs; `AsReady` is handed as soon
-as it is ready and nothing else is being handed. A backend that the `Order` names cannot be removed.
+as it is ready and nothing else is being handed. The `Order` is taken as it is given; a `Begin` is
+`Refused.UnknownBackend.<name>` while it names a backend that is not there.
 
 ## External boundaries
 
-Each program is called with its own words first. The key program is then given the backend's secret entry, and prints the key. The notify program is given the title and the sentence, the sentence escaped for a desktop that reads markup. The paste and the copy programs are given nothing more; they read the exact text from standard input.
+Each program is called with its own words first. The key program is then given the backend's secret entry, and prints the key. The notify program is given the title and the sentence as they are; a desktop that reads markup reads it in them. One that fails is a line on the Translator's standard error. The paste and the copy programs are given nothing more; they read the exact text from standard input.
 
-How a call ended is answered by its name: `Untuned`, `Unstarted.NotFound`, `Stopped.TimedOut`, `TextNotTakenWhole` when it ended well and had not read the whole text, `ProcessSignal.Kill`, or its exit: `PasteExit.NoFocusedWindow`, or `FailedTool.{ <exit code> <standard error> }`. `Recall`, `RecallJob` and `Retranscribe` answer with it, as in `Recalled.{ «the text» NotPasted.PasteCallEnd.PasteExit.FocusMoved }`.
+How a call ended is answered by its name: `Untuned`, `Unstarted.NotFound`, `Stopped.TimedOut`, `TextNotTakenWhole` when it ended well and had not read the whole text, `ProcessSignal.Kill`, or its exit, `FailedTool.{ <exit code> <standard error> }`. `Recall`, `RecallJob` and `Retranscribe` answer with it, as in `Recalled.{ «the text» NotPasted.PasteCallEnd.PasteExit.FailedTool.{ 5 «the focus moved» } }`.
 
-OpenAI transcription posts multipart audio, model, language, prompt and `response_format=json` to `/v1/audio/transcriptions`, with bearer authentication. The configured service address is the base, and language, instruction and terms shape the request. HTTPS is required outside literal loopback. Redirects are not followed.
+OpenAI transcription posts multipart audio, model, language, prompt and `response_format=json` to `/v1/audio/transcriptions`, with bearer authentication. The configured service address is the base, and the instruction is the prompt; the terms go to the live service alone. HTTPS is required outside literal loopback. Redirects are not followed.
 
 ### OpenAI Realtime
 
 ```datom
-Configure.Backend.{ realtime OpenAiRealtimeTranscription.{ 24000 100 100 } wss://api.openai.com/v1/realtime?intent=transcription gpt-live-transcribe openai/api-key en «Write what I say, including every hesitation and restart.» 30 }
+Configure.Backend.{ realtime OpenAiRealtimeTranscription.{ 24000 100 } wss://api.openai.com/v1/realtime?intent=transcription gpt-live-transcribe openai/api-key en «Write what I say, including every hesitation and restart.» 30 }
 Configure.Order.[ realtime fixture ]
 ```
 
-The three protocol values are the service's sample rate in Hz, the length of a chunk in milliseconds, and the shortest sound the service takes, in milliseconds (0 for none): a shorter recording is filled up with silence. The rate is one that Opus decodes to: 8000, 12000, 16000, 24000 or 48000.
+The two protocol values are the service's sample rate in Hz and the length of a chunk in milliseconds. A recording that is shorter than the service takes is refused by it, and the next backend hears it. The rate is one that Opus decodes to: 8000, 12000, 16000, 24000 or 48000.
 
 The translator reads the kept Opus file while the recorder writes it, decodes it at the service's rate and sends it over one connection, as one piece: one commit when the recording has ended, and one text. A recording is not cut, no connection is opened again, and no partial text is shown. A backend that fails, fails for the whole recording: the next backend of the `Order` hears it whole.
 
@@ -153,55 +155,34 @@ For the service's expected session and event fields see the [OpenAI Realtime tra
 
 ## Recovery
 
-At its start the Nexus repairs the tail of an interrupted Ogg recording through the last complete sound page and re-hears retained Recording and Transcribing jobs. Unfinished attempts may recur. A persisted outstanding delivery claim is settled as Kept then: the desktop effect may already have happened. It is never replayed automatically; Recall is explicit. No job left unfinished at a stop is pasted at a start: its text is handed by the configured `RetranscriptionDelivery`. A store that cannot be written ends the Nexus with the storage's own error. When several jobs are already Waiting behind an occupied claim, they drain in recording order even under AsReady; AsReady can claim an idle handoff without waiting for an earlier transcription.
+At its start the Nexus hears the retained Recording and Transcribing jobs again. An interrupted recording is heard as it was left: its file has no end page, and what the last page of it had not taken is not there. Unfinished attempts may recur. A persisted outstanding delivery claim is settled as Kept then: the desktop effect may already have happened. It is never replayed automatically; Recall is explicit. No job left unfinished at a stop is pasted at a start: its text is handed by the configured `RetranscriptionDelivery`. A store that cannot be written ends the Nexus with the storage's own error. When several jobs are already Waiting behind an occupied claim, they drain in recording order even under AsReady; AsReady can claim an idle handoff without waiting for an earlier transcription.
 
 ## Desktop paste under Niri
 
-`listener-paste` is a paste program for Niri (Wayland). Listener runs it with the
-words it is tuned with and the transcript on standard input. It copies the transcript to the clipboard byte for byte (`wl-copy`),
-then asks Niri for the focused window's app id and sends a paste chord with the
-configured injector. Exit 0 means the chord was sent; exit 3 means no
-window is focused, exit 4 that Niri's answer, as jq reads it, was not one value,
-`null` or a window whose id jq spells in decimal digits alone (at most twenty)
-and whose app id is a string with no control character, and exit 5 that the
-focus moved before the chord (the text is on the clipboard already); exit 2
-is a refused argument, checked before the clipboard is touched. The check of
-Niri's answer is of jq's reading: jq takes a few spellings JSON forbids (a
-leading plus, a leading zero, a bare trailing point) for the plain number, so an
-id so spelled passes as that number.
+`listener-paste` is a paste program for Niri (Wayland). Listener runs it with the words it is tuned with and the
+transcript on standard input. It copies the transcript to the clipboard byte for byte (`wl-copy`), waits, and sends
+the paste chord to the focused window with `dotool`. Exit 0 means the chord was sent, 2 is a refused argument, 3
+that no window is focused, 4 that Niri did not answer, and 5 that the focus moved before the chord; on 3, 4 and 5
+the text is on the clipboard.
+
+`dotool` sends key positions through a `/dev/uinput` device, read with the seat's own keymap. It needs write access
+to `/dev/uinput` (the `uinput` group), and its keys are positions of its own layout unless `DOTOOL_XKB_LAYOUT` names
+the seat's.
 
 Every choice is an argument; nothing has a default:
 
-- `--mode paste|type` — `paste`: clipboard then chord. `type`: `wtype -` types
-  the text into the focused window, the clipboard is untouched; a newline is
-  typed as Return, which submits many single-line fields and chat boxes, and
-  typing takes time in proportion to the length (about 4 ms a character was
-  measured), so mind the `DesktopDeadline`.
-- `--injector wtype|dotool` — how the keys are sent. `wtype` uses Wayland's
-  virtual keyboard with a keymap of its own; it was proven in a real Niri 26.04
-  (nested, headless), but in one run a window focused after an earlier wtype run
-  decoded the chord with the wrong keymap (Escape instead of `v`). `dotool` sends
-  key positions through a `/dev/uinput` device, read with the seat's own keymap,
-  the way Wispr Flow's helper pastes; it needs write access to `/dev/uinput`
-  (the `uinput` group), keys are positions of dotool's layout unless
-  `DOTOOL_XKB_LAYOUT` names the seat's, and it cannot type text (`--mode type`
-  needs `wtype`). `--settle` then also covers the moment the compositor takes
-  dotool's new device.
-- `--chord CHORD` (paste mode) — the default paste chord, modifiers and a key
-  joined by `+`, e.g. `ctrl+v`.
+- `--chord CHORD` — the paste chord, modifiers and a key joined by `+`, e.g. `ctrl+v`.
 - `--chord-for APP_ID=CHORD` (repeatable) — the chord for one application, e.g.
   `foot=ctrl+shift+v` (terminals paste with ctrl+shift+v).
-- `--settle MILLISECONDS` (paste mode) — wait between the clipboard and the chord; may be 0,
-  read as decimal digits (`008` is eight milliseconds). The chord is chosen for
-  the window focused when the text arrives; after the settle the focus is asked
-  again, just before the chord, and if another window has it nothing is sent
-  (exit 5). This narrows the race and does not close it: the chord is not bound
-  to a window.
+- `--settle MILLISECONDS` — wait between the clipboard and the chord, in which the compositor takes
+  dotool's new device; may be 0. The chord is chosen for the window focused when the text arrives; after
+  the settle the focus is asked again, and if another window has it nothing is sent (exit 5). This narrows
+  the race and does not close it: the chord is not bound to a window.
 
 Tuned as the paste program, with the seat's keyboard layout for `dotool`:
 
 ```datom
-Some.{ /usr/bin/env [ DOTOOL_XKB_LAYOUT=us /example/listener-paste --mode paste --injector dotool
+Some.{ /usr/bin/env [ DOTOOL_XKB_LAYOUT=us /example/listener-paste
   --chord ctrl+v --chord-for foot=ctrl+shift+v --settle 200 ] }
 ```
 

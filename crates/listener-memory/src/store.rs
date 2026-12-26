@@ -9,13 +9,7 @@ use matrix_engine::{
     TableReference, UpgradeOutcome,
 };
 use signal_listener::JobChange;
-use std::{
-    ffi::OsStr,
-    fs::{self, File, TryLockError},
-    io::ErrorKind,
-    path::{Path, PathBuf},
-    sync::Mutex,
-};
+use std::path::{Path, PathBuf};
 
 mod previous;
 
@@ -56,48 +50,14 @@ fn descriptor() -> TableDescriptor<state::Record> {
     .with_predecessor::<previous::Record>()
 }
 
-/// Component-owned database identity: the path of the Matrix file. A record of
-/// the format before this one is upgraded when it is opened.
+/// The path of the Matrix file. A record of the format before this one is
+/// upgraded when it is opened.
 pub struct MemoryDefinition {
     pub path: PathBuf,
 }
+/// The engine opened at that path. It has one owner, and the database refuses
+/// to be opened a second time.
 pub struct Memory {
-    storage: Mutex<Storage>,
-    _held: Held,
-}
-struct Storage {
-    opened: Opened,
-    path: PathBuf,
-}
-
-/// The store's parent directory, locked exclusively and without waiting, for
-/// as long as this is held: the open or create that holds it is the only one
-/// that may create, copy or remove the store's files.
-struct Held {
-    _directory: File,
-}
-
-trait Holding: Sized {
-    /// Takes the lock on `parent`; a lock already held refuses with
-    /// [`Error::StoreHeld`].
-    fn on(parent: &Path) -> Result<Self, Error>;
-}
-
-impl Holding for Held {
-    fn on(parent: &Path) -> Result<Self, Error> {
-        let directory = File::open(parent)?;
-        match directory.try_lock() {
-            Ok(()) => Ok(Self {
-                _directory: directory,
-            }),
-            Err(TryLockError::WouldBlock) => Err(Error::StoreHeld),
-            Err(TryLockError::Error(error)) => Err(error.into()),
-        }
-    }
-}
-
-/// The engine opened at a path with the state family declared and registered.
-struct Opened {
     engine: Engine,
     table: TableReference<state::Record>,
 }
@@ -106,7 +66,7 @@ trait Opening: Sized {
     fn at(path: &Path) -> Result<Self, Error>;
 }
 
-impl Opening for Opened {
+impl Opening for Memory {
     fn at(path: &Path) -> Result<Self, Error> {
         let mut engine =
             Engine::open(EngineOpen::new(path, SCHEMA_VERSION).with_family(&descriptor()))?;
@@ -120,168 +80,51 @@ impl Opening for Opened {
     }
 }
 
-trait Reading {
-    /// The state record, once one is asserted.
-    fn state(&self) -> Result<Option<state::Record>, Error>;
-}
-
-impl Reading for Opened {
-    fn state(&self) -> Result<Option<state::Record>, Error> {
-        let snapshot = self
-            .engine
-            .match_records(QueryPlan::key(self.table, RecordKey::new(STATE_KEY)))?;
-        match snapshot.records() {
-            [] => Ok(None),
-            [record] => Ok(Some(record.clone())),
-            _ => Err(Error::MissingIdentity),
-        }
-    }
-}
-
-trait Asserting {
-    /// Asserts the state record, once, in one atomic commit.
-    fn assert(&self, record: state::Record) -> Result<(), Error>;
-}
-
-impl Asserting for Opened {
-    fn assert(&self, record: state::Record) -> Result<(), Error> {
-        let commit = self.engine.begin_atomic_commit().assert(self.table, record);
-        self.engine.commit_atomic(commit)?;
-        Ok(())
-    }
-}
-
-struct StagedMemory {
-    _directory: tempfile::TempDir,
-    path: PathBuf,
-}
-
-trait StagingMemory {
-    fn stage(parent: &Path, name: &OsStr) -> Result<Self, Error>
-    where
-        Self: Sized;
-    fn stamp(&self) -> Result<Opened, Error>;
-    fn publish(self, destination: &Path, parent: &Path) -> Result<(), Error>;
-}
-
-impl StagingMemory for StagedMemory {
-    fn stage(parent: &Path, name: &OsStr) -> Result<Self, Error> {
-        let directory = tempfile::tempdir_in(parent)?;
-        let path = directory.path().join(name);
-        Ok(Self {
-            _directory: directory,
-            path,
-        })
-    }
-
-    fn stamp(&self) -> Result<Opened, Error> {
-        Opened::at(&self.path)
-    }
-
-    fn publish(self, destination: &Path, parent: &Path) -> Result<(), Error> {
-        File::open(&self.path)?.sync_all()?;
-        match fs::hard_link(&self.path, destination) {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-                return Err(Error::StoreAlreadyExists);
-            }
-            Err(error) => return Err(error.into()),
-        }
-        File::open(parent)?.sync_all()?;
-        Ok(())
-    }
-}
-
-impl MemoryDefinition {
-    /// The directory the store lives in.
-    fn parent(&self) -> Result<&Path, Error> {
-        self.path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .ok_or(Error::StoreNotRegular)
-    }
-}
-
 impl CreatingMemory for MemoryDefinition {
     fn create(self, configuration: Configuration) -> Result<Memory, Error> {
         configuration.validate()?;
-        let parent = self.parent()?.to_owned();
-        fs::create_dir_all(&parent)?;
-        let held = Held::on(&parent)?;
-        match fs::symlink_metadata(&self.path) {
-            Ok(_) => return Err(Error::StoreAlreadyExists),
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+        if self.path.exists() {
+            return Err(Error::StoreAlreadyExists);
         }
-        let name = self.path.file_name().ok_or(Error::StoreNotRegular)?;
-        let stage = StagedMemory::stage(&parent, name)?;
-        let database = stage.stamp()?;
-        database.assert(state::Record {
+        let memory = Memory::at(&self.path)?;
+        let record = state::Record {
             job_vector: Vec::new(),
             configuration,
             delivery_claim: state::DeliveryClaim(None),
-        })?;
-        drop(database);
-        stage.publish(&self.path, &parent)?;
-        self.open_held(held)
+        };
+        let commit = memory.engine.begin_atomic_commit();
+        memory
+            .engine
+            .commit_atomic(commit.assert(memory.table, record))?;
+        Ok(memory)
     }
 }
 
 impl OpeningMemory for MemoryDefinition {
     fn open(self) -> Result<Memory, Error> {
-        let parent = self.parent()?;
-        let held = match Held::on(parent) {
-            Err(Error::File(error)) if error.kind() == ErrorKind::NotFound => {
-                return Err(Error::MissingStore);
-            }
-            held => held?,
-        };
-        self.open_held(held)
-    }
-}
-
-impl MemoryDefinition {
-    /// Opens the store under the lock on its directory, which the returned
-    /// Memory keeps.
-    fn open_held(self, held: Held) -> Result<Memory, Error> {
-        // The component owns this path. The engine's open creates what is
-        // missing, so this check is not an atomic guard against external unlink.
-        match fs::symlink_metadata(&self.path) {
-            Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Err(Error::StoreNotRegular),
-            Err(error) if error.kind() == ErrorKind::NotFound => return Err(Error::MissingStore),
-            Err(error) => return Err(error.into()),
+        // The engine makes a store that is missing.
+        if !self.path.exists() {
+            return Err(Error::MissingStore);
         }
-        let opened = Opened::at(&self.path)?;
-        if opened.state()?.is_none() {
-            return Err(Error::MissingRecord);
-        }
-        Ok(Memory {
-            storage: Mutex::new(Storage {
-                opened,
-                path: self.path,
-            }),
-            _held: held,
-        })
+        Memory::at(&self.path)
     }
 }
 
 impl InspectingMemory for Memory {
     fn inspect(&self) -> Result<state::Record, Error> {
-        let storage = self.storage.lock().map_err(|_| Error::Poisoned)?;
-        storage.opened.state()?.ok_or(Error::MissingRecord)
-    }
-    fn path(&self) -> Result<PathBuf, Error> {
-        let storage = self.storage.lock().map_err(|_| Error::Poisoned)?;
-        Ok(storage.path.clone())
+        let snapshot = self
+            .engine
+            .match_records(QueryPlan::key(self.table, RecordKey::new(STATE_KEY)))?;
+        let record = snapshot.records().first().cloned();
+        record.ok_or(Error::MissingRecord)
     }
 }
 impl ExecutingMemory for Memory {
-    fn execute(&self, execution: operations::Execution) -> Result<operations::Committed, Error> {
-        // One owner lock covers the engine's read and write: the engine has
-        // one owner, and no other handle to this database is exposed.
-        let storage = self.storage.lock().map_err(|_| Error::Poisoned)?;
-        let before = storage.opened.state()?.ok_or(Error::MissingRecord)?;
+    fn execute(
+        &mut self,
+        execution: operations::Execution,
+    ) -> Result<operations::Committed, Error> {
+        let before = self.inspect()?;
         let mut after = before.clone();
         let output = after.transition(&execution)?;
         let changes = operations::Changes {
@@ -315,12 +158,9 @@ impl ExecutingMemory for Memory {
             },
         };
         if before != after {
-            let opened = &storage.opened;
-            let commit = opened
-                .engine
-                .begin_atomic_commit()
-                .mutate(opened.table, after);
-            opened.engine.commit_atomic(commit)?;
+            let commit = self.engine.begin_atomic_commit();
+            self.engine
+                .commit_atomic(commit.mutate(self.table, after))?;
         }
         // Nothing escapes this method before the write has committed.
         Ok(operations::Committed { output, changes })

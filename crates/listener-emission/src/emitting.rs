@@ -41,7 +41,12 @@ impl translator_contract::Emittable for Emission {
             ),
             Self::Paste(paste) => Outcome::Pasting(paste.run()),
             Self::Copy(copy) => Outcome::Copying(copy.run()),
-            Self::Notify(notify) => Outcome::Notifying(notify.run()),
+            Self::Notify(notify) => {
+                if let Err(error) = notify.run() {
+                    eprintln!("a notice was not shown: {error}");
+                }
+                Outcome::Notified
+            }
         })
     }
 }

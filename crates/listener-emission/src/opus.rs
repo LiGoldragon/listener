@@ -48,7 +48,7 @@ impl Seek for Tail {
     }
 }
 
-pub trait Sampling {
+trait Sampling {
     /// The samples a time holds at the rate.
     fn samples(self, rate: SampleRate) -> usize;
 }

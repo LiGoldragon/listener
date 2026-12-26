@@ -16,6 +16,8 @@ meta-signal-listener.workspace = true
 matrix-engine.workspace = true
 nexus.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+
+[dev-dependencies]
 tempfile = "3"
 
 [build-dependencies]

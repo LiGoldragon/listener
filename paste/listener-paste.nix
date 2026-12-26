@@ -1,7 +1,7 @@
-{ writeShellApplication, wl-clipboard, wtype, dotool, niri, jq }:
+{ writeShellApplication, wl-clipboard, dotool, niri, jq }:
 
 writeShellApplication {
   name = "listener-paste";
-  runtimeInputs = [ wl-clipboard wtype dotool niri jq ];
+  runtimeInputs = [ wl-clipboard dotool niri jq ];
   text = builtins.readFile ./listener-paste.bash;
 }

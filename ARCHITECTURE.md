@@ -20,7 +20,7 @@ press need not wait for its audio to finish syncing or for text to arrive.
 
 The Nexus and the translator are two programs that run in one directory, find each other's sockets there by name, and are each started by itself. What they say to each other is Signal, a length and then the value, on a connection for each question: an input to `nexus` and `nexus-meta`, an emission to `translator`. The translator's first bytes tell it a Signal from a datom. Nothing is said before the value, and no caller is in it: the directory's mode keeps other users out.
 
-The Nexus starts by opening the store, whose lock refuses a second Nexus; it then takes up what a stop left unfinished, and serves. It waits for no translator: whoever starts them has the translator listening first. It keeps every setting but one: which programs are called is the translator's own, set on its `tuning` socket and read at each call, and no path of a program is in an emission.
+The Nexus starts by opening the store, which the database lets one program hold; it then makes its sockets, and last takes up what a stop left unfinished, so that nothing can fail after it has claimed a text. It waits for no translator: whoever starts them has the translator listening first. It keeps every setting but one: which programs are called is the translator's own, set on its `tuning` socket and read at each call, and no path of a program is in an emission.
 
 An emission is asked on a connection of its own, and its outcome read back. One that nobody took is `Unsubmitted`; one whose translator ended is `Unanswered`. The Nexus times no emission. It holds the desktop lock over a paste and a copy, so no second paste starts while the first program lives. The translator runs a paste or copy program in a process group of its own, gives it the text and awaits its end within the `DesktopDeadline`; at the deadline it kills the whole group. Every way a call can end has a name, and the Nexus answers and tells it by that name. A text that was not pasted is kept, with why: it is not copied, and not pasted again.
 
@@ -55,5 +55,4 @@ body that fails returns a typed `Failure`, its words from the world (an OS
 error, a provider's message, an exit status) as a `Detail`; the Nexus stores
 the failure typed in the job's tries. When it notifies, it sends the typed
 `Notice`: what happened, with the try, the failing or the cause. The
-translator finds the title and the whole sentence for it in `words.datom`, fills in the backend's name and the detail, and shows them,
-escaping the body's markup characters.
+translator finds the title and the whole sentence for it in `words.datom`, fills in the backend's name and the detail, and shows them.
