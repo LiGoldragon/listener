@@ -1,5 +1,15 @@
 # Upgrades
 
+## 5.0.1 — A page cut in two
+
+- **A recording whose last page is cut in two is heard to that page** by the live service: after a full disk, a kill or
+  a power cut. It was `AudioUnreadable`. A file service is sent the file as it is, as before.
+
+No contract, setting, stored format or word changes.
+
+**A store of Listener 1.6.0 is not opened by 5.x:** `FamilyIdentityMismatch`. Listener 1.9.0 opens it once first, which
+makes it format 6; 5.x then upgrades that at its first open. The same holds for a store of 1.7.
+
 ## 5.0.0 — Less behind the scenes
 
 The mends of an audit of 4.0.0, on listener-library 0.13.0, signal-listener 6.0.0 and meta-signal-listener 6.0.0.
@@ -27,8 +37,8 @@ Each one takes something out.
 
 To upgrade: stop the two programs; make the directory of the recordings; take the new words file; take
 `--mode paste --injector dotool` out of what `tuning` is given; start them. The store stays in format 7, which no
-Listener that ran for him has written; one that was made to try 2.0.0 to 4.0.0 is made again. An initial
-configuration loses two values:
+Listener that ran for him has written; one that was made to try 2.0.0 to 4.0.0 is made again. A store of 1.6 or
+1.7 is opened once by 1.9.0 before. An initial configuration loses two values:
 
 ```text
 Configuration.{ ... Stall StartDeadline DesktopDeadline RecordingSettings }

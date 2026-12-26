@@ -101,6 +101,10 @@ impl Decoding {
                 OggReadError::ReadError(error) if error.kind() == ErrorKind::TimedOut => {
                     Failure::StreamStalled
                 }
+                // A page cut in two is the end of what was written.
+                OggReadError::ReadError(error) if error.kind() == ErrorKind::UnexpectedEof => {
+                    return;
+                }
                 _ => Failure::AudioUnreadable,
             }));
         }
