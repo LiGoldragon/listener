@@ -1,6 +1,6 @@
-/* Pulse owns microphone events. This worker owns their queue, one Ogg Opus file,
- * the job's levels, and, when asked, the job's live stream. Disk writes and syncs are handed to
- * one writer thread per file, so the Pulse mainloop never waits on storage. */
+/* Pulse owns microphone events. This worker owns their queue, one Ogg Opus file
+ * and the job's levels. Disk writes and syncs are handed to a writer thread, so
+ * the Pulse mainloop never waits on storage. */
 #define _POSIX_C_SOURCE 200809L
 #include "recording.h"
 #include <errno.h>
@@ -16,7 +16,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* One file's ordered writer. Sync requests made while a sync is in progress
+/* The file's ordered writer. Sync requests made while a sync is in progress
  * coalesce; all bytes handed before the request are durable when it completes. */
 typedef struct {
     int fd;
@@ -42,8 +42,6 @@ typedef struct {
     const listener_capture *setting;
     int control;
     spool audio;
-    spool live;
-    bool live_failed;
     pa_mainloop *loop;
     pa_context *context;
     pa_stream *stream;
@@ -118,14 +116,14 @@ static void *spooling(void *data) {
         } else {
             file->failed = true;
         }
-        if (file->woken && (sync || !written)) pa_mainloop_wakeup(file->woken);
+        if (sync || !written) pa_mainloop_wakeup(file->woken);
         if (!written) break;
     }
     pthread_mutex_unlock(&file->lock);
     return NULL;
 }
 
-/* woken, when given, is woken each time the writer syncs or fails. */
+/* woken is woken each time the writer syncs or fails. */
 static bool spool_start(spool *file, int fd, pa_mainloop *woken) {
     file->fd = fd;
     file->woken = woken;
@@ -300,25 +298,6 @@ static bool finish(capture *recording) {
     return true;
 }
 
-/* Live samples use the specified little-endian f32 layout. A failed raw write
- * ends only this stream; kept Opus capture continues. */
-static void write_live(capture *recording, const float *samples, size_t count) {
-    if (!recording->live.started || recording->live_failed || count == 0) return;
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    if (!spool_put(&recording->live, samples, count * sizeof(float), false)) {
-        recording->live_failed = true;
-    }
-#else
-    for (size_t i = 0; i < count && !recording->live_failed; ++i) {
-        uint32_t bits;
-        unsigned char le[sizeof(float)];
-        memcpy(&bits, samples + i, sizeof bits);
-        little(le, bits, sizeof le);
-        if (!spool_put(&recording->live, le, sizeof le, false)) recording->live_failed = true;
-    }
-#endif
-}
-
 /* Each level is one datagram, a little-endian 32-bit Level. A reader that is
  * behind loses levels; the Pulse mainloop never waits on it. */
 static void emit_level(capture *recording) {
@@ -364,8 +343,6 @@ static void append(capture *recording, const void *data, size_t count) {
         } else {
             memset(target, 0, batch * sizeof(float));
         }
-        /* Gaps have already become silence. Encoder padding is not source audio. */
-        write_live(recording, target, batch);
         measure(recording, target, batch);
         recording->samples += batch;
         recording->source_samples += (int64_t)(batch / channels);
@@ -484,9 +461,6 @@ static int serve(capture *recording) {
     if (!spool_start(&recording->audio, recording->audio.fd, recording->loop)) {
         return LISTENER_FILE;
     }
-    if (recording->live.fd >= 0 && !spool_start(&recording->live, recording->live.fd, NULL)) {
-        recording->live_failed = true;
-    }
     pa_mainloop_api *api = pa_mainloop_get_api(recording->loop);
     recording->stop_event = api->io_new(api, recording->control,
                                         PA_IO_EVENT_INPUT | PA_IO_EVENT_HANGUP | PA_IO_EVENT_ERROR,
@@ -542,15 +516,12 @@ static int serve(capture *recording) {
     return recording->began ? interruption : (interruption == 0 ? LISTENER_MICROPHONE : interruption);
 }
 
-int listener_record(const listener_capture *setting, int control, int audio, int *live, int level) {
+int listener_record(const listener_capture *setting, int control, int audio, int level) {
     capture recording = {.setting = setting, .control = control,
-                         .audio = {.fd = audio}, .live = {.fd = *live}, .level = level};
+                         .audio = {.fd = audio}, .level = level};
     int result = serve(&recording);
-    /* Both writers finish before Rust closes the descriptors or writes the end
-     * marker. A broken live writer is reported through the existing fd flag. */
-    if (!spool_close(&recording.live, false)) recording.live_failed = true;
+    /* The writer finishes before Rust closes the descriptor. */
     (void)spool_close(&recording.audio, false);
-    if (recording.live_failed) *live = -1;
     if (!recording.began) {
         unsigned char refusal = (unsigned char)result;
         (void)send(control, &refusal, 1, MSG_NOSIGNAL);

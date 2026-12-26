@@ -58,8 +58,7 @@ impl Giving for Program {
 impl Notify_Data {
     /// Shows the notice in the words the translator was started with.
     pub async fn show(&self) -> Result<(), Failure> {
-        let words = Words::of_process()
-            .map_err(|error| Failure::NotificationFailed(Detail(error.to_string())))?;
+        let words = Words::of_process().map_err(unnotified)?;
         timeout(self.desktop_deadline.0.bound(), self.shown(words))
             .await
             .unwrap_or(Err(Failure::DeadlineReached))
@@ -75,10 +74,8 @@ impl Notify_Data {
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;");
-        let connection = zbus::Connection::session()
-            .await
-            .map_err(|error| Failure::BusUnreachable(Detail(error.to_string())))?;
-        let message = connection
+        let connection = zbus::Connection::session().await.map_err(unnotified)?;
+        connection
             .call_method(
                 Some("org.freedesktop.Notifications"),
                 "/org/freedesktop/Notifications",
@@ -96,13 +93,13 @@ impl Notify_Data {
                 ),
             )
             .await
-            .map_err(|error| Failure::NotificationFailed(Detail(error.to_string())))?;
-        message
-            .body()
-            .deserialize::<u32>()
-            .map(|_| ())
-            .map_err(|_| Failure::NotificationUnidentified)
+            .map_err(unnotified)?;
+        Ok(())
     }
+}
+
+fn unnotified(error: impl std::fmt::Display) -> Failure {
+    Failure::NotificationFailed(Detail(error.to_string()))
 }
 
 #[cfg(test)]

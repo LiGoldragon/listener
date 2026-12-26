@@ -1948,7 +1948,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -2007,19 +2007,6 @@ rec {
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
           }
           {
-            name = "rustix";
-            packageId = "rustix";
-            optional = true;
-            features = [ "event" "fs" "net" "process" "rand" "time" ];
-          }
-          {
-            name = "rustls";
-            packageId = "rustls";
-            optional = true;
-            usesDefaultFeatures = false;
-            features = [ "ring" "std" "tls12" ];
-          }
-          {
             name = "serde_json";
             packageId = "serde_json";
             optional = true;
@@ -2035,14 +2022,7 @@ rec {
             packageId = "tokio";
             optional = true;
             usesDefaultFeatures = false;
-            features = [ "fs" "io-util" "macros" "net" "rt" "sync" "time" ];
-          }
-          {
-            name = "tokio-rustls";
-            packageId = "tokio-rustls";
-            optional = true;
-            usesDefaultFeatures = false;
-            features = [ "ring" "tls12" ];
+            features = [ "macros" "net" "rt" "sync" "time" ];
           }
           {
             name = "tokio-tungstenite";
@@ -2066,11 +2046,6 @@ rec {
             features = [ "rustls" ];
           }
           {
-            name = "webpki-roots";
-            packageId = "webpki-roots 0.26.11";
-            optional = true;
-          }
-          {
             name = "zbus";
             packageId = "zbus";
             optional = true;
@@ -2086,13 +2061,13 @@ rec {
         ];
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "listener-library/datom" ];
-          "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-place" "dep:listener-recording" "listener-place/datom" "dep:ogg" "dep:rustix" "dep:rustls" "dep:serde_json" "dep:signal" "dep:tokio" "dep:tokio-rustls" "dep:tokio-tungstenite" "dep:translator-contract" "dep:ureq" "dep:webpki-roots" "dep:zbus" ];
+          "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-place" "dep:listener-recording" "listener-place/datom" "dep:ogg" "dep:serde_json" "dep:signal" "dep:tokio" "dep:tokio-tungstenite" "dep:translator-contract" "dep:ureq" "dep:zbus" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
       };
       "listener-entry" = rec {
         crateName = "listener-entry";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         crateBin = [
           {
@@ -2166,13 +2141,13 @@ rec {
       };
       "listener-library" = rec {
         crateName = "listener-library";
-        version = "0.9.0";
+        version = "0.10.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/listener-library";
-          rev = "ae36cba420148ed7ae48136b377462c511544b7b";
-          sha256 = "1pyi857n0wrr8j8x2xj0fp2wjq0r0kwy91x7xs57iyf46csbvy22";
+          rev = "9ad1b08be94b929bd6aa2239aafc18a7dce7af61";
+          sha256 = "0b3cji4grk1130xnn2crvs839dhf9ajwmnql2siqdwj0f91i5hp1";
         };
         libName = "listener_library";
         dependencies = [
@@ -2234,7 +2209,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -2289,7 +2264,7 @@ rec {
       };
       "listener-nexus-engine" = rec {
         crateName = "listener-nexus-engine";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         crateBin = [
           {
@@ -2388,7 +2363,7 @@ rec {
       };
       "listener-place" = rec {
         crateName = "listener-place";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-place; };
         libName = "listener_place";
@@ -2443,7 +2418,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -2502,7 +2477,7 @@ rec {
       };
       "listener-wire" = rec {
         crateName = "listener-wire";
-        version = "1.9.1";
+        version = "2.0.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-wire; };
         libName = "listener_wire";
@@ -2701,13 +2676,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "2.0.0";
+        version = "3.0.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "cec4f678206c5a4455816b8d395538ecd6e50a67";
-          sha256 = "1frl6hjj9183pb3pla6fskrzagplzakncqqkbwd9fg7mpxgsi28m";
+          rev = "c09f5d6a374b8acef0cbba1b93e3b730653c8225";
+          sha256 = "153ma4gc6j33b1kdkrf4dakps54zrgdw3afp3j986g1rjhsdh1qz";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -4449,13 +4424,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "2.0.0";
+        version = "3.0.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "d7f74ed63c4dd9727a9756b19df278955f296060";
-          sha256 = "1acldq4rf5rypkb4hbgqcv17gib7iil7jyxkzp41lkhpfybsdybb";
+          rev = "861600e98deeec5a21d7324ca763ac3bbe41d948";
+          sha256 = "0fryyga7avqh8bmr3km31bmv7pgpkjj48dkjps99wkv4ba8dkp92";
         };
         libName = "signal_listener";
         dependencies = [
@@ -5025,7 +5000,6 @@ rec {
           "tls12" = [ "rustls/tls12" ];
           "zlib" = [ "rustls/zlib" ];
         };
-        resolvedDefaultFeatures = [ "ring" "tls12" ];
       };
       "tokio-tungstenite" = rec {
         crateName = "tokio-tungstenite";

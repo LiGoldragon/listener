@@ -36,7 +36,10 @@ impl translator_contract::Emittable for Emission {
 
     fn emit(&self) -> Result<Outcome, Unobserved> {
         Ok(match self {
-            Self::Hear(hear) => Outcome::Hearing(hear.hear().unwrap_or_else(Hearing_Data::Failure)),
+            Self::Hear(hear) => Outcome::Hearing(
+                hear.hear()
+                    .map_or_else(Hearing_Data::Failure, Hearing_Data::Text),
+            ),
             Self::Paste(paste) => Outcome::Pasting(
                 paste
                     .program

@@ -7,7 +7,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "1.9.1"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -15,9 +15,9 @@ repository = "https://github.com/LiGoldragon/listener"
 publish = false
 
 [workspace.dependencies]
-listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "ae36cba420148ed7ae48136b377462c511544b7b", default-features = false }
-signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "d7f74ed63c4dd9727a9756b19df278955f296060", default-features = false }
-meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "cec4f678206c5a4455816b8d395538ecd6e50a67", default-features = false }
+listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "9ad1b08be94b929bd6aa2239aafc18a7dce7af61", default-features = false }
+signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "861600e98deeec5a21d7324ca763ac3bbe41d948", default-features = false }
+meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "c09f5d6a374b8acef0cbba1b93e3b730653c8225", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84992d21f12369a21605502f339", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }

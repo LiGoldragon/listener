@@ -1,5 +1,36 @@
 # Upgrades
 
+## 2.0.0 — One recording, one file, one text; Matrix format 7
+
+What nothing of his uses is taken out, and with it most of what could break in a live hearing. On
+listener-library 0.10.0, signal-listener 3.0.0 and meta-signal-listener 3.0.0.
+
+- **The recorder writes one file.** The second, raw file of a live hearing is gone, with `LiveDirectory`: the
+  translator reads the Opus file as it grows.
+- **A recording is not cut.** `Segmenting` and `Reopenings` are gone. A streaming backend hears the whole
+  recording over one connection and gives one text. What it fails, the next backend hears whole.
+- **Gemini is gone.**
+- **A setting is read when it is used.** A job keeps its delivery and its sequence, and copies no other setting.
+  `Retranscribe` asks the backends of the `Order` as it is now.
+- **A failed paste is not copied.** It is said and kept; `Recall` hands it again. `Recall`, `RecallJob` and
+  `Retranscribe` answer how the text was handed, with `Failing` and why when it was not.
+- **`Refused` says more:** `StartDeadline.<seconds>` for a microphone that did not begin in time, `Unwritable`
+  for a setting the store did not take, and `UnknownBackend` for the removal of a backend that is not there or
+  that the `Order` names.
+- **Fewer causes in the words file**, each of them one that can happen: see `words.datom`. `KeyUnsupplied` and
+  `ServiceClosed` have a `{detail}`; `Service` carries the status and what the service said.
+- **A tone above the service's band no longer folds into the speech:** the sound is decoded at the rate the
+  service takes, 8000, 12000, 16000, 24000 or 48000.
+
+To upgrade: stop the pair, take the new words file, and start with `Open`. A store of format 6 is upgraded on
+open: every job, text and setting is kept but `LiveDirectory`, `Segmenting`, `Reopenings` and the Gemini
+backends, which leave the `Order` too. A store of an older format is opened once by 1.9 first. An initial
+configuration loses the live directory, the segmenting and the reopenings:
+
+```text
+Configuration.{ ... AudioDirectory Stall StartDeadline DesktopDeadline RecordingSettings }
+```
+
 ## 1.9.1 — What broke, mended
 
 No contract, stored format, configuration or word changes. The old binaries

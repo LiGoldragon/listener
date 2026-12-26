@@ -15,8 +15,8 @@ datom = ["dep:datom-codec", "dep:protos", "listener-library/datom"]
 # Nexus takes the vocabulary alone and links none of these.
 emitting = [
   "datom", "dep:base64", "dep:futures-util", "dep:listener-place", "dep:listener-recording",
-  "listener-place/datom", "dep:ogg", "dep:rustix", "dep:rustls", "dep:serde_json", "dep:signal", "dep:tokio", "dep:tokio-rustls",
-  "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq", "dep:webpki-roots", "dep:zbus",
+  "listener-place/datom", "dep:ogg", "dep:serde_json", "dep:signal", "dep:tokio",
+  "dep:tokio-tungstenite", "dep:translator-contract", "dep:ureq", "dep:zbus",
 ]
 
 [dependencies]
@@ -30,16 +30,12 @@ listener-recording = { path = "../listener-recording", optional = true }
 nexus.workspace = true
 protos = { workspace = true, optional = true }
 ogg = { version = "0.9", optional = true }
-rustix = { workspace = true, optional = true }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 serde_json = { version = "1", optional = true }
 signal = { workspace = true, optional = true }
-tokio = { version = "1.53.1", default-features = false, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"], optional = true }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
+tokio = { version = "1.53.1", default-features = false, features = ["macros", "net", "rt", "sync", "time"], optional = true }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
 translator-contract = { workspace = true, features = ["process"], optional = true }
 ureq = { version = "=3.5.1", default-features = false, features = ["rustls"], optional = true }
-webpki-roots = { version = "0.26", optional = true }
 zbus = { version = "=4.4.0", default-features = false, features = ["tokio"], optional = true }
 
 [build-dependencies]

@@ -31,15 +31,7 @@ pub(super) fn configuration() -> current::Configuration {
         copy_program: current::CopyProgram(current::Program("/c".into())),
         secret_program: current::SecretProgram(current::Program("/s".into())),
         audio_directory: current::AudioDirectory(current::Directory("/a".into())),
-        live_directory: current::LiveDirectory(current::Directory("/l".into())),
-        segmenting: current::Segmenting {
-            quiet: current::Quiet(current::Decibels(-50)),
-            pause: current::Pause(current::Milliseconds(600)),
-            longest: current::Longest(current::Seconds(30)),
-            joiner: current::Joiner(current::Text(" ".into())),
-        },
         stall: current::Stall(current::Seconds(5)),
-        reopenings: current::Reopenings(3),
         start_deadline: current::StartDeadline(current::Seconds(2)),
         desktop_deadline: current::DesktopDeadline(current::Seconds(5)),
         recording_settings: current::RecordingSettings {

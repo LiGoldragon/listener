@@ -23,16 +23,6 @@ pub struct Record_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Finish_Data {
-    pub job_id: listener_library::JobId,
-    pub handing: listener_library::Handing,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
 pub struct Import_Data {
     pub moment: listener_library::Moment,
     pub text: listener_library::Text,
@@ -49,10 +39,8 @@ pub enum Input {
     Drop,
     Interrupt(listener_library::JobId),
     Requeue(listener_library::JobId),
-    Tries(listener_library::JobId),
     Record(Record_Data),
-    ForgetLive(listener_library::JobId),
-    Finish(Finish_Data),
+    Finish(listener_library::JobId),
     Prune,
     Forget(alloc::vec::Vec<listener_library::AudioLocation>),
     Last,
@@ -60,25 +48,10 @@ pub enum Input {
     Pending,
     Recollect,
     Apply(meta_signal_listener::Set),
-    Settings,
     Import(Import_Data),
     Recover,
     AbortStart(listener_library::JobId),
     Advance,
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Trial_Data {
-    pub backend_vector: alloc::vec::Vec<listener_library::Backend>,
-    pub term_vector: alloc::vec::Vec<listener_library::Term>,
-    pub live_location_option: core::option::Option<listener_library::LiveLocation>,
-    pub segmenting: listener_library::Segmenting,
-    pub stall: listener_library::Stall,
-    pub reopenings: listener_library::Reopenings,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -91,9 +64,7 @@ pub enum Output {
     Sealing(Sealing),
     Dropping(Dropping),
     Interrupting(Interrupting),
-    LiveForgotten,
     Requeueing(Requeueing),
-    Trial(Trial_Data),
     Next(Next),
     Pruned(alloc::vec::Vec<listener_library::AudioLocation>),
     Forgotten,
@@ -102,7 +73,6 @@ pub enum Output {
     Standing(alloc::vec::Vec<listener_library::JobState>),
     Recollected(alloc::vec::Vec<listener_library::Past>),
     Applying(Applying),
-    Configuration(listener_library::Configuration),
     Imported(listener_library::JobId),
     Recovered(Recovery),
     StartAborted(listener_library::JobId),
@@ -165,7 +135,6 @@ pub struct Fresh_Data {
     pub kilobits: listener_library::Kilobits,
     pub source: listener_library::Source,
     pub audio_location: listener_library::AudioLocation,
-    pub live_location_option: core::option::Option<listener_library::LiveLocation>,
     pub recording_settings: listener_library::RecordingSettings,
     pub start_deadline: listener_library::StartDeadline,
 }
@@ -222,18 +191,7 @@ pub enum Requeueing {
     NoSuchJob(signal_listener::NoSuchJob),
     NoAudio(signal_listener::NoAudio),
     JobState(listener_library::JobState),
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-pub struct Deliverable_Data {
-    pub ready: listener_library::Ready,
-    pub paste_program: listener_library::PasteProgram,
-    pub copy_program: listener_library::CopyProgram,
-    pub desktop_deadline: listener_library::DesktopDeadline,
+    NoBackend,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -242,7 +200,7 @@ pub struct Deliverable_Data {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Next {
-    Deliverable(Deliverable_Data),
+    Ready(listener_library::Ready),
     Nothing,
 }
 #[rustfmt::skip]
@@ -279,7 +237,7 @@ pub enum Applying {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-1830292419772718903i64),
+    ::signal::ContractDigest(-9188360535536258283i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

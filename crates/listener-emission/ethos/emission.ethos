@@ -1,21 +1,14 @@
 Emission
 [ :listener_library:Program :listener_library:AudioLocation :listener_library:Backend
-  :listener_library:Term :listener_library:Text :listener_library:ProviderId
-  :listener_library:Failure :listener_library:Try :listener_library:JobId
-  :listener_library:LiveLocation :listener_library:SampleRate :listener_library:LiveFormat
-  :listener_library:Segmenting :listener_library:Reopenings :listener_library:Stall
-  :listener_library:Failing :listener_library:DesktopDeadline :listener_library:Detail ]
-[ Hear.{ Program Sound Backend ⟦Term⟧ Segmenting Reopenings ⟦SegmentResult⟧ }
+  :listener_library:Term :listener_library:Text :listener_library:Failure
+  :listener_library:Try :listener_library:Stall :listener_library:Failing
+  :listener_library:DesktopDeadline ]
+[ Hear.{ Program AudioLocation Sound Backend ⟦Term⟧ }
   Paste.{ Program Text DesktopDeadline } Copy.{ Program Text DesktopDeadline }
   Notify.{ Notice DesktopDeadline } ]
-[ Hearing.[ Heard.{ Text Option<ProviderId> } Incomplete Failure ]
+[ Hearing.[ Text Failure ]
   Pasting.[ Pasted Failure ] Copying.[ Copied Failure ] Notifying.[ Notified Failure ] ]
-[ First.Integer SamplePosition.{ SampleRate First }
-  SampleSpan.{ SampleRate First Count.Integer }
-  Sound.[ Live.{ LiveLocation LiveFormat Stall } AudioLocation ]
-  SegmentResult.[ Text Missing.SampleSpan Remaining.SamplePosition ]
-  Incomplete.{ Failure ⟦SegmentResult⟧ }
+[ Sound.[ Growing.Stall Whole ]
   Notice.[ Try Exhausted Copied PasteFailed.Failing CopyFailed.Failing
     InterruptionCause ]
-  InterruptionCause.[ MicrophoneLost Unwritable Gap ]
-  WatchLoss.[ WatchUnarmed.{ JobId Detail } WatchUnread.{ JobId Detail } ] ]
+  InterruptionCause.[ MicrophoneLost Unwritable Gap ] ]

@@ -31,13 +31,8 @@ struct NativeCapture {
     level_frames: u32,
 }
 unsafe extern "C" {
-    fn listener_record(
-        settings: *const NativeCapture,
-        control: i32,
-        audio: i32,
-        live: *mut i32,
-        level: i32,
-    ) -> i32;
+    fn listener_record(settings: *const NativeCapture, control: i32, audio: i32, level: i32)
+    -> i32;
     fn listener_recover_audio(audio: i32) -> i32;
 }
 
@@ -46,7 +41,6 @@ pub(crate) trait NativeRecording {
         self,
         control: &std::os::unix::net::UnixStream,
         file: &File,
-        live: &mut i32,
         level: &std::os::unix::net::UnixDatagram,
     ) -> End;
 }
@@ -55,10 +49,9 @@ impl NativeRecording for Capture {
         self,
         control: &std::os::unix::net::UnixStream,
         file: &File,
-        live: &mut i32,
         level: &std::os::unix::net::UnixDatagram,
     ) -> End {
-        let result = self.prepare(control, file, live, level);
+        let result = self.prepare(control, file, level);
         match result {
             Ok(0) => End::Stopped,
             Ok(1) | Err(Refusal::NoMicrophone) => End::MicrophoneLost,
@@ -73,7 +66,6 @@ trait PreparingRecording {
         self,
         control: &std::os::unix::net::UnixStream,
         file: &File,
-        live: &mut i32,
         level: &std::os::unix::net::UnixDatagram,
     ) -> Result<i32, Refusal>;
 }
@@ -82,7 +74,6 @@ impl PreparingRecording for Capture {
         self,
         control: &std::os::unix::net::UnixStream,
         file: &File,
-        live: &mut i32,
         level: &std::os::unix::net::UnixDatagram,
     ) -> Result<i32, Refusal> {
         let setting = self.recording_settings;
@@ -193,7 +184,6 @@ impl PreparingRecording for Capture {
                 &native,
                 control.as_raw_fd(),
                 file.as_raw_fd(),
-                live,
                 level.as_raw_fd(),
             )
         })
@@ -201,11 +191,12 @@ impl PreparingRecording for Capture {
 }
 
 pub(crate) trait NativeRecovery {
-    fn finish_sound_pages(&self) -> bool;
+    fn finish_sound_pages(&self);
 }
 impl NativeRecovery for File {
-    fn finish_sound_pages(&self) -> bool {
+    fn finish_sound_pages(&self) {
         // The File keeps this worker's private read/write descriptor live throughout.
-        unsafe { listener_recover_audio(self.as_raw_fd()) == 0 }
+        // A file it cannot end is read to its end all the same.
+        unsafe { listener_recover_audio(self.as_raw_fd()) };
     }
 }

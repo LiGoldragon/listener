@@ -179,7 +179,7 @@ impl PublicServing for Dispatcher {
         };
         match answer {
             ordinary::Answer::Once(output) => {
-                let _ = self.events.send(Event::Replied(after));
+                let _ = self.events.send(Event::Deferred(after));
                 Serving::Once(output)
             }
             ordinary::Answer::Subscribed(subscription) => {

@@ -9,8 +9,7 @@ mod capturing;
 mod native;
 
 pub use capturing::{
-    ControllingRecording, End, ErasingLive, Recording, Refusal, RemovingLiveStreams,
-    RestoringAudio, StartingRecording,
+    ControllingRecording, End, Recording, Refusal, RestoringAudio, StartingRecording,
 };
 
 #[allow(unsafe_code)]

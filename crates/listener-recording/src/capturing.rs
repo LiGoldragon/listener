@@ -2,16 +2,15 @@ use crate::{
     Capture,
     native::{NativeRecording, NativeRecovery},
 };
-use listener_library::{AudioLocation, Level, LiveLocation};
-use listener_place::{AudioLocating, LiveLocating};
+use listener_library::{AudioLocation, Level};
+use listener_place::AudioLocating;
 use std::{
     fs::{DirBuilder, File, OpenOptions},
-    os::fd::AsRawFd,
     os::unix::{
-        fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+        fs::{DirBuilderExt, OpenOptionsExt},
         net::{UnixDatagram as LevelSocket, UnixStream as ControlStream},
     },
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -60,65 +59,16 @@ impl PreparingAudio for AudioLocation {
     }
 }
 
-fn fresh(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-}
-fn start_live(location: &LiveLocation) -> std::io::Result<File> {
-    let directory = Path::new(&location.directory.0);
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)?;
-    let metadata = directory.symlink_metadata()?;
-    if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
-        return Err(std::io::ErrorKind::PermissionDenied.into());
-    }
-    fresh(&location.pcm_path())
-}
-pub trait ErasingLive {
-    fn erase(&self) -> std::io::Result<()>;
-}
-impl ErasingLive for LiveLocation {
-    fn erase(&self) -> std::io::Result<()> {
-        for path in [self.end_path(), self.pcm_path()] {
-            match std::fs::remove_file(path) {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-                result => result?,
-            }
-        }
-        Ok(())
-    }
-}
-pub trait RemovingLiveStreams {
-    fn remove(self) -> Vec<LiveLocation>;
-}
-impl RemovingLiveStreams for crate::EraseLive {
-    fn remove(self) -> Vec<LiveLocation> {
-        self.0
-            .into_iter()
-            .filter(|location| location.erase().is_ok())
-            .collect()
-    }
-}
-
 // A timed-out begin drops its control endpoint. The last participant
 // unlinks the refused job only after the native writer has stopped.
-struct NewFiles {
+struct NewFile {
     audio: PathBuf,
-    live: Option<LiveLocation>,
     kept: AtomicBool,
 }
-impl Drop for NewFiles {
+impl Drop for NewFile {
     fn drop(&mut self) {
         if !self.kept.load(Ordering::Acquire) {
             let _ = std::fs::remove_file(&self.audio);
-            if let Some(live) = &self.live {
-                let _ = live.erase();
-            }
         }
     }
 }
@@ -145,32 +95,19 @@ impl StartingRecording for Capture {
                 let Ok(file) = self.audio_location.fresh_file() else {
                     return;
                 };
-                let live = self.live_location_option.as_ref().and_then(|location| {
-                    start_live(location)
-                        .ok()
-                        .map(|file| (location.clone(), file))
-                });
-                let files = Arc::new(NewFiles {
+                let new = Arc::new(NewFile {
                     audio: self.audio_location.audio_path(),
-                    live: live.as_ref().map(|(location, _)| location.clone()),
                     kept: AtomicBool::new(false),
                 });
-                if prepared.send(files.clone()).is_err() {
+                if prepared.send(new.clone()).is_err() {
                     return;
                 }
-                let mut live_fd = live.as_ref().map_or(-1, |(_, f)| f.as_raw_fd());
-                let result = self.record(&worker, &file, &mut live_fd, &level_worker);
-                if let Some((location, pcm)) = live {
-                    drop(pcm);
-                    if live_fd >= 0 {
-                        let _ = fresh(&location.end_path());
-                    }
-                }
+                let result = self.record(&worker, &file, &level_worker);
                 drop(file);
                 ended.send_replace(Some(result));
             })
             .map_err(|_| Refusal::Unwritable)?;
-        let files = preparation.await.map_err(|_| Refusal::Unwritable)?;
+        let new = preparation.await.map_err(|_| Refusal::Unwritable)?;
         match control.read_u8().await {
             Ok(0) => (),
             Ok(1) => return Err(Refusal::NoMicrophone),
@@ -179,7 +116,7 @@ impl StartingRecording for Capture {
             }
             _ => return Err(Refusal::Unwritable),
         }
-        files.kept.store(true, Ordering::Release);
+        new.kept.store(true, Ordering::Release);
         Ok(Recording {
             control,
             end,
@@ -221,14 +158,17 @@ impl ControllingRecording for Recording {
 }
 
 pub trait RestoringAudio {
-    fn recover_audio(&self) -> bool;
+    /// Ends a recording that was cut off at its last whole page, in place.
+    fn recover_audio(&self);
 }
 impl RestoringAudio for AudioLocation {
-    fn recover_audio(&self) -> bool {
-        OpenOptions::new()
+    fn recover_audio(&self) {
+        if let Ok(file) = OpenOptions::new()
             .read(true)
             .write(true)
             .open(self.audio_path())
-            .is_ok_and(|file| file.finish_sound_pages())
+        {
+            file.finish_sound_pages();
+        }
     }
 }

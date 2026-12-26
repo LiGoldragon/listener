@@ -1,21 +1,22 @@
 //! What the Nexus has its translator do, each thing an emission, and what it
 //! makes of the outcome. Nothing here reads the Matrix.
 use listener_emission::{
-    Copy_Data, Copying_Data, Emission, First, Hear_Data, Hearing_Data, Live_Data, Notice,
-    Notify_Data, Outcome, Paste_Data, Pasting_Data, SamplePosition, SegmentResult, Sound,
+    Copy_Data, Copying_Data, Emission, Hear_Data, Hearing_Data, Notice, Notify_Data,
+    Notifying_Data, Outcome, Paste_Data, Pasting_Data, Sound,
 };
 use listener_library::{
-    AudioLocation, CopyProgram, Delivery, DesktopDeadline, Failing, Handing, Heard_Data, Hearing,
-    LiveFormat, Program, StreamingProtocol, Text, Transcript, Try,
+    AudioLocation, Backend, Configuration, Delivery, DesktopDeadline, Failing, Handing, Hearing,
+    Ready, StreamingProtocol, Transcript, Try,
 };
-use listener_memory::operations::{Deliverable_Data, Trial_Data};
 use nexus_serving::{EmissionLane, Emitting, Unobserved};
+use signal_listener::Handed;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::{Mutex, watch};
 
+/// Whether a recording has ended, and its file is whole.
 pub struct AudioEnd(pub watch::Receiver<bool>);
 impl AudioEnd {
-    pub async fn whole(&mut self) {
+    async fn whole(&mut self) {
         let _ = self.0.wait_for(|whole| *whole).await;
     }
 }
@@ -30,12 +31,29 @@ pub struct Effects {
     pub desktop: Mutex<()>,
 }
 pub struct HearingWork {
-    pub program: Program,
     pub location: AudioLocation,
-    pub trial: Trial_Data,
-    pub format: LiveFormat,
+    pub backends: Vec<Backend>,
+    pub configuration: Configuration,
     pub end: AudioEnd,
-    pub desktop_deadline: DesktopDeadline,
+}
+
+/// Why what was asked for did not come.
+trait Explaining {
+    fn failing(self) -> Failing;
+}
+impl Explaining for Result<Outcome, Unobserved> {
+    fn failing(self) -> Failing {
+        match self {
+            Ok(
+                Outcome::Hearing(Hearing_Data::Failure(failure))
+                | Outcome::Pasting(Pasting_Data::Failure(failure))
+                | Outcome::Copying(Copying_Data::Failure(failure))
+                | Outcome::Notifying(Notifying_Data::Failure(failure)),
+            ) => Failing::Failure(failure),
+            Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
+            Err(unobserved) => Failing::Unobserved(unobserved),
+        }
+    }
 }
 
 impl Effects {
@@ -63,140 +81,88 @@ impl Effects {
         });
     }
 
-    /// The backends in their order: each hears what those before it left
-    /// unheard, until nothing is left.
-    pub async fn hear(self: &Arc<Self>, mut job: HearingWork) -> Hearing {
+    /// The backends in their order, until one gives a text. A service that
+    /// listens is given the recording as it grows; any other, once it is whole.
+    pub async fn hear(self: &Arc<Self>, mut work: HearingWork) -> Hearing {
+        let settings = work.configuration;
         let mut tries = Vec::new();
-        let mut segments = vec![SegmentResult::Remaining(SamplePosition {
-            sample_rate: job.format.sample_rate,
-            first: First(0),
-        })];
-        for backend in std::mem::take(&mut job.trial.backend_vector) {
+        for backend in work.backends {
             let backend_name = backend.backend_name.clone();
-            let sound = match &job.trial.live_location_option {
-                Some(location) if backend.protocol.streaming().is_some() => {
-                    Sound::Live(Live_Data {
-                        live_location: location.clone(),
-                        live_format: job.format.clone(),
-                        stall: job.trial.stall,
-                    })
-                }
-                // A recording is kept whole once it has ended.
-                _ => {
-                    job.end.whole().await;
-                    Sound::AudioLocation(job.location.clone())
-                }
+            let sound = if backend.protocol.streaming().is_some() && !*work.end.0.borrow() {
+                Sound::Growing(settings.stall)
+            } else {
+                work.end.whole().await;
+                Sound::Whole
             };
             let outcome = self
                 .emitted(Emission::Hear(Hear_Data {
-                    program: job.program.clone(),
+                    program: settings.secret_program.0.clone(),
+                    audio_location: work.location.clone(),
                     sound,
                     backend,
-                    term_vector: job.trial.term_vector.clone(),
-                    segmenting: job.trial.segmenting.clone(),
-                    reopenings: job.trial.reopenings,
-                    segment_result_vector: segments.clone(),
+                    term_vector: settings.term_vector.clone(),
                 }))
                 .await;
-            let failing = match outcome {
-                Ok(Outcome::Hearing(Hearing_Data::Heard(heard))) => {
-                    job.end.whole().await;
-                    return Hearing::Heard(Heard_Data {
-                        transcript: Transcript {
-                            backend_name,
-                            provider_id_option: heard.provider_id_option,
-                            text: heard.text,
-                        },
-                        try_vector: tries,
-                    });
-                }
-                Ok(Outcome::Hearing(Hearing_Data::Incomplete(incomplete))) => {
-                    segments = incomplete.segment_result_vector;
-                    Failing::Failure(incomplete.failure)
-                }
-                Ok(Outcome::Hearing(Hearing_Data::Failure(failure))) => Failing::Failure(failure),
-                Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
-                Err(unobserved) => Failing::Unobserved(unobserved),
-            };
+            if let Ok(Outcome::Hearing(Hearing_Data::Text(text))) = outcome {
+                work.end.whole().await;
+                return Hearing::Transcript(Transcript { backend_name, text });
+            }
             let attempt = Try {
                 backend_name,
-                failing,
+                failing: outcome.failing(),
             };
-            self.notify(Notice::Try(attempt.clone()), job.desktop_deadline);
+            self.notify(Notice::Try(attempt.clone()), settings.desktop_deadline);
             tries.push(attempt);
         }
-        job.end.whole().await;
-        self.notify(Notice::Exhausted, job.desktop_deadline);
+        work.end.whole().await;
+        self.notify(Notice::Exhausted, settings.desktop_deadline);
         Hearing::Exhausted(tries)
     }
 
-    /// The text handed once: pasted, copied or only kept. One not pasted is
-    /// copied, unless it may have been pasted after all.
-    pub async fn hand(self: &Arc<Self>, work: Deliverable_Data) -> Handing {
+    /// The text handed once: pasted, copied or only kept.
+    pub async fn hand(self: &Arc<Self>, ready: Ready, settings: Configuration) -> Handed {
         let _exclusive = self.desktop.lock().await;
-        let deadline = work.desktop_deadline;
-        match work.ready.delivery {
+        let desktop_deadline = settings.desktop_deadline;
+        let text = ready.text.clone();
+        let handing = match ready.delivery {
             Delivery::Kept => Handing::Kept,
             Delivery::Copied => {
-                self.copy(work.ready.text, work.copy_program, deadline)
-                    .await
-            }
-            Delivery::Pasted => {
-                let outcome = self
-                    .emitted(Emission::Paste(Paste_Data {
-                        program: work.paste_program.0,
-                        text: work.ready.text.clone(),
-                        desktop_deadline: deadline,
-                    }))
-                    .await;
-                let failing = match outcome {
-                    Ok(Outcome::Pasting(Pasting_Data::Pasted)) => return Handing::Pasted,
-                    Ok(Outcome::Pasting(Pasting_Data::Failure(failure))) => {
-                        Failing::Failure(failure)
+                let copy = Emission::Copy(Copy_Data {
+                    program: settings.copy_program.0,
+                    text,
+                    desktop_deadline,
+                });
+                match self.emitted(copy).await {
+                    Ok(Outcome::Copying(Copying_Data::Copied)) => {
+                        self.notify(Notice::Copied, desktop_deadline);
+                        Handing::Copied
                     }
-                    Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
-                    Err(unobserved) => Failing::Unobserved(unobserved),
-                };
-                let uncertain = failing == Failing::Unobserved(Unobserved::Unanswered);
-                self.notify(Notice::PasteFailed(failing), deadline);
-                if uncertain {
-                    Handing::Kept
-                } else {
-                    self.copy(work.ready.text, work.copy_program, deadline)
-                        .await
+                    outcome => {
+                        let failing = outcome.failing();
+                        self.notify(Notice::CopyFailed(failing.clone()), desktop_deadline);
+                        Handing::Failing(failing)
+                    }
                 }
             }
-        }
-    }
-
-    async fn copy(
-        self: &Arc<Self>,
-        text: Text,
-        program: CopyProgram,
-        deadline: DesktopDeadline,
-    ) -> Handing {
-        let outcome = self
-            .emitted(Emission::Copy(Copy_Data {
-                program: program.0,
-                text,
-                desktop_deadline: deadline,
-            }))
-            .await;
-        let (handing, notice) = match outcome {
-            Ok(Outcome::Copying(Copying_Data::Copied)) => (Handing::Copied, Notice::Copied),
-            Ok(Outcome::Copying(Copying_Data::Failure(failure))) => {
-                (Handing::Kept, Notice::CopyFailed(Failing::Failure(failure)))
+            Delivery::Pasted => {
+                let paste = Emission::Paste(Paste_Data {
+                    program: settings.paste_program.0,
+                    text,
+                    desktop_deadline,
+                });
+                match self.emitted(paste).await {
+                    Ok(Outcome::Pasting(Pasting_Data::Pasted)) => Handing::Pasted,
+                    outcome => {
+                        let failing = outcome.failing();
+                        self.notify(Notice::PasteFailed(failing.clone()), desktop_deadline);
+                        Handing::Failing(failing)
+                    }
+                }
             }
-            Ok(_) => (
-                Handing::Kept,
-                Notice::CopyFailed(Failing::Unobserved(Unobserved::Unanswered)),
-            ),
-            Err(unobserved) => (
-                Handing::Kept,
-                Notice::CopyFailed(Failing::Unobserved(unobserved)),
-            ),
         };
-        self.notify(notice, deadline);
-        handing
+        Handed {
+            text: ready.text,
+            handing,
+        }
     }
 }

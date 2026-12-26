@@ -7,8 +7,6 @@
 mod desktop;
 #[cfg(feature = "emitting")]
 mod emitting;
-#[cfg(feature = "emitting")]
-mod excerpt;
 // An emission is moved once, onto the wire.
 #[allow(clippy::large_enum_variant)]
 #[rustfmt::skip]

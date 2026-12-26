@@ -171,122 +171,143 @@ fn a_held_store_is_refused_by_create_and_open_alike() {
     definition(directory.path()).open().unwrap();
 }
 
-/// The record of format 5 sits under the one key.
+/// The record of format 6 sits under the one key.
 impl EngineRecord for previous::Record {
     fn record_key(&self) -> RecordKey {
         RecordKey::new(STATE_KEY)
     }
 }
 
-fn job(id: &str, state: library::State, settings: Option<state::JobSettings>) -> state::Job {
-    state::Job {
+/// A store as Listener 1.9 left it: a failed job, one that waits to be handed,
+/// and a Gemini backend in the Order.
+fn previous() -> previous::Record {
+    let library::Configuration {
+        order,
+        delivery,
+        retranscription_delivery,
+        sequence,
+        audio_kept,
+        text_kept,
+        term_vector,
+        kilobits,
+        source,
+        history_length,
+        paste_program,
+        copy_program,
+        secret_program,
+        audio_directory,
+        stall,
+        start_deadline,
+        desktop_deadline,
+        recording_settings,
+        backend_vector,
+    } = configuration();
+    let backend = |name: &str, protocol| previous::Backend {
+        backend_name: library::BackendName(name.into()),
+        protocol,
+        service_address: backend_vector[0].service_address.clone(),
+        model_name: backend_vector[0].model_name.clone(),
+        secret_entry: backend_vector[0].secret_entry.clone(),
+        language: backend_vector[0].language.clone(),
+        instruction: backend_vector[0].instruction.clone(),
+        timeout: backend_vector[0].timeout,
+    };
+    let library::Protocol::OpenAiRealtimeTranscription(streaming) =
+        backend_vector[0].protocol.clone()
+    else {
+        unreachable!()
+    };
+    let backends = vec![
+        backend("gemini", previous::Protocol::Gemini),
+        backend(
+            "realtime",
+            previous::Protocol::OpenAiRealtimeTranscription(streaming),
+        ),
+    ];
+    let segmenting = previous::Segmenting {
+        quiet: -50,
+        pause: 600,
+        longest: 30,
+        joiner: " ".into(),
+    };
+    let job = |id: &str, state, job_settings| previous::Job {
         job_id: library::JobId(id.into()),
         moment: library::Moment(100),
         state,
         delivery: library::Delivery::Pasted,
-        backend_name_vector: vec![library::BackendName("realtime".into())],
-        transcript_vector: vec![library::Transcript {
+        backend_names: order.0.clone(),
+        transcripts: vec![previous::Transcript {
             backend_name: library::BackendName("realtime".into()),
-            provider_id_option: Some(library::ProviderId("p1".into())),
+            provider_id: Some("p1".into()),
             text: library::Text("kept text".into()),
         }],
-        try_vector: vec![library::Try {
+        tries: vec![previous::Try {
             backend_name: library::BackendName("realtime".into()),
-            failing: library::Failing::Failure(library::Failure::Service(library::Detail(
+            failing: previous::Failing::Failure(previous::Failure::Service(library::Detail(
                 "quota".into(),
             ))),
         }],
-        handing_option: None,
+        handing: Some(previous::Handing::Copied),
         audio: state::Audio::Directory(library::Directory("/a".into())),
-        live_location_option: None,
-        recording_settings: configuration().recording_settings,
+        live_location: Some(("/l".into(), library::JobId(id.into()))),
+        recording_settings: recording_settings.clone(),
         imported_text: state::ImportedText(None),
-        job_settings_option: settings,
-    }
-}
-
-/// The record as format 5 kept it, with a phrase in the words that has a part
-/// of each kind.
-fn previous(record: state::Record) -> previous::Record {
-    let wording = previous::Wording {
-        application_name: "Listener".into(),
-        phrases: std::array::from_fn(|index| {
-            vec![
-                previous::Part::Said(format!("phrase {index} of ")),
-                previous::Part::JobSlot,
-                previous::Part::BackendSlot,
-                previous::Part::FailureSlot,
-                previous::Part::DetailSlot,
-                previous::Part::StatusSlot,
-            ]
-        }),
+        job_settings,
     };
-    let configuration = record.configuration;
     previous::Record {
-        job_vector: record
-            .job_vector
-            .into_iter()
-            .map(|job| previous::Job {
-                job_id: job.job_id,
-                moment: job.moment,
-                state: job.state,
-                delivery: job.delivery,
-                backend_name_vector: job.backend_name_vector,
-                transcript_vector: job.transcript_vector,
-                try_vector: job.try_vector,
-                handing_option: job.handing_option,
-                audio: job.audio,
-                live_location_option: job.live_location_option,
-                recording_settings: job.recording_settings,
-                imported_text: job.imported_text,
-                job_settings_option: job
-                    .job_settings_option
-                    .map(|settings| (settings, wording.clone())),
-            })
-            .collect(),
-        configuration: previous::PreviousConfiguration {
-            backend_vector: configuration.backend_vector,
-            order: configuration.order,
-            delivery: configuration.delivery,
-            retranscription_delivery: configuration.retranscription_delivery,
-            sequence: configuration.sequence,
-            audio_kept: configuration.audio_kept,
-            text_kept: configuration.text_kept,
-            term_vector: configuration.term_vector,
-            kilobits: configuration.kilobits,
-            source: configuration.source,
-            history_length: configuration.history_length,
-            paste_program: configuration.paste_program,
-            copy_program: configuration.copy_program,
-            secret_program: configuration.secret_program,
-            audio_directory: configuration.audio_directory,
-            live_directory: configuration.live_directory,
-            segmenting: configuration.segmenting,
-            stall: configuration.stall,
-            reopenings: configuration.reopenings,
-            start_deadline: configuration.start_deadline,
-            desktop_deadline: configuration.desktop_deadline,
-            budget: (1024, 64),
-            recording_settings: configuration.recording_settings,
-            wording,
+        jobs: vec![
+            job("settled", library::State::Failed, None),
+            job(
+                "waiting",
+                library::State::Waiting,
+                Some(previous::JobSettings {
+                    backends: backends.clone(),
+                    terms: term_vector.clone(),
+                    segmenting: segmenting.clone(),
+                    stall,
+                    reopenings: 3,
+                    secret_program: secret_program.clone(),
+                    sequence: sequence.clone(),
+                    paste_program: paste_program.clone(),
+                    copy_program: copy_program.clone(),
+                    desktop_deadline,
+                }),
+            ),
+        ],
+        settings: previous::Settings {
+            backends,
+            order: library::Order(vec![
+                library::BackendName("gemini".into()),
+                library::BackendName("realtime".into()),
+            ]),
+            delivery,
+            retranscription_delivery,
+            sequence,
+            audio_kept,
+            text_kept,
+            terms: term_vector,
+            kilobits,
+            source,
+            history_length,
+            paste_program,
+            copy_program,
+            secret_program,
+            audio_directory,
+            live_directory: "/l".into(),
+            segmenting,
+            stall,
+            reopenings: 3,
+            start_deadline,
+            desktop_deadline,
+            recording_settings: recording_settings.clone(),
         },
-        delivery_claim: record.delivery_claim,
+        delivery_claim: state::DeliveryClaim(Some(library::JobId("waiting".into()))),
     }
 }
 
 #[test]
-fn a_store_of_format_5_keeps_all_but_its_words_and_its_budget() {
+fn a_store_of_format_6_keeps_its_jobs_and_every_setting_that_is_left() {
     let directory = tempfile::tempdir().unwrap();
-    let settings =
-        state::JobSettings::snapshot(&configuration(), &[library::BackendName("realtime".into())]);
-    let expected = state::Record {
-        job_vector: vec![
-            job("settled", library::State::Failed, None),
-            job("waiting", library::State::Waiting, Some(settings)),
-        ],
-        configuration: configuration(),
-        delivery_claim: state::DeliveryClaim(Some(library::JobId("waiting".into()))),
-    };
     let family = || {
         TableDescriptor::<previous::Record>::new(
             STATE_TABLE,
@@ -303,12 +324,40 @@ fn a_store_of_format_5_keeps_all_but_its_words_and_its_budget() {
     )
     .unwrap();
     let table = engine.register_table(family()).unwrap();
-    let commit = engine
-        .begin_atomic_commit()
-        .assert(table, previous(expected.clone()));
+    let commit = engine.begin_atomic_commit().assert(table, previous());
     engine.commit_atomic(commit).unwrap();
     drop(engine);
 
+    let job = |id: &str, state, sequence| state::Job {
+        job_id: library::JobId(id.into()),
+        moment: library::Moment(100),
+        state,
+        delivery: library::Delivery::Pasted,
+        sequence,
+        backend_name_vector: vec![library::BackendName("realtime".into())],
+        transcript_vector: vec![library::Transcript {
+            backend_name: library::BackendName("realtime".into()),
+            text: library::Text("kept text".into()),
+        }],
+        audio: state::Audio::Directory(library::Directory("/a".into())),
+        imported_text: state::ImportedText(None),
+    };
+    let expected = state::Record {
+        job_vector: vec![
+            job(
+                "settled",
+                library::State::Failed,
+                library::Sequence::AsReady,
+            ),
+            job(
+                "waiting",
+                library::State::Waiting,
+                library::Sequence::AsRecorded,
+            ),
+        ],
+        configuration: configuration(),
+        delivery_claim: state::DeliveryClaim(Some(library::JobId("waiting".into()))),
+    };
     let memory = definition(directory.path()).open().unwrap();
     assert_eq!(memory.inspect().unwrap(), expected);
     // It is kept in the current format: it opens as it is.
@@ -335,13 +384,9 @@ fn ended(memory: &crate::Memory, id: &str, ending: library::State) {
     execute(memory, operations::Input::Seal, 301, None);
     let hearing = match ending {
         library::State::Failed => library::Hearing::Exhausted(Vec::new()),
-        _ => library::Hearing::Heard(library::Heard_Data {
-            transcript: library::Transcript {
-                backend_name: library::BackendName("realtime".into()),
-                provider_id_option: None,
-                text: library::Text("heard".into()),
-            },
-            try_vector: Vec::new(),
+        _ => library::Hearing::Transcript(library::Transcript {
+            backend_name: library::BackendName("realtime".into()),
+            text: library::Text("heard".into()),
         }),
     };
     execute(
@@ -354,15 +399,7 @@ fn ended(memory: &crate::Memory, id: &str, ending: library::State) {
         None,
     );
     if ending == library::State::Delivered {
-        execute(
-            memory,
-            operations::Input::Finish(operations::Finish_Data {
-                job_id: job_id(),
-                handing: library::Handing::Pasted,
-            }),
-            303,
-            None,
-        );
+        execute(memory, operations::Input::Finish(job_id()), 303, None);
     }
 }
 
@@ -404,8 +441,6 @@ fn a_requeued_job_takes_the_retranscription_delivery() {
         let after = job_of(&memory, id);
         assert_eq!(after.state, library::State::Transcribing);
         assert_eq!(after.delivery, library::Delivery::Copied);
-        assert_eq!(after.handing_option, None);
-        assert!(after.try_vector.is_empty());
     }
 }
 

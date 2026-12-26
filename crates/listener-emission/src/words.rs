@@ -118,27 +118,17 @@ mod tests {
             .map(Failing::Unobserved)
         };
         let heard = [
-            Failure::KeyUnsupplied,
+            Failure::KeyUnsupplied(detail()),
             Failure::AudioUnreadable,
+            Failure::StreamStalled,
             Failure::DeadlineReached,
             Failure::AddressRefused,
-            Failure::ModelInvalid,
-            Failure::ExchangeIncomplete,
-            Failure::ServiceStatus(500),
-            Failure::ResponseMalformed,
-            Failure::LiveUnsupported,
-            Failure::LiveAudioUnreadable,
-            Failure::LiveAddressRefused,
-            Failure::LiveEventMalformed,
-            Failure::LiveDeadlineReached,
-            Failure::StreamStalled,
-            Failure::ServiceClosedOpening,
-            Failure::ServiceClosedSegments,
-            Failure::SessionRejected,
             Failure::Network(detail()),
             Failure::Service(detail()),
-            Failure::RuntimeUnbuilt(detail()),
+            Failure::ServiceClosed(detail()),
+            Failure::ResponseMalformed,
             Failure::NothingHeard,
+            Failure::RuntimeUnbuilt(detail()),
         ]
         .map(Failing::Failure);
         for failing in heard.into_iter().chain(unobserved()) {
@@ -168,11 +158,11 @@ mod tests {
         assert_eq!(
             said(&Notice::Try(Try {
                 backend_name: BackendName("openai".into()),
-                failing: Failing::Failure(Failure::ServiceStatus(500)),
+                failing: Failing::Failure(Failure::Service(Detail("500: no".into()))),
             })),
             (
                 "No text from openai".into(),
-                "openai refused with HTTP status 500.".into()
+                "openai refused: 500: no".into()
             )
         );
     }

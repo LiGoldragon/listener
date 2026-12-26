@@ -8,25 +8,15 @@
   {
     «No text from {backend}»
     ⦃
-      KeyUnsupplied.«The key for {backend} could not be read.»
-      AudioUnreadable.«The kept recording could not be read.»
+      KeyUnsupplied.«The key for {backend} could not be read: {detail}»
+      AudioUnreadable.«The recording could not be read.»
+      StreamStalled.«The recording stopped growing before it ended.»
       DeadlineReached.«{backend} did not answer in time.»
-      AddressRefused.«The address of {backend} must begin with https, or be on this machine.»
-      ModelInvalid.«The model named for {backend} cannot be asked for.»
-      ExchangeIncomplete.«The connection to {backend} broke before it had answered.»
-      ServiceStatus.«{backend} refused with HTTP status {detail}.»
-      ResponseMalformed.«The answer of {backend} could not be read.»
-      LiveUnsupported.«{backend} cannot listen while the recording runs.»
-      LiveAudioUnreadable.«The running recording could not be read.»
-      LiveAddressRefused.«The address of {backend} must begin with wss, or be on this machine.»
-      LiveEventMalformed.«{backend} sent something that could not be read.»
-      LiveDeadlineReached.«{backend} did not answer in time while it listened.»
-      StreamStalled.«The running recording stopped growing before it ended.»
-      ServiceClosedOpening.«{backend} closed the connection before it began to listen.»
-      ServiceClosedSegments.«{backend} closed the connection before it had given the whole text.»
-      SessionRejected.«{backend} refused to listen.»
+      AddressRefused.«The address of {backend} must begin with https or wss, or be on this machine.»
       Network.«The connection to {backend} failed: {detail}»
       Service.«{backend} refused: {detail}»
+      ServiceClosed.«{backend} closed the connection before it had given the text. {detail}»
+      ResponseMalformed.«The answer of {backend} could not be read.»
       RuntimeUnbuilt.«The translator could not begin: {detail}»
       NothingHeard.«{backend} heard no speech.»
       Unsubmitted.«The translator was not there, so {backend} was not asked.»

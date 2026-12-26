@@ -1,219 +1,159 @@
-//! One per-job session. The provider connection may die; its ledger does not.
-mod ledger;
-mod provider;
-use ledger::Ledger;
-mod segment;
-mod source;
-#[cfg(test)]
-mod tests;
-
+//! A session a service listens in: the sound is sent as it is read, and the
+//! service gives its text once, when it is told the sound has ended.
 use crate::{
-    Hearing_Data as Hearing, Hearing_Data_Heard_Data as Heard, SamplePosition, emitting::Bounding,
+    Hear_Data,
+    emitting::Bounding,
+    hearing::{refusal, unconnected},
+    opus::Sampling,
 };
-use futures_util::StreamExt;
-use listener_library::{Backend, Failure, LiveFormat, Segmenting, Streaming, Term};
-use provider::{Event, Provider};
-use segment::{SegmentAction, Segmenter};
-use source::Reader;
-pub use source::Withdrawal;
-use std::{path::PathBuf, time::Duration};
-use tokio::time::Instant;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use futures_util::{SinkExt, StreamExt};
+use listener_library::{Detail, Failure, Streaming, Text};
+use serde_json::{Value, json};
+use std::time::Duration;
+use tokio::{net::TcpStream, time::timeout};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
+};
 
-/// A backend that hears in a session, and what it is told of the sound.
-pub struct Service<'a> {
-    pub backend: &'a Backend,
-    pub streaming: &'a Streaming,
-    pub terms: &'a [Term],
-    pub reopenings: usize,
-    pub key: &'a str,
-}
-/// How often a growing stream is looked at: once a chunk.
-pub trait Cadence {
-    fn cadence(&self) -> Result<Duration, Failure>;
-}
-impl Cadence for Streaming {
-    fn cadence(&self) -> Result<Duration, Failure> {
-        u64::try_from(self.chunk.0.0)
-            .ok()
-            .filter(|milliseconds| *milliseconds > 0)
-            .map(Duration::from_millis)
-            .ok_or(Failure::LiveAudioUnreadable)
-    }
-}
-pub enum Source {
-    Growing {
-        pcm: PathBuf,
-        end: PathBuf,
-        format: LiveFormat,
-        stall: Duration,
-        read_bytes: usize,
-    },
-    Replay(crate::opus::Replay),
-}
-#[derive(Clone, Copy)]
-enum CommitKind {
-    Boundary,
-    Final,
+const APPEND: &str = "input_audio_buffer.append";
+const COMMIT: &str = "input_audio_buffer.commit";
+const COMPLETED: &str = "conversation.item.input_audio_transcription.completed";
+const FAILED: &str = "conversation.item.input_audio_transcription.failed";
+
+struct Session {
+    socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    /// The time the service has to take one message.
+    limit: Duration,
 }
 
-struct Session<'a> {
-    service: &'a Service<'a>,
-    provider: Provider,
-    ledger: Ledger,
-    remaining_reopenings: usize,
-    chunk: usize,
-}
-impl Session<'_> {
-    async fn recover(&mut self, mut failure: Failure) -> Result<(), Failure> {
-        // A connection that broke, or that the service closed, is opened again.
-        while matches!(
-            failure,
-            Failure::Network(_) | Failure::ServiceClosedOpening | Failure::ServiceClosedSegments
-        ) && self.remaining_reopenings > 0
-        {
-            self.remaining_reopenings -= 1;
-            match Provider::open(self.service).await {
-                Ok(mut connection) => match self.ledger.replay(&mut connection, self.chunk).await {
-                    Ok(()) => {
-                        self.provider = connection;
-                        return Ok(());
-                    }
-                    Err(error) => failure = error,
-                },
-                Err(error) => failure = error,
-            }
-        }
-        Err(failure)
-    }
-    async fn write(&mut self, actions: Vec<SegmentAction>) -> Result<(), Failure> {
-        for action in actions {
-            let result = match action {
-                SegmentAction::Append(samples) => {
-                    self.ledger.tail.extend_from_slice(&samples);
-                    self.provider.append(&samples, self.chunk).await
-                }
-                SegmentAction::Commit(first) => {
-                    let len = self.ledger.tail.len();
-                    let index = self.ledger.close(
-                        first,
-                        self.service.streaming.sample_rate,
-                        CommitKind::Boundary,
-                    )?;
-                    self.provider
-                        .commit(index, len, CommitKind::Boundary, self.chunk)
-                        .await
-                }
-            };
-            if let Err(error) = result {
-                self.recover(error).await?;
-            }
-        }
-        Ok(())
-    }
-    async fn received(&mut self, event: Result<Option<Event>, Failure>) -> Result<(), Failure> {
-        match event {
-            Ok(Some(event)) => self.ledger.observe(event),
-            Ok(None) => Ok(()),
-            Err(error) => self.recover(error).await,
-        }
-    }
-    async fn finish(
-        mut self,
-        last: Option<(u64, Vec<i16>)>,
-        joiner: &str,
-    ) -> Result<Hearing, Failure> {
-        // Describe the entire tail before touching the socket. Even a failure
-        // during its first append must yield the unpadded source interval.
-        let final_commit = if let Some((first, samples)) = last {
-            self.ledger.tail.extend_from_slice(&samples);
-            let len = self.ledger.tail.len();
-            let index =
-                self.ledger
-                    .close(first, self.service.streaming.sample_rate, CommitKind::Final)?;
-            Some((index, samples, len))
-        } else {
-            None
-        };
-        let deadline = Instant::now() + self.service.backend.timeout.0.bound();
-        let outcome = tokio::time::timeout_at(deadline, async {
-            if let Some((index, samples, len)) = final_commit
-                && let Err(error) = async {
-                    self.provider.append(&samples, self.chunk).await?;
-                    self.provider
-                        .commit(index, len, CommitKind::Final, self.chunk)
-                        .await
-                }
-                .await
-            {
-                self.recover(error).await?;
-            }
-            while self.ledger.pending != 0 {
-                let event = self.provider.event().await;
-                self.received(event).await?;
-            }
-            Ok(())
-        })
-        .await
-        .unwrap_or(Err(Failure::LiveDeadlineReached));
-        self.ledger.finish(joiner, outcome.err())
-    }
-}
-impl Service<'_> {
-    async fn open(&self, chunk: usize) -> Result<Session<'_>, Failure> {
-        Ok(Session {
-            provider: Provider::open(self).await?,
-            service: self,
-            chunk,
-            remaining_reopenings: self.reopenings,
-            ledger: Ledger::default(),
-        })
-    }
-
-    /// The sound from the position to its end, cut at its pauses.
-    pub async fn rest(
-        &self,
-        source: Source,
-        segmenting: &Segmenting,
-        position: &SamplePosition,
-    ) -> Result<Hearing, Failure> {
-        let reader = Reader::new(source);
-        let first = position
-            .preceding(self.streaming.sample_rate)
-            .ok_or(Failure::LiveAudioUnreadable)?;
-        let mut segmenter = Segmenter::new(reader.format(), self.streaming, segmenting, first)?;
-        let input = reader.samples(self.streaming.cadence()?);
-        tokio::pin!(input);
-        let mut session = self.open(segmenter.chunk()).await?;
+impl Hear_Data {
+    pub async fn listened(&self, streaming: &Streaming, key: &str) -> Result<Text, Failure> {
+        let limit = self.backend.timeout.0.bound();
+        let mut session = timeout(limit, self.open(streaming, key))
+            .await
+            .unwrap_or(Err(Failure::DeadlineReached))?;
+        let mut chunks = self.chunks(streaming)?;
+        let mut sent = 0;
         loop {
-            let step = tokio::select! {
-                audio = input.next() => match audio {
-                    Some(Ok(samples)) => session.write(segmenter.accept(&samples)).await,
-                    // The sound stalled or could not be read: the service has no
-                    // more to hear, and its connection closes with the session.
-                    Some(Err(error)) => Err(error),
+            tokio::select! {
+                chunk = chunks.recv() => match chunk {
+                    Some(samples) => {
+                        let samples = samples?;
+                        session.append(&samples).await?;
+                        sent += samples.len();
+                    }
                     None => break,
                 },
-                event = session.provider.event() => session.received(event).await,
-            };
-            if let Err(error) = step {
-                return session.ledger.interrupted(error);
+                // It gives no text yet, but it can refuse or go.
+                event = session.event() => {
+                    event?;
+                }
             }
         }
+        // The service refuses a sound shorter than this.
+        let shortest = streaming.shortest.0.samples(streaming.sample_rate);
+        if sent < shortest {
+            session.append(&vec![0; shortest - sent]).await?;
+        }
+        session.send(json!({ "type": COMMIT })).await?;
+        let completed = timeout(limit, session.until(COMPLETED))
+            .await
+            .unwrap_or(Err(Failure::DeadlineReached))?;
+        completed["transcript"]
+            .as_str()
+            .map(|text| Text(text.to_owned()))
+            .ok_or(Failure::ResponseMalformed)
+    }
+
+    async fn open(&self, streaming: &Streaming, key: &str) -> Result<Session, Failure> {
+        let mut request = self
+            .address("wss", "ws")?
+            .into_client_request()
+            .map_err(|_| Failure::AddressRefused)?;
+        request.headers_mut().insert(
+            "Authorization",
+            HeaderValue::from_str(&format!("Bearer {key}"))
+                .map_err(|error| Failure::KeyUnsupplied(Detail(error.to_string())))?,
+        );
+        let (socket, _) = connect_async(request).await.map_err(unconnected)?;
+        let mut session = Session {
+            socket,
+            limit: self.backend.timeout.0.bound(),
+        };
+        let mut transcription = json!({ "model": self.backend.model_name.0 });
+        if !self.backend.language.0.is_empty() {
+            transcription["languages"] = json!([self.backend.language.0]);
+        }
+        if !self.backend.instruction.0.is_empty() {
+            transcription["prompt"] = json!(self.backend.instruction.0);
+        }
+        if !self.term_vector.is_empty() {
+            transcription["keywords"] = self.term_vector.iter().map(|term| &*term.0).collect();
+        }
         session
-            .finish(segmenter.finish(), &segmenting.joiner.0.0)
+            .send(json!({ "type": "session.update", "session": {
+                "type": "transcription",
+                "audio": { "input": {
+                    "format": { "type": "audio/pcm", "rate": streaming.sample_rate.0 },
+                    "transcription": transcription,
+                    "turn_detection": null,
+                } },
+            } }))
+            .await?;
+        session.until("session.updated").await?;
+        Ok(session)
+    }
+}
+
+impl Session {
+    async fn append(&mut self, samples: &[i16]) -> Result<(), Failure> {
+        let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        self.send(json!({ "type": APPEND, "audio": STANDARD.encode(bytes) }))
             .await
     }
 
-    /// One interval heard again as one commit; there is no pause detector here.
-    pub async fn span(&self, samples: Vec<i16>) -> Result<Heard, Failure> {
-        if samples.is_empty() {
-            return Err(Failure::LiveAudioUnreadable);
+    async fn send(&mut self, message: Value) -> Result<(), Failure> {
+        timeout(
+            self.limit,
+            self.socket.send(Message::Text(message.to_string())),
+        )
+        .await
+        .map_err(|_| Failure::DeadlineReached)?
+        .map_err(unconnected)
+    }
+
+    /// The next thing the service says; what it refuses is a failure.
+    async fn event(&mut self) -> Result<Value, Failure> {
+        loop {
+            match self.socket.next().await {
+                Some(Ok(Message::Text(said))) => {
+                    let event: Value =
+                        serde_json::from_str(&said).map_err(|_| Failure::ResponseMalformed)?;
+                    return match event["type"].as_str() {
+                        Some("error" | FAILED) => Err(Failure::Service(refusal(&said))),
+                        _ => Ok(event),
+                    };
+                }
+                Some(Ok(Message::Close(frame))) => {
+                    return Err(Failure::ServiceClosed(Detail(
+                        frame.map(|frame| frame.to_string()).unwrap_or_default(),
+                    )));
+                }
+                Some(Ok(_)) => {}
+                Some(Err(error)) => return Err(unconnected(error)),
+                None => return Err(Failure::ServiceClosed(Detail(String::new()))),
+            }
         }
-        let session = self.open(segment::chunk_samples(self.streaming)?).await?;
-        match session.finish(Some((0, samples)), "").await? {
-            Hearing::Heard(heard) => Ok(heard),
-            Hearing::Incomplete(partial) => Err(partial.failure),
-            Hearing::Failure(failure) => Err(failure),
+    }
+
+    async fn until(&mut self, kind: &str) -> Result<Value, Failure> {
+        loop {
+            let event = self.event().await?;
+            if event["type"] == kind {
+                return Ok(event);
+            }
         }
     }
 }

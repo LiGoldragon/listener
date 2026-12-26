@@ -3,7 +3,7 @@
 # Exit: 0 delivered, 2 bad arguments, 3 nothing focused, 4 focus query failed,
 # 5 the focus moved before the chord, otherwise the exit status of the failing
 # tool. On 3, 4 and 5 nothing was sent, and in paste mode the text is on the
-# clipboard: Listener then runs its CopyProgram.
+# clipboard.
 
 usage='usage: listener-paste --mode paste|type --injector wtype|dotool [--chord CHORD --settle MILLISECONDS [--chord-for APP_ID=CHORD]...]'
 

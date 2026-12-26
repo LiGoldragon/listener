@@ -35,14 +35,14 @@ impl EngineRecord for state::Record {
     }
 }
 
-/// The record since 1.8.0: no words, and no budget for reading text.
+/// The record since 2.0.0: a job is what is kept of it, and no setting.
 impl MatrixDefinition for state::Record {
     fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(6)
+        MatrixVersion::new(7)
     }
 
     fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v6")
+        SchemaHash::for_label("listener-state-v7")
     }
 }
 

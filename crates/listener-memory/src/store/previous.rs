@@ -1,16 +1,22 @@
-//! The record of format 5, as Listener 1.6 wrote it, and the record it becomes.
-//! Everything is kept but the words and the budget for reading text, which the
-//! Nexus no longer holds.
+//! The record of format 6, as Listener 1.8 and 1.9 wrote it, and the record it
+//! becomes. What a job was tried with, how it was handed and its raw file go;
+//! so do the settings for cutting a recording, and every Gemini backend.
 use crate::state;
-use listener_library::*;
+use listener_library::{
+    AudioDirectory, AudioKept, BackendName, Configuration, CopyProgram, Delivery, DesktopDeadline,
+    Detail, HistoryLength, Instruction, JobId, Kilobits, Language, ModelName, Moment, Order,
+    PasteProgram, RecordingSettings, RetranscriptionDelivery, SecretEntry, SecretProgram, Sequence,
+    ServiceAddress, Source, Stall, StartDeadline, State, Streaming, Term, Text, TextKept, Timeout,
+};
 use matrix_engine::{Decision, MatrixDefinition, MatrixVersion, SchemaHash, UpgradeFrom};
+use nexus::Unobserved;
 use rkyv::{Archive, Deserialize, Serialize};
 use std::convert::Infallible;
 
 #[derive(Archive, Serialize, Deserialize, Clone)]
 pub struct Record {
-    pub job_vector: Vec<Job>,
-    pub configuration: PreviousConfiguration,
+    pub jobs: Vec<Job>,
+    pub settings: Settings,
     pub delivery_claim: state::DeliveryClaim,
 }
 
@@ -20,28 +26,49 @@ pub struct Job {
     pub moment: Moment,
     pub state: State,
     pub delivery: Delivery,
-    pub backend_name_vector: Vec<BackendName>,
-    pub transcript_vector: Vec<Transcript>,
-    pub try_vector: Vec<Try>,
-    pub handing_option: Option<Handing>,
+    pub backend_names: Vec<BackendName>,
+    pub transcripts: Vec<Transcript>,
+    pub tries: Vec<Try>,
+    pub handing: Option<Handing>,
     pub audio: state::Audio,
-    pub live_location_option: Option<LiveLocation>,
+    /// The directory and the job of its raw file.
+    pub live_location: Option<(String, JobId)>,
     pub recording_settings: RecordingSettings,
     pub imported_text: state::ImportedText,
-    /// The words were the last of a job's settings.
-    pub job_settings_option: Option<(state::JobSettings, Wording)>,
+    pub job_settings: Option<JobSettings>,
 }
 
 #[derive(Archive, Serialize, Deserialize, Clone)]
-pub struct PreviousConfiguration {
-    pub backend_vector: Vec<Backend>,
+pub struct Transcript {
+    pub backend_name: BackendName,
+    pub provider_id: Option<String>,
+    pub text: Text,
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub struct JobSettings {
+    pub backends: Vec<Backend>,
+    pub terms: Vec<Term>,
+    pub segmenting: Segmenting,
+    pub stall: Stall,
+    pub reopenings: i64,
+    pub secret_program: SecretProgram,
+    pub sequence: Sequence,
+    pub paste_program: PasteProgram,
+    pub copy_program: CopyProgram,
+    pub desktop_deadline: DesktopDeadline,
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub struct Settings {
+    pub backends: Vec<Backend>,
     pub order: Order,
     pub delivery: Delivery,
     pub retranscription_delivery: RetranscriptionDelivery,
     pub sequence: Sequence,
     pub audio_kept: AudioKept,
     pub text_kept: TextKept,
-    pub term_vector: Vec<Term>,
+    pub terms: Vec<Term>,
     pub kilobits: Kilobits,
     pub source: Source,
     pub history_length: HistoryLength,
@@ -49,41 +76,105 @@ pub struct PreviousConfiguration {
     pub copy_program: CopyProgram,
     pub secret_program: SecretProgram,
     pub audio_directory: AudioDirectory,
-    pub live_directory: LiveDirectory,
+    pub live_directory: String,
     pub segmenting: Segmenting,
     pub stall: Stall,
-    pub reopenings: Reopenings,
+    pub reopenings: i64,
     pub start_deadline: StartDeadline,
     pub desktop_deadline: DesktopDeadline,
-    /// How many nodes a text was read to, and how deep.
-    pub budget: (i64, i64),
     pub recording_settings: RecordingSettings,
-    pub wording: Wording,
 }
 
-/// The application's name and the 54 phrases, in the room they took.
 #[derive(Archive, Serialize, Deserialize, Clone)]
-pub struct Wording {
-    pub application_name: String,
-    pub phrases: [Vec<Part>; 54],
+pub struct Segmenting {
+    pub quiet: i64,
+    pub pause: i64,
+    pub longest: i64,
+    pub joiner: String,
 }
+
 #[derive(Archive, Serialize, Deserialize, Clone)]
-pub enum Part {
-    Said(String),
-    JobSlot,
-    BackendSlot,
-    FailureSlot,
-    DetailSlot,
-    StatusSlot,
+pub struct Backend {
+    pub backend_name: BackendName,
+    pub protocol: Protocol,
+    pub service_address: ServiceAddress,
+    pub model_name: ModelName,
+    pub secret_entry: SecretEntry,
+    pub language: Language,
+    pub instruction: Instruction,
+    pub timeout: Timeout,
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub enum Protocol {
+    OpenAiTranscription,
+    Gemini,
+    OpenAiRealtimeTranscription(Streaming),
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub enum Handing {
+    Pasted,
+    Copied,
+    Kept,
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub struct Try {
+    pub backend_name: BackendName,
+    pub failing: Failing,
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub enum Failing {
+    Failure(Failure),
+    Unobserved(Unobserved),
+}
+
+#[derive(Archive, Serialize, Deserialize, Clone)]
+pub enum Failure {
+    ProgramUnstarted(Detail),
+    ProgramWithoutInput,
+    ProgramUnobserved(Detail),
+    TextUnsupplied(Detail),
+    ProgramEnded(Detail),
+    KeyUnsupplied,
+    AudioUnreadable,
+    DeadlineReached,
+    AddressRefused,
+    ModelInvalid,
+    ExchangeIncomplete,
+    ServiceStatus(i64),
+    ResponseMalformed,
+    LiveUnsupported,
+    FormatInvalid,
+    StallInvalid,
+    ReopeningsInvalid,
+    LiveAudioUnreadable,
+    LiveAddressRefused,
+    LiveEventMalformed,
+    StreamStalled,
+    LiveDeadlineReached,
+    ServiceClosedOpening,
+    ServiceClosedSegments,
+    SessionRejected,
+    Network(Detail),
+    Service(Detail),
+    RuntimeUnbuilt(Detail),
+    BusUnreachable(Detail),
+    NotificationFailed(Detail),
+    NotificationUnidentified,
+    Described(Detail),
+    NothingHeard,
 }
 
 impl MatrixDefinition for Record {
     fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(5)
+        MatrixVersion::new(6)
     }
 
     fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v5")
+        SchemaHash::for_label("listener-state-v6")
     }
 }
 
@@ -91,38 +182,60 @@ impl UpgradeFrom<Record> for state::Record {
     type Refusal = Infallible;
 
     fn upgrade_from(before: Record) -> Decision<Self, Infallible> {
-        let configuration = before.configuration;
+        let settings = before.settings;
+        let backend_vector: Vec<_> = (settings.backends.into_iter())
+            .filter_map(Backend::upgraded)
+            .collect();
+        let mut order = settings.order;
+        order
+            .0
+            .retain(|name| backend_vector.iter().any(|kept| &kept.backend_name == name));
         Decision::Ready(Self {
-            job_vector: before
-                .job_vector
-                .into_iter()
-                .map(state::Job::from)
-                .collect(),
+            job_vector: before.jobs.into_iter().map(state::Job::from).collect(),
             configuration: Configuration {
-                backend_vector: configuration.backend_vector,
-                order: configuration.order,
-                delivery: configuration.delivery,
-                retranscription_delivery: configuration.retranscription_delivery,
-                sequence: configuration.sequence,
-                audio_kept: configuration.audio_kept,
-                text_kept: configuration.text_kept,
-                term_vector: configuration.term_vector,
-                kilobits: configuration.kilobits,
-                source: configuration.source,
-                history_length: configuration.history_length,
-                paste_program: configuration.paste_program,
-                copy_program: configuration.copy_program,
-                secret_program: configuration.secret_program,
-                audio_directory: configuration.audio_directory,
-                live_directory: configuration.live_directory,
-                segmenting: configuration.segmenting,
-                stall: configuration.stall,
-                reopenings: configuration.reopenings,
-                start_deadline: configuration.start_deadline,
-                desktop_deadline: configuration.desktop_deadline,
-                recording_settings: configuration.recording_settings,
+                backend_vector,
+                order,
+                delivery: settings.delivery,
+                retranscription_delivery: settings.retranscription_delivery,
+                sequence: settings.sequence,
+                audio_kept: settings.audio_kept,
+                text_kept: settings.text_kept,
+                term_vector: settings.terms,
+                kilobits: settings.kilobits,
+                source: settings.source,
+                history_length: settings.history_length,
+                paste_program: settings.paste_program,
+                copy_program: settings.copy_program,
+                secret_program: settings.secret_program,
+                audio_directory: settings.audio_directory,
+                stall: settings.stall,
+                start_deadline: settings.start_deadline,
+                desktop_deadline: settings.desktop_deadline,
+                recording_settings: settings.recording_settings,
             },
             delivery_claim: before.delivery_claim,
+        })
+    }
+}
+
+impl Backend {
+    fn upgraded(self) -> Option<listener_library::Backend> {
+        use listener_library::Protocol as Current;
+        Some(listener_library::Backend {
+            backend_name: self.backend_name,
+            protocol: match self.protocol {
+                Protocol::OpenAiTranscription => Current::OpenAiTranscription,
+                Protocol::Gemini => return None,
+                Protocol::OpenAiRealtimeTranscription(streaming) => {
+                    Current::OpenAiRealtimeTranscription(streaming)
+                }
+            },
+            service_address: self.service_address,
+            model_name: self.model_name,
+            secret_entry: self.secret_entry,
+            language: self.language,
+            instruction: self.instruction,
+            timeout: self.timeout,
         })
     }
 }
@@ -134,15 +247,16 @@ impl From<Job> for state::Job {
             moment: job.moment,
             state: job.state,
             delivery: job.delivery,
-            backend_name_vector: job.backend_name_vector,
-            transcript_vector: job.transcript_vector,
-            try_vector: job.try_vector,
-            handing_option: job.handing_option,
+            sequence: (job.job_settings).map_or(Sequence::AsReady, |settings| settings.sequence),
+            backend_name_vector: job.backend_names,
+            transcript_vector: (job.transcripts.into_iter())
+                .map(|transcript| listener_library::Transcript {
+                    backend_name: transcript.backend_name,
+                    text: transcript.text,
+                })
+                .collect(),
             audio: job.audio,
-            live_location_option: job.live_location_option,
-            recording_settings: job.recording_settings,
             imported_text: job.imported_text,
-            job_settings_option: job.job_settings_option.map(|(settings, _)| settings),
         }
     }
 }
