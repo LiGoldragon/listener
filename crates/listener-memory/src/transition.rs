@@ -53,6 +53,7 @@ impl ValidatingConfiguration for Configuration {
             || self.desktop_deadline.0.0 <= 0
             || self.stall.0.0 <= 0
             || self.kilobits.0 <= 0
+            || self.publication_capacity.0 <= 0
             || self.history_length.0 < 0
             || self.backend_vector.iter().any(|backend| {
                 backend.timeout.0.0 <= 0
@@ -130,6 +131,7 @@ impl ApplyingConfiguration for Configuration {
             Set::Stall(value) => self.stall = *value,
             Set::StartDeadline(value) => self.start_deadline = *value,
             Set::DesktopDeadline(value) => self.desktop_deadline = *value,
+            Set::PublicationCapacity(value) => self.publication_capacity = *value,
             Set::RecordingSettings(settings) => self.recording_settings = settings.clone(),
         }
         self.validate()

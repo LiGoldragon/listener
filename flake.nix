@@ -8,7 +8,6 @@
         memberChecks = { check, ... }: {
           listener-emission = check "listener-emission" [ "datom" "emitting" ];
           listener-recording = check "listener-recording" [ "datom" ];
-          listener-place = check "listener-place" [ "datom" ];
           listener-memory = check "listener-memory" [ ];
         };
         extraChecks = { pkgs, toolchain, ... }: {

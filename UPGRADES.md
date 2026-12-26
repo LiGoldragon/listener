@@ -1,5 +1,35 @@
 # Upgrades
 
+## 4.0.0 — Two programs in one place, and nothing between them
+
+The sockets of the chosen translator, at its mended revision (`1bfe083`): its `serve`, `say`, `hear`, `ask`, `emit`
+and `tune` in place of the old serving, exchange, client and pair. On listener-library 0.12.1, signal-listener
+5.0.1 and meta-signal-listener 5.0.1.
+
+- **No pair.** `listener-nexus` and `listener-translator` are each started by itself, with no argument, in one
+  directory of mode 0700. Gone: `listener-pair` and its five integers, `listener-meta`, `listener-nexus-engine`,
+  `listener-compile`, the bootstrap, the startup datom, `$XDG_CONFIG_HOME/nexus/listener.datom`, and the crates
+  `listener-wire` and `listener-place`.
+- **Either can stop without the other.** A recording goes on while the Translator is away. An emission that finds
+  none is `Unsubmitted`, and nothing is waited for: start the Translator first.
+- **The sockets are `nexus`, `nexus-meta`, `translator`, `translator-meta` and `tuning`,** in that directory. One
+  that is there already is an error: remove a program's own before its start.
+- **No greeting, no caller.** `ForeignCaller` and `Ownerless` are gone: the mode of the directory keeps others out.
+  Nothing checks that the two are of one build.
+- **`listener <socket> <datom>`** is the one client. An answer that is not a stream has no newline of the
+  Translator's after it; the client prints one. It exits 1 only when no answer came.
+- **The words are `words.datom` in that directory.** The programs are set on `tuning`, at each start if they are
+  kept elsewhere: `listener tuning "$(cat programs.datom)"`.
+- **`PublicationCapacity` is a setting,** in the `Configuration` before the `RecordingSettings`, taken at the next
+  start. A store of format 6 gets 256, what `Open.256` gave. `listener-create` makes a new store of
+  `configuration.datom`.
+- **A relative `AudioDirectory` is taken from the place.**
+
+To upgrade: stop the pair; put `words.datom` beside `listener.matrix` in the state directory, and make it of mode
+0700; start the two programs there, as in README.md. What presses the keys says
+`listener <place>/translator Begin`. What starts them in his system has to follow; the units of README.md were not
+tried.
+
 ## 3.0.0 — Which program is called is the Translator's
 
 On listener-library 0.11.0, signal-listener 4.0.0, meta-signal-listener 4.0.0 and the chosen translator

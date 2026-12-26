@@ -16,6 +16,9 @@ use operations::{Committed, Execution};
 use std::path::PathBuf;
 pub use store::{Memory, MemoryDefinition};
 
+/// The store, in the directory the Nexus is started in.
+pub const STORE: &str = "./listener.matrix";
+
 #[derive(Debug)]
 pub enum Error {
     Storage(matrix_engine::Error),

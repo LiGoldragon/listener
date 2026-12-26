@@ -8,10 +8,10 @@ use listener_library::{
     Failing, Handing, Hearing, NotCopied, NotPasted, PasteCallEnd, PasteExit, Ready,
     StreamingProtocol, Transcript, Try,
 };
-use nexus_serving::{EmissionLane, Emitting, Unobserved};
+use nexus::Unobserved;
 use signal_listener::Handed;
-use std::{sync::Arc, time::Duration};
 use tokio::sync::{Mutex, watch};
+use translator_contract::{Dialing, TRANSLATOR};
 
 /// Whether a recording has ended, and its file is whole.
 pub struct AudioEnd(pub watch::Receiver<bool>);
@@ -21,14 +21,10 @@ impl AudioEnd {
     }
 }
 
+#[derive(Default)]
 pub struct Effects {
-    pub emission: Arc<EmissionLane>,
-    pub frame_capacity: usize,
-    /// The admission's deadline, for each frame the lane writes or reads. The
-    /// outcome is waited for until it comes or the translator's end closes.
-    pub frame_deadline: Duration,
     /// One text at a time is given to the desktop.
-    pub desktop: Mutex<()>,
+    desktop: Mutex<()>,
 }
 pub struct HearingWork {
     pub location: AudioLocation,
@@ -37,34 +33,29 @@ pub struct HearingWork {
     pub end: AudioEnd,
 }
 
-impl Effects {
-    async fn emitted(&self, emission: Emission) -> Result<Outcome, Unobserved> {
-        let lane = Arc::clone(&self.emission);
-        let (deadline, capacity) = (self.frame_deadline, self.frame_capacity);
-        // The lane blocks until the translator answers.
-        tokio::task::spawn_blocking(move || {
-            lane.emit::<Emission, Outcome>(&emission, deadline, capacity)
-        })
-        .await
-        .unwrap_or(Err(Unobserved::Unanswered))
-    }
+/// The outcome is waited for until it comes, or the translator is gone.
+async fn emitted(emission: Emission) -> Result<Outcome, Unobserved> {
+    tokio::task::spawn_blocking(move || {
+        TRANSLATOR
+            .ask::<Result<Outcome, Unobserved>>(&emission)
+            .flatten()
+    })
+    .await
+    .unwrap_or(Err(Unobserved::Unanswered))
+}
 
+impl Effects {
     /// Nothing waits for a notice.
-    pub fn notify(self: &Arc<Self>, notice: Notice, desktop_deadline: DesktopDeadline) {
-        let effects = Arc::clone(self);
-        tokio::spawn(async move {
-            let _ = effects
-                .emitted(Emission::Notify(NotifyCall {
-                    notice,
-                    desktop_deadline,
-                }))
-                .await;
-        });
+    pub fn notify(&self, notice: Notice, desktop_deadline: DesktopDeadline) {
+        tokio::spawn(emitted(Emission::Notify(NotifyCall {
+            notice,
+            desktop_deadline,
+        })));
     }
 
     /// The backends in their order, until one gives a text. A service that
     /// listens is given the recording as it grows; any other, once it is whole.
-    pub async fn hear(self: &Arc<Self>, mut work: HearingWork) -> Hearing {
+    pub async fn hear(&self, mut work: HearingWork) -> Hearing {
         let settings = work.configuration;
         let mut tries = Vec::new();
         for backend in work.backends {
@@ -75,14 +66,13 @@ impl Effects {
                 work.end.whole().await;
                 Sound::Whole
             };
-            let heard = self
-                .emitted(Emission::Hear(Hear_Data {
-                    audio_location: work.location.clone(),
-                    sound,
-                    backend,
-                    term_vector: settings.term_vector.clone(),
-                }))
-                .await;
+            let heard = emitted(Emission::Hear(Hear_Data {
+                audio_location: work.location.clone(),
+                sound,
+                backend,
+                term_vector: settings.term_vector.clone(),
+            }))
+            .await;
             let failing = match heard {
                 Ok(Outcome::Hearing(Hearing_Data::Text(text))) => {
                     work.end.whole().await;
@@ -105,7 +95,7 @@ impl Effects {
     }
 
     /// The text handed once: pasted, copied or only kept.
-    pub async fn hand(self: &Arc<Self>, ready: Ready, settings: Configuration) -> Handed {
+    pub async fn hand(&self, ready: Ready, settings: Configuration) -> Handed {
         let _exclusive = self.desktop.lock().await;
         let desktop_deadline = settings.desktop_deadline;
         let text = ready.text.clone();
@@ -116,7 +106,7 @@ impl Effects {
                     text,
                     desktop_deadline,
                 });
-                let end = match self.emitted(copy).await {
+                let end = match emitted(copy).await {
                     Ok(Outcome::Copying(end)) => Ok(end),
                     Ok(_) => Err(Unobserved::Unanswered),
                     Err(unobserved) => Err(unobserved),
@@ -138,7 +128,7 @@ impl Effects {
                     text,
                     desktop_deadline,
                 });
-                let end = match self.emitted(paste).await {
+                let end = match emitted(paste).await {
                     Ok(Outcome::Pasting(end)) => Ok(end),
                     Ok(_) => Err(Unobserved::Unanswered),
                     Err(unobserved) => Err(unobserved),

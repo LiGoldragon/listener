@@ -1,9 +1,9 @@
+use crate::AudioLocating;
 use crate::{
     Capture,
     native::{NativeRecording, NativeRecovery},
 };
 use listener_library::{AudioLocation, Level};
-use listener_place::AudioLocating;
 use std::{
     fs::{DirBuilder, File, OpenOptions},
     os::unix::{

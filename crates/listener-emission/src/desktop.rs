@@ -1,11 +1,11 @@
 //! What is done on the desktop: a text given to a program, a notice shown.
 use crate::{CopyCall, NotifyCall, NotifyCallEnd, NotifyExit, PasteCall, Programs, Words};
-use calling::Calling;
-use calls::{
-    Ending, InputTaken, PROGRAMS, ProcessCallEnd, ProcessCallable, ProcessReturn, Resting, Timeout,
-};
 use listener_library::{
     CopyCallEnd, CopyExit, DesktopDeadline, FailedTool, PasteCallEnd, PasteExit, Seconds,
+};
+use translator::Calling;
+use translator_contract::{
+    Ending, InputTaken, PROGRAMS, ProcessCallEnd, ProcessCallable, ProcessReturn, Resting, Timeout,
 };
 
 /// The seconds some call has, as it is told them.
@@ -98,7 +98,7 @@ impl ProcessCallable for NotifyCall {
     type End = NotifyCallEnd;
 
     fn run(&self) -> NotifyCallEnd {
-        let Ok(words) = Words::of_process() else {
+        let Ok(words) = Words::of_place() else {
             return NotifyCallEnd::Wordless;
         };
         let programs = PROGRAMS.read::<Programs>().ok();

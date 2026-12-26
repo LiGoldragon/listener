@@ -91,10 +91,10 @@ pub enum NotifyExit {
 pub enum NotifyCallEnd {
     Wordless,
     Untuned,
-    Unstarted(calls::Unstarted),
-    Stopped(calls::Stopped),
+    Unstarted(translator_contract::Unstarted),
+    Stopped(translator_contract::Stopped),
     NotifyExit(NotifyExit),
-    ProcessSignal(calls::ProcessSignal),
+    ProcessSignal(translator_contract::ProcessSignal),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

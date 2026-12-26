@@ -173,9 +173,7 @@ impl PreparingRecording for Capture {
             page_packets: positive(setting.page_packets.0)?,
             sync_each_page: i32::from(setting.audio_durability == AudioDurability::SyncEachPage),
             interrupt_on_gap: i32::from(setting.gap_handling == GapHandling::Interrupt),
-            serial: i32::from_ne_bytes(
-                listener_place::random_bytes().map_err(|_| Refusal::Unwritable)?,
-            ),
+            serial: i32::from_ne_bytes(crate::random_bytes().map_err(|_| Refusal::Unwritable)?),
             level_frames: positive(level_frames)?,
         };
         // The worker owns the descriptors and the C strings until the call returns.

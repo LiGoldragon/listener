@@ -13,28 +13,28 @@ extern crate alloc;
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Paste(pub core::option::Option<calls::Program>);
+pub struct Paste(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Copy(pub core::option::Option<calls::Program>);
+pub struct Copy(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Notify(pub core::option::Option<calls::Program>);
+pub struct Notify(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Key(pub core::option::Option<calls::Program>);
+pub struct Key(pub core::option::Option<translator_contract::Program>);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -49,6 +49,6 @@ pub struct Programs {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-466927500318156660i64),
-    &[::calls::DIGEST],
+    ::signal::ContractDigest(-5288450867825722000i64),
+    &[::translator_contract::DIGEST],
 );

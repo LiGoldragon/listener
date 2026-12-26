@@ -2,7 +2,7 @@
 //! while it is still recorded, as the file grows.
 use crate::{Hear_Data, Sound, emitting::Bounding};
 use listener_library::{Failure, Milliseconds, SampleRate, Streaming};
-use listener_place::AudioLocating;
+use listener_recording::AudioLocating;
 use listener_recording::OpusDecoder;
 use ogg::{OggReadError, reading::PacketReader};
 use std::{

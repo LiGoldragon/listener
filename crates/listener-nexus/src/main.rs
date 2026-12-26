@@ -1,0 +1,38 @@
+//! The Listener's Nexus: what it keeps, and what it has its translator do. It
+//! runs in its place, the directory it is started in.
+mod answering;
+mod effects;
+mod journal;
+mod owner;
+
+use answering::{Answering, Asked};
+use listener_memory::{MemoryDefinition, OpeningMemory, STORE};
+use owner::{Owner, Running};
+use std::error::Error;
+use tokio::{
+    runtime::{Handle, Runtime},
+    sync::mpsc,
+};
+use translator_contract::{NEXUS, NEXUS_META, Serving};
+
+/// It ends when its store cannot be written, and waits for no outcome then.
+fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
+    let runtime = Runtime::new()?;
+    let ended = runtime.block_on(run());
+    runtime.shutdown_background();
+    ended
+}
+
+async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
+    let memory = MemoryDefinition { path: STORE.into() }.open()?;
+    let (events, inbox) = mpsc::unbounded_channel();
+    let (owner, recovery) = Owner::recover(memory, events.clone())?;
+    let asked = Asked {
+        events,
+        runtime: Handle::current(),
+    };
+    let by_meta = asked.clone();
+    NEXUS_META.serve(move |stream| by_meta.meta(stream))?;
+    NEXUS.serve(move |stream| asked.ordinary(stream))?;
+    Ok(owner.run(recovery, inbox).await?)
+}

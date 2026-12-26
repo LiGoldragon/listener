@@ -1,5 +1,5 @@
 [package]
-name = "listener-nexus-engine"
+name = "listener-nexus"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,20 +11,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-base64.workspace = true
 futures-util.workspace = true
-listener-library.workspace = true
-listener-place = { path = "../listener-place" }
-listener-memory = { path = "../listener-memory" }
 listener-emission = { path = "../listener-emission" }
+listener-library.workspace = true
+listener-memory = { path = "../listener-memory" }
 listener-recording = { path = "../listener-recording" }
 meta-signal-listener.workspace = true
-listener-wire = { path = "../listener-wire" }
 nexus.workspace = true
-nexus-exchange.workspace = true
-nexus-serving.workspace = true
-rustix.workspace = true
 signal.workspace = true
 signal-listener.workspace = true
 tokio.workspace = true
-shared-translator.workspace = true
+translator-contract.workspace = true

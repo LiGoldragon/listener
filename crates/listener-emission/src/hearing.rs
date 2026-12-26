@@ -4,12 +4,12 @@ use crate::{
     desktop::Timing,
     emitting::{Bounding, Driving},
 };
-use calling::Calling;
-use calls::{Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Resting};
 use listener_library::{Backend, Detail, FailedTool, Failure, KeyUnsupplied, Protocol, Term, Text};
-use listener_place::AudioLocating;
+use listener_recording::AudioLocating;
 use serde_json::Value;
 use std::{fmt::Display, io::Write, net::IpAddr};
+use translator::Calling;
+use translator_contract::{Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Resting};
 use ureq::{Agent, http::Uri};
 
 /// The key of a backend: what the key program prints for its entry.

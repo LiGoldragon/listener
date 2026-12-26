@@ -1,6 +1,6 @@
 # Agent Instructions - Listener
 
-Listener version 1 is a speech-to-text runtime: the Nexus (`listener-nexus`) owns recording, job state and scheduling; the Translator (`listener-translator`) owns text, credentials, network and desktop calls; `listener` and `listener-meta` are thin clients. `README.md` shows how to run it, `ARCHITECTURE.md` how it is built.
+The Listener is a speech-to-text runtime: the Nexus (`listener-nexus`) owns recording, job state and scheduling; the Translator (`listener-translator`) owns text, credentials, network and desktop calls; `listener` says one datom to a socket. `README.md` shows how to run it, `ARCHITECTURE.md` how it is built.
 
 ## Rules
 

@@ -196,6 +196,7 @@ fn previous() -> previous::Record {
         stall,
         start_deadline,
         desktop_deadline,
+        publication_capacity: _,
         recording_settings,
         backend_vector,
     } = configuration();

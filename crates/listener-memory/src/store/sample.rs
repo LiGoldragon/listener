@@ -31,6 +31,7 @@ pub(super) fn configuration() -> current::Configuration {
         stall: current::Stall(current::Seconds(5)),
         start_deadline: current::StartDeadline(current::Seconds(2)),
         desktop_deadline: current::DesktopDeadline(current::Seconds(5)),
+        publication_capacity: current::PublicationCapacity(256),
         recording_settings: current::RecordingSettings {
             pulse_server: current::PulseServer::Default,
             pulse_application_name: current::PulseApplicationName("fixture".into()),

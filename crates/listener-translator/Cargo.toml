@@ -1,0 +1,22 @@
+[package]
+name = "listener-translator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+listener-emission = { path = "../listener-emission", features = ["emitting"] }
+listener-library = { workspace = true, features = ["datom"] }
+listener-memory = { path = "../listener-memory" }
+meta-signal-listener = { workspace = true, features = ["datom"] }
+nexus = { workspace = true, features = ["datom"] }
+signal = { workspace = true, features = ["datom"] }
+signal-listener = { workspace = true, features = ["datom"] }
+translator.workspace = true
+translator-contract.workspace = true

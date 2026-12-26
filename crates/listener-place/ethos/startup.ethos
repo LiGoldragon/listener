@@ -1,7 +1,0 @@
-Library
-[ :listener_library:Configuration ]
-[ Startup.[ Create.{ PublicationCapacity Configuration }
-            Open.PublicationCapacity ]
-  PublicationCapacity.Integer ]
-[]
-[]

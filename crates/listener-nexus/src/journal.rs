@@ -61,7 +61,7 @@ pub struct Journal {
     levels: Publisher<Loudness, Level>,
 }
 pub trait PublishingListener {
-    fn start(jobs: Vec<JobState>, configuration: Configuration, capacity: Capacity) -> Option<Self>
+    fn start(jobs: Vec<JobState>, configuration: Configuration) -> Option<Self>
     where
         Self: Sized;
     fn job_changed(&self, change: JobChange);
@@ -74,11 +74,8 @@ pub trait PublishingListener {
     fn level_subscription(&self) -> Stream<Level, Level>;
 }
 impl PublishingListener for Journal {
-    fn start(
-        jobs: Vec<JobState>,
-        configuration: Configuration,
-        capacity: Capacity,
-    ) -> Option<Self> {
+    fn start(jobs: Vec<JobState>, configuration: Configuration) -> Option<Self> {
+        let capacity = Capacity(configuration.publication_capacity.0);
         Some(Self {
             jobs: Publisher::create(Jobs(jobs), capacity).ok()?,
             settings: Publisher::create(Settings(configuration), capacity).ok()?,

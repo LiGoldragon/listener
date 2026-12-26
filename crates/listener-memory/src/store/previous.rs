@@ -6,8 +6,8 @@ use crate::state;
 use listener_library::{
     AudioDirectory, AudioKept, BackendName, Configuration, Delivery, DesktopDeadline, Detail,
     HistoryLength, Instruction, JobId, Kilobits, Language, ModelName, Moment, Order,
-    RecordingSettings, RetranscriptionDelivery, SecretEntry, Sequence, ServiceAddress, Source,
-    Stall, StartDeadline, State, Streaming, Term, Text, TextKept, Timeout,
+    PublicationCapacity, RecordingSettings, RetranscriptionDelivery, SecretEntry, Sequence,
+    ServiceAddress, Source, Stall, StartDeadline, State, Streaming, Term, Text, TextKept, Timeout,
 };
 use matrix_engine::{Decision, MatrixDefinition, MatrixVersion, SchemaHash, UpgradeFrom};
 use nexus::Unobserved;
@@ -209,6 +209,8 @@ impl UpgradeFrom<Record> for state::Record {
                 stall: settings.stall,
                 start_deadline: settings.start_deadline,
                 desktop_deadline: settings.desktop_deadline,
+                // The number the datom that started it gave; it can be set since.
+                publication_capacity: PublicationCapacity(256),
                 recording_settings: settings.recording_settings,
             },
             delivery_claim: before.delivery_claim,

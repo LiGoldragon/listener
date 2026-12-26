@@ -1,62 +1,89 @@
-# Listener 3.0.0
+# Listener 4.0.0
 
-Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. The clients speak text to the Translator. It carries each call, with its caller, as typed Signal to the Nexus. The audio stays on disk.
+Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
-## Run an isolated place
+## Run it in a place of its own
 
-Build `packages.x86_64-linux.default`. Its `bin` directory contains `listener-pair`, `listener-nexus`, `listener-nexus-engine`, `listener-translator`, `listener-compile`, `listener` and `listener-meta`. The Nexus, Translator, CLIs and outside wire clients are one release cohort: do not mix peers of different releases. UPGRADES.md says what each release changed.
+Build `packages.x86_64-linux.default`. Its `bin` holds the two programs that run, `listener-nexus` and `listener-translator`; `listener-create`, which makes the store before the first start; and `listener`, which says one datom to a socket. The two programs are of one build: nothing checks it.
 
-The Nexus and the Translator are started together by `listener-pair`, the shared pair launcher:
+Both take no argument and read no environment for themselves. They run in one directory, the place, and find there by its name everything they need:
+
+| Name | What it is |
+| --- | --- |
+| `listener.matrix` | the store of the Nexus; `listener-create` makes it of `configuration.datom`, and does not replace one |
+| `programs.signal` | the programs the Translator calls, as they were last set on `tuning` |
+| `words.datom` | every word a notice shows |
+| `nexus`, `nexus-meta` | the sockets of the Nexus: Signal |
+| `translator`, `translator-meta` | the sockets of the Translator: a datom from a client. An emission of the Nexus comes as Signal to `translator` |
+| `tuning` | the socket on which the Translator's programs are set |
+
+**The directory is of mode 0700.** Nothing else keeps another user out: a call carries no caller.
 
 ```sh
-listener-pair '<Place>' <nexus-executable> <translator-executable> \
-  <frame-deadline-ms> <frame-capacity-bytes> <retry-delay-ms> <text-node-limit> <text-depth-limit>
+mkdir -m 0700 /example/place && cd /example/place
+cp /example/configuration.datom /example/words.datom .
+listener-create
+listener-translator &
+until test -S translator; do sleep 0.05; done
+listener tuning "$(cat /example/programs.datom)"
+listener-nexus &
+listener translator Begin
 ```
 
-The launcher makes the place's directories, starts both executables with no argument, and writes each its bootstrap on standard input. It stops both when either ends, and when it is told to end by SIGTERM or SIGINT.
+A socket that is there already is an error, whoever left it, so what starts a program removes that program's own sockets first. The Nexus is started when the Translator listens: it takes up its unfinished jobs at once, and an emission that finds no Translator is `Unsubmitted`, which fails the job. Each can be stopped and started without the other: a recording goes on while the Translator is away. A live hearing the Translator had begun is lost with it, and the next backend of the `Order` hears the recording whole.
 
-- `Place` is `{ name absoluteRuntime absoluteState }`. It is the place of the Nexus and of the Translator. For the clients to reach it, use `$XDG_RUNTIME_DIR/nexus/name` as its runtime directory.
-- The frame deadline, the frame capacity and the retry delay are the admission both processes serve within.
-- The text node limit and the text depth limit bound the text the Translator reads: every ordinary and meta datom a client sends. The d827 Nexuses use `70000 8388608 25 1048576 64` for the five integers.
-- `<nexus-executable>` takes no argument, so it is a wrapper that runs `listener-nexus` with its startup datom. Name `listener-nexus` by its path: it starts `listener-nexus-engine` from the directory it is in, and the engine reads the bootstrap from the standard input the wrapper leaves alone. `listener-nexus` replaces itself with the engine, so a wrapper that `exec`s it makes the launched PID the engine's.
-- `<translator-executable>` takes no argument, so it is a wrapper that `exec`s `listener-translator` with the file of its words.
+As units (not tried):
 
-The startup datom of `listener-nexus` is one of:
+```ini
+# listener-translator.service
+[Service]
+StateDirectory=listener
+StateDirectoryMode=0700
+WorkingDirectory=%S/listener
+ExecStartPre=/usr/bin/rm -f translator translator-meta tuning
+ExecStart=/example/bin/listener-translator
+ExecStartPost=/bin/sh -c 'until test -S translator; do sleep 0.05; done; /example/bin/listener tuning "$(cat /example/programs.datom)"'
+Restart=always
 
-- `Create.{ <publication-capacity> <configuration> }` creates a fresh store and starts serving. It refuses to replace an existing store.
-- `Open.<publication-capacity>` serves an existing store with its persisted configuration.
+# listener-nexus.service
+[Unit]
+Wants=listener-translator.service
+After=listener-translator.service
+[Service]
+StateDirectory=listener
+StateDirectoryMode=0700
+WorkingDirectory=%S/listener
+ExecStartPre=/usr/bin/rm -f nexus nexus-meta
+ExecStart=/example/bin/listener-nexus
+Restart=always
+```
 
-A launch that cannot start prints what stopped it on standard error and exits 1.
+A program that cannot start says why on standard error and exits 1.
 
-The publication capacity is a positive in-memory backlog setting, independent of the store. The place is the pair's place; the startup datom names none. A wrapper that is started again after a stop uses `Open`.
+## What is said to it
+
+`listener <socket> <datom>` writes one datom to a socket of the place and prints the answer; it is `say` of the translator's repository, and any program that writes to a socket does the same. A stream, `Subscribe` or `Levels`, is answered with a datom on a line each. It exits 1 when no answer came. What the Translator cannot read is answered with why; what the Nexus did not take, `Unsubmitted`; what it took and did not answer, `Unanswered`. The meta contract is on `translator-meta`: `listener translator-meta Configuration`. For a key of the desktop, a wrapper names the place:
 
 ```sh
 #!/bin/sh
-# /example/listener-nexus-open
-exec /example/listener/bin/listener-nexus 'Open.256'
+exec /example/bin/listener /example/place/translator "$1"
 ```
 
-```sh
-#!/bin/sh
-# /example/listener-translator-words
-exec /example/listener/bin/listener-translator /example/words.datom
-```
+The Signal contracts are the Ethos sources of `signal-listener` and `meta-signal-listener`. Another Nexus says its input to `nexus` in Signal, and needs no Translator.
 
-The pair is started in its state directory, where the programs are:
+- `Begin` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and changes nothing.
+- `End` ends the recording at once and answers `Ended.JobId.<job>`, or `Ended.Unchanged` when nothing records.
+- `BeginCustom.Options` begins like `Begin`, with the delivery and the backends it names for this job, and answers `CustomBegun`.
+- `Levels` is a stream of the microphone's level: `Level.Opened.<n>` is the newest (0 before any recording), `Level.Changed.<n>` follows every level interval while a recording runs, and `Level.Lagged.<n>` stands for those a reader fell behind on. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds.
+- `Subscribe` is a stream of the jobs that are kept and not delivered: `Subscribed.Opened` is all of them, `Subscribed.Changed` is what changed, and `Subscribed.Lagged` is all of them again when a reader fell behind by more than the `PublicationCapacity`. On `translator-meta` it is the same for the settings.
 
-```sh
-cd /home/user/.local/state/nexus/main
-rm -f tuning
-listener-pair '{ main /run/user/1000/nexus/main /home/user/.local/state/nexus/main }' \
-  /example/listener-nexus-open /example/listener-translator-words \
-  70000 8388608 25 1048576 64
-```
+A streaming backend hears the recording while it is made; a file backend waits for it to end.
 
-Four sockets are made in the runtime directory: `listener.sock` and `listener-meta.sock` are the Nexus's; `listener-translator.sock` and `listener-meta-translator.sock` are the Translator's. The Nexus sends its emissions to `listener-translator.sock`, where the clients' ordinary text is also served. There is no emission socket of its own.
+The store is a Matrix (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 7 (schema `listener-state-v7`). A record of format 6, which Listener 1.8 and 1.9 wrote, is upgraded when it is opened; UPGRADES.md says what of it goes. An older store is opened once by Listener 1.9 first. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently.
 
 ## The programs
 
-Which program the Translator calls is no setting of the Nexus and is in no emission. The programs are the Translator's own, in the directory it runs in: `programs.signal`, made once from `programs.datom` before the first start by `listener-compile`, and set whole on the socket `tuning` while it runs. There are four, each with the words it always takes, and each `None` when there is none: Paste, Copy, Notify and Key.
+Which program the Translator calls is no setting of the Nexus and is in no emission. The programs are the Translator's own. They are set whole on the socket `tuning` while it runs, `listener tuning "$(cat programs.datom)"`, and it keeps them in `programs.signal`. There are four, each with the words it always takes, and each `None` when there is none: Paste, Copy, Notify and Key.
 
 ```datom
 { Some.{ /example/listener-paste [ --mode paste --injector dotool --chord ctrl+v --settle 200 ] }
@@ -65,15 +92,7 @@ Which program the Translator calls is no setting of the Nexus and is in no emiss
   Some.{ /example/gopass [ show -o ] } }
 ```
 
-A program that needs a variable is `{ /usr/bin/env [ NAME=value program ] }`. The tuning socket answers with what is now held. They are read at each call, so a change is taken by the next one. The Translator does not start without `programs.signal`, nor beside a `tuning` socket another one left: what starts the pair removes it first.
-
-The clients `listener` and `listener-meta` take exactly one datom and send it to the Translator's ordinary or meta socket. They print each answer on a line of its own. They find the place in `${XDG_CONFIG_HOME:-$HOME/.config}/nexus/listener.datom`, which holds `{ name }`, and read `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and `HOME` to resolve it. Given no datom or more than one, a client prints a usage line and exits 2; it does not print a schema. A missing, unreadable or invalid configuration file is printed as a datom naming the file, and the exit is 2. A failure the Translator answers, or a broken connection, exits 1. A call the Nexus refuses before its contract is answered as a typed refusal, `ForeignCaller.<user id>` or `Ownerless`, which the Translator hands on as its datom. The Signal contracts are the Ethos sources of `signal-listener`, `meta-signal-listener` and `listener-wire`.
-
-A call carries its caller, the user the Translator saw on its socket. The Nexus answers a call only when its caller is the user the Nexus runs as.
-
-- `listener 'Begin'` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and changes nothing. `listener 'End'` releases the recording job immediately and answers `Ended.JobId.<job>`, the job being heard as before, or answers `Ended.Unchanged` when nothing is recording. `BeginCustom.Options` begins like `Begin`, with the delivery and the backends it names for this job, and answers `CustomBegun`. A streaming backend hears the recording while it is made; a file backend waits for it to end. `listener 'Levels'` opens a stream of the microphone's level: `Level.Opened.<n>` carries the newest level (0 before any recording), `Level.Changed.<n>` follows every level interval while a capture runs, and `Level.Lagged.<n>` replaces the view after a reader fell behind. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds. `listener 'Subscribe'` opens on the retained non-Delivered jobs. `Subscribed.Changed` updates that view; `Subscribed.Lagged` replaces it with a full snapshot. The meta subscription follows the same framing for settings. The one public socket carries both streams.
-
-Memory is the Matrix `<State>/listener.matrix` (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 7 (schema `listener-state-v7`). A record of format 6, which Listener 1.8 and 1.9 wrote, is upgraded on open; UPGRADES.md says what of it goes. An older store is opened once by Listener 1.9 first. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently. Existing stores from the legacy Listener are outside this format.
+A program that needs a variable is `{ /usr/bin/env [ NAME=value program ] }`. The tuning socket answers with what is now held. They are read at each call, so a change is taken by the next one; until they are set, each call ends as `Untuned`.
 
 ## Positional configuration
 
@@ -85,20 +104,20 @@ The initial configuration is the `Configuration` from `listener-library` at the 
   [ fixture ]
   Pasted Copied AsRecorded Forever Forever [ Listener ] 32 SourceName.fixture.monitor 50
   /example/state/audio
-  5 2 5
+  5 2 5 256
   { AudioServerAddress.unix:/example/runtime/pulse.sock Listener 48000 Mono
     3840 15360 8 TwentyMilliseconds Voice Variable 5 Voice Automatic
     Disabled Disabled 0 2 SyncEachPage Interrupt 50 }
 }
 ```
 
-The recording settings above, in order, are Pulse server and application name, sample rate and channels, capture fragment and buffer bytes, pending PCM frames, Opus frame duration, application, bitrate control, complexity, signal, bandwidth, discontinuous transmission, forward error correction, expected loss percentage, packets per page, durability, and gap handling, and the level interval in milliseconds. A level interval that is not positive is refused as an invalid value. The three numbers before them are, in seconds, the `Stall` (how long a recording may stand still before a streaming backend gives it up), the `StartDeadline` (in which the microphone begins) and the `DesktopDeadline`.
+The recording settings above, in order, are Pulse server and application name, sample rate and channels, capture fragment and buffer bytes, pending PCM frames, Opus frame duration, application, bitrate control, complexity, signal, bandwidth, discontinuous transmission, forward error correction, expected loss percentage, packets per page, durability, and gap handling, and the level interval in milliseconds. A level interval that is not positive is refused as an invalid value. The four numbers before them are, in seconds, the `Stall` (how long a recording may stand still before a streaming backend gives it up), the `StartDeadline` (in which the microphone begins) and the `DesktopDeadline`; and the `PublicationCapacity`, how many changes a reader of a stream may fall behind, which is taken at the next start. A relative `AudioDirectory` is taken from the place.
 
 ## The words
 
-Every word a notification shows is in one datom file, which the Translator is started with; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/ethos/words.ethos` its type. It holds for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed and a recording that was interrupted each have one sentence for each cause. What happened is a row of names, as `KeyUnsupplied.FailedTool`, and is told by the first of them that has a sentence. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
+Every word a notification shows is in one datom file, `words.datom` in the place; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/ethos/words.ethos` its type. It holds for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed and a recording that was interrupted each have one sentence for each cause. What happened is a row of names, as `KeyUnsupplied.FailedTool`, and is told by the first of them that has a sentence. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
 
-Set backends and their order separately using `listener-meta 'Configure.Backend.{ ... }'` and `listener-meta 'Configure.Order.[ ... ]'`. Terms use `Configure.Term.<term>` and `Configure.RemoveTerm.<term>` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.SourceName.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
+Set backends and their order separately with `Configure.Backend.{ ... }` and `Configure.Order.[ ... ]` on `translator-meta`. Terms use `Configure.Term.<term>` and `Configure.RemoveTerm.<term>` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.SourceName.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
 
 A setting is read when it is used: a change is taken by the recording that begins next, by the hearing
 that begins next, and by the next text that is handed. A job keeps two of its own, the delivery and the
@@ -128,13 +147,13 @@ A recording that has not ended and does not grow for the `Stall` fails its try w
 
 `Cancel` ends the recording and keeps it; what a streaming service still answers is not used. `Retranscribe.<job>` hears a settled job again from its kept audio, by the `Order` as it is now, and hands the text by the configured `RetranscriptionDelivery`, not by the delivery it was recorded with. It answers when the job settles: `Retranscribed.Handed.{ text Copied }`, or `Retranscribed.Untranscribed.[ { backend Failure.… } ]` with each backend's failure, `Failure.NothingHeard` when a backend answered with no words.
 
-A desktop call ends by its deadline. `DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a program that has not ended is killed, with everything it started (it runs in a process group of its own), `Stopped.TimedOut`; so is one that writes more than 8 MiB, `Stopped.OutputTooLarge`. A text that was not pasted is said and kept; it is not copied in its place, and not pasted again: `Recall` does either. What a program leaves running when it ends, as `wl-copy` does, is left running.
+A desktop call ends by its deadline. `DesktopDeadline` is carried in each paste, copy and notification the Nexus sends, and the Translator bounds the call by it: a program that has not ended is killed, with everything it started (it runs in a process group of its own), `Stopped.TimedOut`; so is one that writes more than 7 MiB, `Stopped.OutputTooLarge`. A text that was not pasted is said and kept; it is not copied in its place, and not pasted again: `Recall` does either. What a program leaves running when it ends, as `wl-copy` does, is left running.
 
 For the service's expected session and event fields see the [OpenAI Realtime transcription guide](https://developers.openai.com/api/docs/guides/realtime-transcription).
 
 ## Recovery
 
-Open repairs the tail of an interrupted Ogg recording through the last complete sound page and re-hears retained Recording and Transcribing jobs. Unfinished attempts may recur. A persisted outstanding delivery claim is atomically settled as Kept on open: the desktop effect may already have happened. It is never replayed automatically; Recall is explicit. No job left unfinished at a stop is pasted at a start: its text is handed by the configured `RetranscriptionDelivery`. A store that cannot be written ends the Nexus with the storage's own error. When several jobs are already Waiting behind an occupied claim, they drain in recording order even under AsReady; AsReady can claim an idle handoff without waiting for an earlier transcription.
+At its start the Nexus repairs the tail of an interrupted Ogg recording through the last complete sound page and re-hears retained Recording and Transcribing jobs. Unfinished attempts may recur. A persisted outstanding delivery claim is settled as Kept then: the desktop effect may already have happened. It is never replayed automatically; Recall is explicit. No job left unfinished at a stop is pasted at a start: its text is handed by the configured `RetranscriptionDelivery`. A store that cannot be written ends the Nexus with the storage's own error. When several jobs are already Waiting behind an occupied claim, they drain in recording order even under AsReady; AsReady can claim an idle handoff without waiting for an earlier transcription.
 
 ## Desktop paste under Niri
 

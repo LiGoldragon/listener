@@ -1,7 +1,7 @@
 Emission
 [ :listener_library:[ AudioLocation Backend Term Text Failure Try Stall DesktopDeadline
     PasteCallEnd CopyCallEnd NotPasted NotCopied FailedTool ]
-  :calls:[ Unstarted Stopped ProcessSignal ] ]
+  :translator_contract:[ Unstarted Stopped ProcessSignal ] ]
 [ Hear.{ AudioLocation Sound Backend ⟦Term⟧ }
   Paste.PasteCall Copy.CopyCall Notify.NotifyCall ]
 [ Hearing.[ Text Failure ]

@@ -1,5 +1,5 @@
-//! The words he reads. The translator is started with the file that holds them;
-//! a notice finds there its title and its whole sentence, by what happened.
+//! The words he reads. They are in the file `words.datom` of the place; a
+//! notice finds there its title and its whole sentence, by what happened.
 #[rustfmt::skip]
 #[path = "generated/words.rs"]
 mod generated;
@@ -7,13 +7,15 @@ use crate::Notice;
 use datom_codec::{Datomizable, Form, FormVariant};
 pub use generated::Words;
 use generated::{Cause, Said, Sentence, Title, Told};
+use std::{fs, io};
+use translator::Worded;
 
 impl Words {
-    /// Read from the file the translator's one argument names, and again for
-    /// every notice, so they change while the Listener runs.
-    pub fn of_process() -> Result<Self, Box<dyn std::error::Error>> {
-        let file = std::env::args_os().nth(1).unwrap_or_default();
-        listener_place::read_datom(std::fs::read_to_string(file)?)
+    /// As the file stands now: read for every notice, so they change while the
+    /// Listener runs.
+    pub fn of_place() -> io::Result<Self> {
+        Self::read(&fs::read_to_string("words.datom")?)
+            .map_err(|error| io::Error::other(error.word()))
     }
 
     /// The title and the whole sentence for what happened.
@@ -94,16 +96,15 @@ impl Said {
 mod tests {
     use super::*;
     use crate::InterruptionCause;
-    use calls::{ExitCode, ProcessSignal, StandardError, Stopped, Unstarted};
     use listener_library::{
         BackendName, CopyCallEnd, CopyExit, Detail, FailedTool, Failing, Failure, KeyUnsupplied,
         NotCopied, NotPasted, PasteCallEnd, PasteExit, Try,
     };
     use nexus::{Rejection, Unobserved};
+    use translator_contract::{ExitCode, ProcessSignal, StandardError, Stopped, Unstarted};
 
     fn said(notice: &Notice) -> (String, String) {
-        let words = include_str!("../words.datom").to_owned();
-        let said = listener_place::read_datom::<Words>(words)
+        let said = Words::read(include_str!("../words.datom"))
             .expect("the words he is shown")
             .said(notice);
         (said.title.0, said.sentence.0)

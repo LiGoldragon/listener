@@ -1,9 +1,9 @@
 //! How each emission is made, and its outcome.
 use crate::{Emission, Hearing_Data, Outcome};
-use calls::ProcessCallable;
 use listener_library::{Detail, Failure, Seconds};
 use nexus::Unobserved;
 use std::{future::Future, time::Duration};
+use translator_contract::ProcessCallable;
 
 /// The time some seconds are; the settings are checked before the Nexus keeps
 /// them.
