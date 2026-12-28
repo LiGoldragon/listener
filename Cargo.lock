@@ -384,7 +384,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "5.0.1"
+version = "5.0.2"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "5.0.1"
+version = "5.0.2"
 dependencies = [
  "ethos-zero",
  "listener-library",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus"
-version = "5.0.1"
+version = "5.0.2"
 dependencies = [
  "futures-util",
  "listener-emission",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "5.0.1"
+version = "5.0.2"
 dependencies = [
  "cc",
  "datom-codec",
@@ -470,13 +470,14 @@ dependencies = [
 
 [[package]]
 name = "listener-translator"
-version = "5.0.1"
+version = "5.0.2"
 dependencies = [
  "listener-emission",
  "listener-library",
  "listener-memory",
  "meta-signal-listener",
  "nexus",
+ "rustix",
  "signal",
  "signal-listener",
  "translator",

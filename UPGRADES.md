@@ -1,5 +1,14 @@
 # Upgrades
 
+## 5.0.2 — A stream is let go with its client
+
+- **A stream whose client has gone is let go at once,** by the event of its closing. Until now both programs held
+  it until there was a next change to write, two threads and three sockets for each: a bar drawn anew while nothing was
+  dictated left its two behind, and with some 500 left behind the Listener answered nobody.
+- **A client that has gone is not a line on standard error,** `Broken pipe` or `Connection reset by peer`.
+
+No contract, setting, stored format or word changes. To upgrade: stop the two programs, and start the new ones.
+
 ## 5.0.1 — A page cut in two
 
 - **A recording whose last page is cut in two is heard to that page** by the live service: after a full disk, a kill or

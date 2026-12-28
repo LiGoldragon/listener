@@ -3,10 +3,11 @@
 use listener_emission::{Emission, Programs, Words};
 use meta_signal_listener as meta;
 use nexus::Unobserved;
+use rustix::event::{PollFd, PollFlags, poll};
 use signal::{Restorable, Signal, Signalizable};
 use signal_listener as ordinary;
 use std::{
-    io::{self, Read, Write},
+    io::{self, ErrorKind, Read, Write},
     os::unix::net::UnixStream,
 };
 use translator::{Translating, Worded};
@@ -26,6 +27,35 @@ impl Continuing for ordinary::Output {
 impl Continuing for meta::Output {
     fn goes_on(&self) -> bool {
         matches!(self, Self::Subscribed(_))
+    }
+}
+
+/// Waits until the Nexus has more to say, or the client has gone.
+trait Waiting {
+    fn stays_until(&self, nexus: &UnixStream) -> io::Result<bool>;
+}
+impl Waiting for UnixStream {
+    /// A client that has only said all it had to say is still there: a hang-up is both ways.
+    fn stays_until(&self, nexus: &UnixStream) -> io::Result<bool> {
+        let mut ends = [
+            PollFd::new(self, PollFlags::empty()),
+            PollFd::new(nexus, PollFlags::IN),
+        ];
+        poll(&mut ends, None)?;
+        Ok(ends[0].revents().is_empty())
+    }
+}
+
+/// A client that has gone is not a failure.
+trait Leaving {
+    fn or_gone(self) -> Self;
+}
+impl Leaving for io::Result<()> {
+    fn or_gone(self) -> Self {
+        self.or_else(|error| match error.kind() {
+            ErrorKind::BrokenPipe | ErrorKind::ConnectionReset => Ok(()),
+            _ => Err(error),
+        })
     }
 }
 
@@ -64,6 +94,9 @@ impl Carrying for UnixStream {
                 break;
             }
             self.write_all(b"\n")?;
+            if !self.stays_until(&nexus)? {
+                break;
+            }
             answer = nexus.hear();
         }
         Ok(())
@@ -73,12 +106,17 @@ impl Carrying for UnixStream {
 /// It does not start without its words.
 fn main() -> io::Result<()> {
     Words::of_place()?;
-    TUNING.serve(|stream| stream.tune::<Programs>())?;
-    TRANSLATOR_META.serve(|stream| stream.carry_all::<meta::Input, meta::Output>(&NEXUS_META))?;
+    TUNING.serve(|stream| stream.tune::<Programs>().or_gone())?;
+    TRANSLATOR_META.serve(|stream| {
+        let carried = stream.carry_all::<meta::Input, meta::Output>(&NEXUS_META);
+        carried.or_gone()
+    })?;
     TRANSLATOR
         .serve(|stream| match stream.brings_signal()? {
             true => stream.emit::<Emission>(),
-            false => stream.carry_all::<ordinary::Input, ordinary::Output>(&NEXUS),
+            false => stream
+                .carry_all::<ordinary::Input, ordinary::Output>(&NEXUS)
+                .or_gone(),
         })?
         .join()
         .map_err(|_| io::Error::other("translator"))

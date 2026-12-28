@@ -16,6 +16,7 @@ listener-library = { workspace = true, features = ["datom"] }
 listener-memory = { path = "../listener-memory" }
 meta-signal-listener = { workspace = true, features = ["datom"] }
 nexus = { workspace = true, features = ["datom"] }
+rustix.workspace = true
 signal = { workspace = true, features = ["datom"] }
 signal-listener = { workspace = true, features = ["datom"] }
 translator.workspace = true

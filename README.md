@@ -1,4 +1,4 @@
-# Listener 5.0.1
+# Listener 5.0.2
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
@@ -64,7 +64,7 @@ A program that cannot start says why on standard error and exits 1.
 
 ## What is said to it
 
-`listener <socket> <datom>` writes one datom to a socket of the place and prints the answer; it is `say` of the translator's repository, and any program that writes to a socket does the same. A stream, `Subscribe` or `Levels`, is answered with a datom on a line each. It exits 1 when no answer came. What the Translator cannot read is answered with why; what the Nexus did not take, `Unsubmitted`; what it took and did not answer, `Unanswered`. The meta contract is on `translator-meta`: `listener translator-meta Configuration`. For a key of the desktop, a wrapper names the place:
+`listener <socket> <datom>` writes one datom to a socket of the place and prints the answer; it is `say` of the translator's repository, and any program that writes to a socket does the same. A stream, `Subscribe` or `Levels`, is answered with a datom on a line each. It is let go when its client goes. It exits 1 when no answer came. What the Translator cannot read is answered with why; what the Nexus did not take, `Unsubmitted`; what it took and did not answer, `Unanswered`. The meta contract is on `translator-meta`: `listener translator-meta Configuration`. For a key of the desktop, a wrapper names the place:
 
 ```sh
 #!/bin/sh
