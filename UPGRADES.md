@@ -1,5 +1,22 @@
 # Upgrades
 
+## 5.0.3 — Listener declarations on Logos
+
+The build uses Logos Zero 55.0.0 and Listener’s declaration files use `.logos`.
+The matched set is listener-library 0.13.1 with signal-listener and meta-signal-listener 6.1.0.
+No Listener public Rust names, contract wire formats, settings or stored format change from 5.0.2.
+
+- **Before upgrading a store older than format 6:** Listener 1.9.0 must open it once before 5.x can open it.
+  Stop 1.9.0 and keep a copy of that store before 5.x upgrades it; the copy is needed to go back.
+- **Quiet recordings are uploaded to the live service.** The `Quiet` threshold was removed with
+  `Segmenting` in 2.0.0. With the former setting of −50 dBFS, 1.9.0 did not upload a recording that
+  never exceeded that level. 5.x sends the recorded sound even when it stays below that level.
+  This is separate from sending one uncut recording and no longer adding silence to short recordings.
+  In the audit, the stand-in service returned text even for empty audio; the real service's response was not tested.
+- **Publication capacity:** `PublicationCapacity` stays removed. The hardcoded capacity of 256 remains open for design.
+- **Translator pin:** Listener uses translator revision `1bfe083` from branch `night/translator-chosen`.
+  That branch must not be removed.
+
 ## 5.0.2 — A stream is let go with its client
 
 - **A stream whose client has gone is let go at once,** by the event of its closing. Until now both programs held

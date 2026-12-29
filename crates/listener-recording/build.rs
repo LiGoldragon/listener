@@ -1,4 +1,4 @@
-use ethos_zero::{Actualizing, File, Generating, Potential};
+use logos_zero::{Actualizing, File, Generating, Potential};
 fn main() {
     let mut native = cc::Build::new();
     native.file("native/recording.c");
@@ -15,13 +15,13 @@ fn main() {
     for dependency in ["libpulse", "opus", "ogg"] {
         pkg_config::probe_library(dependency).expect("native recording dependency");
     }
-    println!("cargo:rerun-if-changed=ethos/recording.ethos");
+    println!("cargo:rerun-if-changed=logos/recording.logos");
     println!("cargo:rerun-if-changed=src/generated.rs");
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest"));
-    let source = std::fs::read_to_string(root.join("ethos/recording.ethos")).expect("source");
+    let source = std::fs::read_to_string(root.join("logos/recording.logos")).expect("source");
     let file = Potential::<File>::from(source)
         .actualize()
-        .expect("checked Ethos");
+        .expect("checked Logos");
     let generated = file.generate().expect("generated contract");
     assert_eq!(
         generated.rust,

@@ -21,7 +21,7 @@ rkyv = { version = "0.8", default-features = false, features = ["std", "bytechec
 tempfile = "3"
 
 [build-dependencies]
-ethos-zero.workspace = true
+logos-zero.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

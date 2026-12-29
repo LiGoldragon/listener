@@ -3,21 +3,30 @@
   inputs.base.url = "github:LiGoldragon/build-base";
   outputs = { self, base }:
     let
+      checkedMembers = check: {
+        listener-emission = check "listener-emission" [ "datom" "emitting" ];
+        listener-recording = check "listener-recording" [ "datom" ];
+        listener-memory = check "listener-memory" [ ];
+      };
       arguments = {
         cargoNix = ./Cargo.nix;
-        memberChecks = { check, ... }: {
-          listener-emission = check "listener-emission" [ "datom" "emitting" ];
-          listener-recording = check "listener-recording" [ "datom" ];
-          listener-memory = check "listener-memory" [ ];
-        };
-        extraChecks = { pkgs, toolchain, ... }: {
-          fmt = pkgs.runCommand "listener-format" { nativeBuildInputs = [ toolchain ]; } ''
-            find ${./crates} -type f -name '*.rs' ! -name generated.rs ! -path '*/generated/*' \
-              -print0 | xargs -0 rustfmt --edition 2024 --check
-            touch "$out"
-          '';
-          listener-paste = pkgs.callPackage ./paste/listener-paste.nix { };
-        };
+        memberChecks = { check, ... }: checkedMembers check;
+        extraChecks =
+          { check, pkgs, toolchain, ... }:
+          let
+            members = checkedMembers check;
+          in
+          {
+            listener-emission-generated = members.listener-emission;
+            listener-recording-generated = members.listener-recording;
+            listener-memory-generated = members.listener-memory;
+            fmt = pkgs.runCommand "listener-format" { nativeBuildInputs = [ toolchain ]; } ''
+              find ${./crates} -type f -name '*.rs' ! -name generated.rs ! -path '*/generated/*' \
+                -print0 | xargs -0 rustfmt --edition 2024 --check
+              touch "$out"
+            '';
+            listener-paste = pkgs.callPackage ./paste/listener-paste.nix { };
+          };
       };
       workspace = base.lib.workspaceOutputs arguments;
 

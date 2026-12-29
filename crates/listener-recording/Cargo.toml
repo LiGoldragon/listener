@@ -24,7 +24,7 @@ datom-codec = { workspace = true, optional = true }
 [build-dependencies]
 cc = "=1.4.6"
 pkg-config = "0.3"
-ethos-zero.workspace = true
+logos-zero.workspace = true
 
 [lints.rust]
 unsafe_code = "deny"

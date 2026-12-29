@@ -36,7 +36,7 @@ translator-contract.workspace = true
 ureq = { version = "=3.5.1", default-features = false, features = ["rustls"], optional = true }
 
 [build-dependencies]
-ethos-zero.workspace = true
+logos-zero.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

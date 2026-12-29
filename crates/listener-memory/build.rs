@@ -1,4 +1,4 @@
-use ethos_zero::{Actualizing, Assembling, File, Module, Nexus, Potential};
+use logos_zero::{Actualizing, Assembling, File, Module, Nexus, Potential};
 
 fn main() {
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest"));
@@ -6,12 +6,12 @@ fn main() {
         .into_iter()
         .map(|stem| {
             let source =
-                std::fs::read_to_string(root.join(format!("ethos/{stem}.ethos"))).expect("source");
+                std::fs::read_to_string(root.join(format!("logos/{stem}.logos"))).expect("source");
             Module {
                 stem: stem.to_owned(),
                 file: Potential::<File>::from(source)
                     .actualize()
-                    .expect("checked Ethos"),
+                    .expect("checked Logos"),
             }
         })
         .collect();
