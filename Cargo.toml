@@ -6,7 +6,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "5.0.3"
+version = "5.0.4"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -14,13 +14,13 @@ repository = "https://github.com/LiGoldragon/listener"
 publish = false
 
 [workspace.dependencies]
-listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "8c88c2220503027682c6ac2fb6e56972d2996966", default-features = false }
-signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "053c57cf08120959d7fd2bd832bd2b34be82e2d0", default-features = false }
-meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "ec0c2efa7307d8e3ce2691350c136b02f0abfedc", default-features = false }
+listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "ffb31e11fe071f03555d10821dbbd9e9ab3aab55", default-features = false }
+signal-listener = { git = "https://github.com/LiGoldragon/signal-listener", rev = "e96eef9d7e5eaf00c52d63dfba7c7c84b2c2ea4a", default-features = false }
+meta-signal-listener = { git = "https://github.com/LiGoldragon/meta-signal-listener", rev = "4b71bddbd9c8de1d45b2d591b7abfdcdffd2370a", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84992d21f12369a21605502f339", default-features = false }
-nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "ee666a19cf9897391101625e2974cb51cc4938f5", default-features = false }
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "1bfe083475c6c92c4f0f14b48609e10f3b582722" }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "1bfe083475c6c92c4f0f14b48609e10f3b582722" }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "268ca5fff1772e24c367be65074f848d4f9c5206", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }
+translator = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }
 matrix-engine = { git = "https://github.com/LiGoldragon/matrix-engine", rev = "5cae50a1ac58df32f19d6a9c846735ddef72321a" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "ad0264ba8929758e43fd0be1cf2d79a893326d4a" }
 logos-zero = { git = "https://github.com/LiGoldragon/logos-zero", rev = "750804a0b434367d558c5fd5ab0a198effc6ccd2" }
