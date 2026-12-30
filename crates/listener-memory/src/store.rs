@@ -1,18 +1,25 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
-    ValidatingConfiguration, ViewingJob, operations, state, state_v7,
+    ValidatingConfiguration, ViewingJob, operations, state, state_v7, state_v8,
 };
 use listener_library::Configuration;
 use matrix_engine::{
     Engine, EngineOpen, EngineRecord, FamilyName, MatrixDefinition, MatrixUpgrades as _,
     MatrixVersion, QueryPlan, RecordKey, SchemaHash, SchemaVersion, TableDescriptor, TableName,
-    TableReference, UpgradeOutcome,
+    TableReference, TableRegistration, UpgradeOutcome,
 };
+use redb::{ReadOnlyDatabase, ReadableDatabase};
 use signal_listener::JobChange;
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 mod previous;
+mod v5;
 mod v7;
+mod v8;
 
 fn no_continuity_limits() -> meta_signal_listener::Continuity {
     use meta_signal_listener::{Continuity, LongNotice, PieceLimit, SessionLength};
@@ -42,11 +49,11 @@ impl EngineRecord for state::Record {
 /// The record since 2.0.0: a job is what is kept of it, and no setting.
 impl MatrixDefinition for state::Record {
     fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(8)
+        MatrixVersion::new(9)
     }
 
     fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v8")
+        SchemaHash::for_label("listener-state-v9")
     }
 }
 
@@ -57,8 +64,10 @@ fn descriptor() -> TableDescriptor<state::Record> {
         FamilyName::new(STATE_FAMILY),
         state::Record::schema_hash(),
     )
+    .with_predecessor::<v5::Record>()
     .with_predecessor::<previous::Record>()
     .with_predecessor::<state_v7::Record>()
+    .with_predecessor::<state_v8::Record>()
 }
 
 /// The path of the Matrix file. A record of the format before this one is
@@ -73,28 +82,123 @@ pub struct Memory {
     table: TableReference<state::Record>,
 }
 
-trait Opening: Sized {
-    fn at(path: &Path) -> Result<Self, Error>;
+// The pinned Matrix kernel takes a write transaction even on an ordinary
+// open. Read the pinned engine's catalog and state without opening it for
+// writing, so a missing, unknown or unreadable record is refused unchanged.
+const CATALOG: matrix::Table<&'static str, TableRegistration> =
+    matrix::Table::new("__memory_engine_catalog");
+
+fn kernel_error(error: impl Into<matrix::Error>) -> Error {
+    Error::Storage(error.into().into())
 }
 
-impl Opening for Memory {
-    fn at(path: &Path) -> Result<Self, Error> {
+fn readable_schema(path: &Path) -> Result<SchemaHash, Error> {
+    match ReadOnlyDatabase::open(path) {
+        Ok(store) => read_state(&store),
+        Err(redb::DatabaseError::RepairAborted) => {
+            // An unclean shutdown can leave a recoverable store needing the
+            // kernel’s allocator replay. Try that only on a private copy.
+            // Never let a failing probe write into the original.
+            let temporary = tempfile::tempdir()?;
+            let copy = temporary
+                .path()
+                .join(path.file_name().ok_or(Error::UnrecognizedStore)?);
+            fs::copy(path, &copy)?;
+            drop(Engine::open(EngineOpen::new(&copy, SCHEMA_VERSION))?);
+            read_state(&ReadOnlyDatabase::open(&copy).map_err(kernel_error)?)
+        }
+        Err(error) => Err(kernel_error(error)),
+    }
+}
+
+fn read_state(store: &ReadOnlyDatabase) -> Result<SchemaHash, Error> {
+    let transaction = store.begin_read().map_err(kernel_error)?;
+    let header = matrix::Table::<&str, matrix::DatabaseHeader>::new("__memory_headers")
+        .get(&transaction, "database")
+        .map_err(kernel_error)?;
+    let meta = transaction
+        .open_table(redb::TableDefinition::<&str, u64>::new("__memory_meta"))
+        .map_err(kernel_error)?;
+    let schema_version = meta
+        .get("schema_version")
+        .map_err(kernel_error)?
+        .map(|value| value.value());
+    if header != Some(matrix::DatabaseHeader::current())
+        || schema_version != Some(u64::from(SCHEMA_VERSION.value()))
+    {
+        return Err(Error::UnrecognizedStore);
+    }
+    let registration = CATALOG
+        .get(&transaction, STATE_TABLE.as_str())
+        .map_err(kernel_error)?
+        .ok_or(Error::UnrecognizedStore)?;
+    let identity = registration.identity();
+    if identity.family().as_str() != STATE_FAMILY {
+        return Err(Error::UnrecognizedStore);
+    }
+    let schema = identity.schema_hash();
+    macro_rules! matches_row {
+        ($record:ty) => {{
+            let table = TableReference::<$record>::new(STATE_TABLE).matrix_table();
+            let rows = table.iter(&transaction).map_err(kernel_error)?;
+            matches!(rows.as_slice(), [(key, _)] if key == STATE_KEY)
+        }};
+    }
+    let present = if schema == v5::Record::schema_hash() {
+        matches_row!(v5::Record)
+    } else if schema == previous::Record::schema_hash() {
+        matches_row!(previous::Record)
+    } else if schema == state_v7::Record::schema_hash() {
+        matches_row!(state_v7::Record)
+    } else if schema == state_v8::Record::schema_hash() {
+        matches_row!(state_v8::Record)
+    } else if schema == state::Record::schema_hash() {
+        matches_row!(state::Record)
+    } else {
+        return Err(Error::UnrecognizedStore);
+    };
+    if !present {
+        return Err(Error::MissingRecord);
+    }
+    Ok(schema)
+}
+
+impl Memory {
+    fn existing(path: &Path) -> Result<Self, Error> {
+        // Do not register a family on an existing path until its own catalog
+        // and state row have been read. Absence is for explicit create alone.
+        let metadata = match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Err(Error::MissingStore),
+            entry => entry?,
+        };
+        if !metadata.is_file() || metadata.len() == 0 {
+            return Err(Error::UnrecognizedStore);
+        }
+        let schema = readable_schema(path)?;
         let mut engine =
             Engine::open(EngineOpen::new(path, SCHEMA_VERSION).with_family(&descriptor()))?;
-        let is_v6 = engine.list_tables().iter().any(|table| {
-            table.table_name() == STATE_TABLE.as_str()
-                && table.identity().schema_hash() == previous::Record::schema_hash()
-        });
-        let upgrade = if is_v6 {
-            engine.upgrade_table::<previous::Record, _>(descriptor())
+        macro_rules! upgrade {
+            ($record:ty) => {{
+                match engine.upgrade_table::<$record, _>(descriptor()) {
+                    UpgradeOutcome::Upgraded(receipt) => receipt.table(),
+                    UpgradeOutcome::AlreadyCurrent(table) => table,
+                    UpgradeOutcome::Refused(refusal) => match *refusal.reason() {},
+                    UpgradeOutcome::Failed(failure) => return Err(Error::UpgradeFailed(failure)),
+                }
+            }};
+        }
+        let table = if schema == v5::Record::schema_hash() {
+            upgrade!(v5::Record)
+        } else if schema == previous::Record::schema_hash() {
+            upgrade!(previous::Record)
+        } else if schema == state_v7::Record::schema_hash() {
+            upgrade!(state_v7::Record)
+        } else if schema == state_v8::Record::schema_hash() {
+            upgrade!(state_v8::Record)
+        } else if schema == state::Record::schema_hash() {
+            TableReference::new(STATE_TABLE)
         } else {
-            engine.upgrade_table::<state_v7::Record, _>(descriptor())
-        };
-        let table = match upgrade {
-            UpgradeOutcome::Upgraded(receipt) => receipt.table(),
-            UpgradeOutcome::AlreadyCurrent(table) => table,
-            UpgradeOutcome::Refused(refusal) => match *refusal.reason() {},
-            UpgradeOutcome::Failed(failure) => return Err(Error::UpgradeFailed(failure)),
+            return Err(Error::UnrecognizedStore);
         };
         Ok(Self { engine, table })
     }
@@ -103,15 +207,21 @@ impl Opening for Memory {
 impl CreatingMemory for MemoryDefinition {
     fn create(self, configuration: Configuration) -> Result<Memory, Error> {
         configuration.validate()?;
-        if self.path.exists() {
-            return Err(Error::StoreAlreadyExists);
+        match fs::symlink_metadata(&self.path) {
+            Ok(_) => return Err(Error::StoreAlreadyExists),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
-        let memory = Memory::at(&self.path)?;
+        let mut engine =
+            Engine::open(EngineOpen::new(&self.path, SCHEMA_VERSION).with_family(&descriptor()))?;
+        let table = engine.register_table(descriptor())?;
+        let memory = Memory { engine, table };
         let record = state::Record {
             job_vector: Vec::new(),
             configuration,
             delivery_claim: state::DeliveryClaim(None),
             continuity: no_continuity_limits(),
+            repeat_limit_option: None,
         };
         let commit = memory.engine.begin_atomic_commit();
         memory
@@ -123,11 +233,7 @@ impl CreatingMemory for MemoryDefinition {
 
 impl OpeningMemory for MemoryDefinition {
     fn open(self) -> Result<Memory, Error> {
-        // The engine makes a store that is missing.
-        if !self.path.exists() {
-            return Err(Error::MissingStore);
-        }
-        Memory::at(&self.path)
+        Memory::existing(&self.path)
     }
 }
 

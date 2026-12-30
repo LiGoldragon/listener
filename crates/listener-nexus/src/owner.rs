@@ -38,10 +38,10 @@ use tokio::{
 pub enum Event {
     Ordinary(ordinary::Input, oneshot::Sender<ordinary::Answer>),
     Meta(meta::Input, oneshot::Sender<meta::Answer>),
-    Heard(JobId, Hearing),
+    Heard(JobId, Hearing, Vec<ordinary::QualityWarning>),
     BackendFailed(JobId, Try),
     RecordingLong(JobId, Seconds),
-    Handed(JobId, ordinary::Handed),
+    Handed(JobId, ordinary::Handed, Vec<ordinary::QualityWarning>),
     Started(
         JobId,
         oneshot::Sender<ordinary::Answer>,
@@ -224,7 +224,7 @@ impl Running for Owner {
                         );
                     }
                 }
-                Event::Heard(job_id, hearing) => {
+                Event::Heard(job_id, hearing, warnings) => {
                     let exhausted = match &hearing {
                         Hearing::Exhausted(tries) => Some(tries.clone()),
                         Hearing::Transcript(_) => {
@@ -239,17 +239,37 @@ impl Running for Owner {
                     self.next(memory::Input::Record(memory::Record_Data {
                         job_id: job_id.clone(),
                         hearing,
+                        quality_warning_vector: warnings.clone(),
                     }));
                     if let Some(tries) = exhausted {
-                        self.retranscribed(
-                            &job_id,
-                            ordinary::Retranscription::Untranscribed(tries),
-                        );
+                        let reply = if warnings.is_empty() {
+                            ordinary::Retranscription::Untranscribed(tries)
+                        } else {
+                            for warning in &warnings {
+                                self.effects.notify(
+                                    Notice::QualityWarning(warning.clone()),
+                                    self.journal.settings().desktop_deadline,
+                                );
+                            }
+                            ordinary::Retranscription::Suspect(ordinary::Suspect_Data {
+                                handed_option: None,
+                                quality_warning_vector: warnings,
+                            })
+                        };
+                        self.retranscribed(&job_id, reply);
                     }
                 }
-                Event::Handed(job_id, handed) => {
+                Event::Handed(job_id, handed, warnings) => {
                     self.next(memory::Input::Finish(job_id.clone()));
-                    self.retranscribed(&job_id, ordinary::Retranscription::Handed(handed));
+                    let reply = if warnings.is_empty() {
+                        ordinary::Retranscription::Handed(handed)
+                    } else {
+                        ordinary::Retranscription::Suspect(ordinary::Suspect_Data {
+                            handed_option: Some(handed),
+                            quality_warning_vector: warnings,
+                        })
+                    };
+                    self.retranscribed(&job_id, reply);
                 }
                 Event::Started(id, answer, started) => match started {
                     Err(refusal) => {
@@ -369,6 +389,7 @@ impl Dispatching for Owner {
             configuration,
             end,
             continuity: record.continuity,
+            repeat_limit: record.repeat_limit_option,
             progress_path: self
                 .retranscriptions
                 .get(&id)
@@ -378,25 +399,30 @@ impl Dispatching for Owner {
         let events = self.events.clone();
         Some(
             tokio::spawn(async move {
-                let hearing = effects
+                let (hearing, warnings) = effects
                     .hear(work, |attempt| {
                         let _ = events.send(Event::BackendFailed(id.clone(), attempt));
                     })
                     .await;
-                let _ = events.send(Event::Heard(id, hearing));
+                let _ = events.send(Event::Heard(id, hearing, warnings));
             })
             .abort_handle(),
         )
     }
     fn deliver(&self, next: memory::Next) {
         if let memory::Next::Ready(ready) = next {
+            let warnings = ready.quality_warning_vector;
+            let ready = ready.ready;
             let effects = self.effects.clone();
             let events = self.events.clone();
             let configuration = self.journal.settings();
             tokio::spawn(async move {
                 let id = ready.job_id.clone();
+                effects
+                    .warn(&warnings, configuration.desktop_deadline)
+                    .await;
                 let handed = effects.hand(ready, configuration).await;
-                let _ = events.send(Event::Handed(id, handed));
+                let _ = events.send(Event::Handed(id, handed, warnings));
             });
         }
     }
@@ -521,6 +547,20 @@ impl Answering for Owner {
                     _ => Output::Refused(Refusal::Unwritable),
                 }
             }
+            Input::ReadRepeatLimit => match self.memory.inspect() {
+                Ok(record) => Output::RepeatLimitRead(record.repeat_limit_option),
+                Err(_) => Output::Refused(Refusal::Unwritable),
+            },
+            Input::SetRepeatLimit(limit) => match self.commit(memory::Input::SetRepeatLimit(limit))
+            {
+                Ok(memory::Output::RepeatLimitSetting(memory::RepeatLimitSetting::Accepted(
+                    limit,
+                ))) => Output::RepeatLimitSet(limit),
+                Ok(memory::Output::RepeatLimitSetting(
+                    memory::RepeatLimitSetting::InvalidValue,
+                )) => Output::Refused(Refusal::InvalidValue),
+                _ => Output::Refused(Refusal::Unwritable),
+            },
             Input::Remember(remember) => {
                 match self.commit(memory::Input::Import(memory::Import_Data {
                     moment: remember.moment,
@@ -567,6 +607,8 @@ impl Answering for Owner {
                     retryability,
                     retry_progress_option,
                     failed_try_vector: job.failed_try_vector,
+                    legacy_try_vector: job.legacy_try_vector,
+                    quality_warning_vector: job.quality_warning_vector,
                 }
             })
             .collect())
@@ -594,9 +636,23 @@ impl Answering for Owner {
         };
         match ready {
             Ok(ready) => {
+                let warnings = self
+                    .memory
+                    .inspect()
+                    .ok()
+                    .and_then(|record| {
+                        record
+                            .job_vector
+                            .into_iter()
+                            .find(|job| job.job_id == ready.job_id)
+                    })
+                    .map_or_else(Vec::new, |job| job.quality_warning_vector);
                 let effects = self.effects.clone();
                 let configuration = self.journal.settings();
                 tokio::spawn(async move {
+                    effects
+                        .warn(&warnings, configuration.desktop_deadline)
+                        .await;
                     let handed = effects.hand(ready, configuration).await;
                     let _ = answer.send(Answer::Once(output(handed)));
                 });

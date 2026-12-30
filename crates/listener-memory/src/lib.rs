@@ -10,6 +10,8 @@ pub mod operations;
 pub mod state;
 #[path = "generated/state_v7.rs"]
 mod state_v7;
+#[path = "generated/state_v8.rs"]
+mod state_v8;
 mod store;
 mod transition;
 
@@ -25,6 +27,7 @@ pub enum Error {
     Storage(matrix_engine::Error),
     File(std::io::Error),
     MissingStore,
+    UnrecognizedStore,
     StoreAlreadyExists,
     Poisoned,
     MissingRecord,

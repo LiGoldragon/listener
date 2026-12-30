@@ -25,6 +25,7 @@ pub struct Record {
     pub configuration: listener_library::Configuration,
     pub delivery_claim: DeliveryClaim,
     pub continuity: meta_signal_listener::Continuity,
+    pub repeat_limit_option: core::option::Option<meta_signal_listener::RepeatLimit>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -51,6 +52,8 @@ pub struct Job {
     pub imported_text: ImportedText,
     pub milliseconds_option: core::option::Option<listener_library::Milliseconds>,
     pub failed_try_vector: alloc::vec::Vec<signal_listener::FailedTry>,
+    pub legacy_try_vector: alloc::vec::Vec<signal_listener::LegacyTry>,
+    pub quality_warning_vector: alloc::vec::Vec<signal_listener::QualityWarning>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

@@ -20,6 +20,7 @@ impl UpgradeFrom<state_v7::Record> for state::Record {
         Decision::Ready(Self {
             configuration: old.configuration,
             delivery_claim: state::DeliveryClaim(old.delivery_claim.0),
+            repeat_limit_option: None,
             continuity: super::no_continuity_limits(),
             job_vector: old
                 .job_vector
@@ -39,6 +40,8 @@ impl UpgradeFrom<state_v7::Record> for state::Record {
                     imported_text: state::ImportedText(job.imported_text.0),
                     milliseconds_option: None,
                     failed_try_vector: Vec::new(),
+                    legacy_try_vector: Vec::new(),
+                    quality_warning_vector: Vec::new(),
                 })
                 .collect(),
         })

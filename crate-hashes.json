@@ -1,6 +1,6 @@
 {
-  "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git?rev=814a8f2607581ae97d70c4c3a5e7a209a14e9957#meta-signal-listener@6.1.2": "1lvrrliq5a41gjla5j3zkbc3wc7fyzb60np0ghr8knx8jbxwp9bf",
-  "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git?rev=77807f0a5f2a6440eaea2c93c671fccd816967e0#signal-listener@6.1.2": "1276jg2pm4nqrq7mk5bjx691zki6kk0pc4a4280hy4k4k2fbrwj5",
+  "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git?rev=b64851853695e37ecda30aca5965ea22282dcabd#meta-signal-listener@6.1.3": "06dnlkh1jx9bhkvbj2q1q2if0pdrm13mamjralxcv9fcnx8iq6a1",
+  "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git?rev=035b9f0a294d8779bda974839bafce90c7146277#signal-listener@6.1.3": "0gcw204bigqmg17bmi3phy1jal6hj1b2zi17lwp9fgarpl5ypsfk",
   "git+https://github.com/LiGoldragon/datom-codec?rev=af2c61709a13ed0d6b1b708ad7ac230918fb415b#0.43.0": "1rr9d2351f8rzmyr93xqygdvx6zy4p6wp50zv389bchw76mrb3bq",
   "git+https://github.com/LiGoldragon/datom-codec?rev=af2c61709a13ed0d6b1b708ad7ac230918fb415b#datom-codec-derive@0.36.0": "1rr9d2351f8rzmyr93xqygdvx6zy4p6wp50zv389bchw76mrb3bq",
   "git+https://github.com/LiGoldragon/listener-library?rev=ffb31e11fe071f03555d10821dbbd9e9ab3aab55#0.13.2": "0vy8yyh6d6szbmcgw43czhpq1ir72kvw4q22rmfy3kw2dlr8yd5m",

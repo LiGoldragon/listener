@@ -191,7 +191,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -369,7 +369,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "5.1.1"
+version = "5.2.0"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -410,13 +410,15 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "5.1.1"
+version = "5.2.0"
 dependencies = [
  "listener-library",
  "logos-zero",
+ "matrix",
  "matrix-engine",
  "meta-signal-listener",
  "nexus",
+ "redb",
  "rkyv",
  "signal",
  "signal-listener",
@@ -425,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus"
-version = "5.1.1"
+version = "5.2.0"
 dependencies = [
  "futures-util",
  "listener-emission",
@@ -442,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "5.1.1"
+version = "5.2.0"
 dependencies = [
  "cc",
  "datom-codec",
@@ -458,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "listener-translator"
-version = "5.1.1"
+version = "5.2.0"
 dependencies = [
  "listener-emission",
  "listener-library",
@@ -523,8 +525,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "meta-signal-listener"
-version = "6.1.2"
-source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git?rev=814a8f2607581ae97d70c4c3a5e7a209a14e9957#814a8f2607581ae97d70c4c3a5e7a209a14e9957"
+version = "6.1.3"
+source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git?rev=b64851853695e37ecda30aca5965ea22282dcabd#b64851853695e37ecda30aca5965ea22282dcabd"
 dependencies = [
  "datom-codec",
  "listener-library",
@@ -725,9 +727,9 @@ dependencies = [
 
 [[package]]
 name = "redb"
-version = "4.3.0"
+version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb338a6c67830a61bed824b78c2bb034ab1ff401a20616bd7957524f4fdc2f22"
+checksum = "8e925444704b5f17d32bf42f5b6e2df050bceebc3dcd6e71cc73dafe8092e839"
 dependencies = [
  "libc",
 ]
@@ -795,7 +797,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -922,8 +924,8 @@ dependencies = [
 
 [[package]]
 name = "signal-listener"
-version = "6.1.2"
-source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git?rev=77807f0a5f2a6440eaea2c93c671fccd816967e0#77807f0a5f2a6440eaea2c93c671fccd816967e0"
+version = "6.1.3"
+source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git?rev=035b9f0a294d8779bda974839bafce90c7146277#035b9f0a294d8779bda974839bafce90c7146277"
 dependencies = [
  "datom-codec",
  "listener-library",
@@ -1001,7 +1003,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

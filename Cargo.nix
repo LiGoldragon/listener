@@ -652,7 +652,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.61.2";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_System_Diagnostics_Debug" ];
           }
@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.1.1";
+        version = "5.2.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1291,7 +1291,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "listener-library/datom" "meta-signal-listener/datom" "translator-contract/datom" ];
+          "datom" = [ "dep:datom-codec" "listener-library/datom" "meta-signal-listener/datom" "signal-listener/datom" "translator-contract/datom" ];
           "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-recording" "dep:ogg" "dep:serde_json" "dep:tokio" "dep:tokio-tungstenite" "dep:translator" "dep:ureq" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
@@ -1371,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.1.1";
+        version = "5.2.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1380,6 +1380,10 @@ rec {
             name = "listener-library";
             packageId = "listener-library";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "matrix";
+            packageId = "matrix";
           }
           {
             name = "matrix-engine";
@@ -1394,6 +1398,10 @@ rec {
             name = "nexus";
             packageId = "nexus";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "redb";
+            packageId = "redb";
           }
           {
             name = "rkyv";
@@ -1411,6 +1419,10 @@ rec {
             packageId = "signal-listener";
             usesDefaultFeatures = false;
           }
+          {
+            name = "tempfile";
+            packageId = "tempfile";
+          }
         ];
         buildDependencies = [
           {
@@ -1418,17 +1430,11 @@ rec {
             packageId = "logos-zero";
           }
         ];
-        devDependencies = [
-          {
-            name = "tempfile";
-            packageId = "tempfile";
-          }
-        ];
 
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.1.1";
+        version = "5.2.0";
         edition = "2024";
         crateBin = [
           {
@@ -1496,7 +1502,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.1.1";
+        version = "5.2.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1560,7 +1566,7 @@ rec {
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.1.1";
+        version = "5.2.0";
         edition = "2024";
         crateBin = [
           {
@@ -1803,13 +1809,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "6.1.2";
+        version = "6.1.3";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git";
-          rev = "814a8f2607581ae97d70c4c3a5e7a209a14e9957";
-          sha256 = "1lvrrliq5a41gjla5j3zkbc3wc7fyzb60np0ghr8knx8jbxwp9bf";
+          rev = "b64851853695e37ecda30aca5965ea22282dcabd";
+          sha256 = "06dnlkh1jx9bhkvbj2q1q2if0pdrm13mamjralxcv9fcnx8iq6a1";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -2384,18 +2390,13 @@ rec {
       };
       "redb" = rec {
         crateName = "redb";
-        version = "4.3.0";
+        version = "4.1.0";
         edition = "2024";
-        sha256 = "08igvi7lyljpg6yic1m207s1zarln0mqrdr4v2z622l3cxn8lczv";
+        sha256 = "0fg8ja0gxnkkriqnxk9xpkpbql7h5mp5nbzl5g9ifpsbf12594lf";
         authors = [
           "Christopher Berner <me@cberner.com>"
         ];
         dependencies = [
-          {
-            name = "libc";
-            packageId = "libc";
-            target = { target, features }: (("linux" == target."os" or null) || ("apple" == target."vendor" or null));
-          }
           {
             name = "libc";
             packageId = "libc";
@@ -2404,13 +2405,9 @@ rec {
         ];
         features = {
           "chrono_v0_4" = [ "dep:chrono_v0_4" ];
-          "default" = [ "std" ];
-          "experimental-multiprocess" = [ "std" "experimental-api-5" ];
-          "experimental_cursor" = [ "experimental-api-5" ];
           "logging" = [ "dep:log" ];
           "uuid" = [ "dep:uuid" ];
         };
-        resolvedDefaultFeatures = [ "default" "std" ];
       };
       "rend" = rec {
         crateName = "rend";
@@ -2693,7 +2690,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.61.2";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Foundation" "Win32_Networking_WinSock" ];
           }
@@ -3129,13 +3126,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "6.1.2";
+        version = "6.1.3";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git";
-          rev = "77807f0a5f2a6440eaea2c93c671fccd816967e0";
-          sha256 = "1276jg2pm4nqrq7mk5bjx691zki6kk0pc4a4280hy4k4k2fbrwj5";
+          rev = "035b9f0a294d8779bda974839bafce90c7146277";
+          sha256 = "0gcw204bigqmg17bmi3phy1jal6hj1b2zi17lwp9fgarpl5ypsfk";
         };
         libName = "signal_listener";
         dependencies = [
@@ -3367,7 +3364,7 @@ rec {
           }
           {
             name = "windows-sys";
-            packageId = "windows-sys 0.52.0";
+            packageId = "windows-sys 0.61.2";
             target = { target, features }: (target."windows" or false);
             features = [ "Win32_Storage_FileSystem" "Win32_Foundation" ];
           }
@@ -4689,7 +4686,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_Threading" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_System" "Win32_System_Threading" "default" ];
       };
       "windows-sys 0.61.2" = rec {
         crateName = "windows-sys";
@@ -4951,7 +4948,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Wdk" "Wdk_Foundation" "Wdk_Storage" "Wdk_Storage_FileSystem" "Wdk_System" "Wdk_System_IO" "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Console" "Win32_System_IO" "Win32_System_Pipes" "Win32_System_SystemServices" "Win32_System_Threading" "Win32_System_WindowsProgramming" "default" ];
+        resolvedDefaultFeatures = [ "Wdk" "Wdk_Foundation" "Wdk_Storage" "Wdk_Storage_FileSystem" "Wdk_System" "Wdk_System_IO" "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_Console" "Win32_System_Diagnostics" "Win32_System_Diagnostics_Debug" "Win32_System_IO" "Win32_System_Pipes" "Win32_System_SystemServices" "Win32_System_Threading" "Win32_System_WindowsProgramming" "default" ];
       };
       "windows-targets" = rec {
         crateName = "windows-targets";

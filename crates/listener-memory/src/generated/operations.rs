@@ -16,6 +16,7 @@ extern crate alloc;
 pub struct Record_Data {
     pub job_id: listener_library::JobId,
     pub hearing: listener_library::Hearing,
+    pub quality_warning_vector: alloc::vec::Vec<signal_listener::QualityWarning>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -75,6 +76,7 @@ pub enum Input {
     RememberFailure(RememberFailure_Data),
     Length(Length_Data),
     SetContinuity(meta_signal_listener::Continuity),
+    SetRepeatLimit(core::option::Option<meta_signal_listener::RepeatLimit>),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -102,6 +104,7 @@ pub enum Output {
     FailureRemembered,
     LengthKept,
     ContinuitySetting(ContinuitySetting),
+    RepeatLimitSetting(RepeatLimitSetting),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -225,8 +228,18 @@ pub enum Requeueing {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct Ready_Data {
+    pub ready: listener_library::Ready,
+    pub quality_warning_vector: alloc::vec::Vec<signal_listener::QualityWarning>,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Next {
-    Ready(listener_library::Ready),
+    Ready(Ready_Data),
     Nothing,
 }
 #[rustfmt::skip]
@@ -272,8 +285,18 @@ pub enum ContinuitySetting {
     InvalidValue,
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum RepeatLimitSetting {
+    Accepted(core::option::Option<meta_signal_listener::RepeatLimit>),
+    InvalidValue,
+}
+#[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-5222147040978386502i64),
+    ::signal::ContractDigest(-1920470469776508957i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

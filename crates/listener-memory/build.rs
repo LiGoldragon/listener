@@ -2,7 +2,7 @@ use logos_zero::{Actualizing, Assembling, File, Module, Nexus, Potential};
 
 fn main() {
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest"));
-    let modules = ["state", "operations", "state_v7"]
+    let modules = ["state", "operations", "state_v7", "state_v8"]
         .into_iter()
         .map(|stem| {
             let source =

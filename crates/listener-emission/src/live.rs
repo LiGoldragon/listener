@@ -1,7 +1,7 @@
 //! One ordered recording across one or several Realtime sessions. Capture
 //! continues into the kept file while a successor opens or a piece settles.
 use crate::{
-    Hear_Data, ProgressPath,
+    Hear_Data, HeardText, ProgressPath,
     emitting::Bounding,
     hearing::{refusal, unconnected},
 };
@@ -9,7 +9,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
 use listener_library::{Detail, Failure, KeyUnsupplied, Milliseconds, Seconds, Streaming, Text};
 use serde_json::{Value, json};
-use signal_listener::{CompletedPieces, RetryPhase, RetryProgress, Transferred};
+use signal_listener::{CompletedPieces, QualityWarning, RetryPhase, RetryProgress, Transferred};
 use std::{future::pending, time::Duration};
 use tokio::{
     net::TcpStream,
@@ -37,6 +37,8 @@ struct Pieces<'hear> {
     session: Session,
     parts: Vec<String>,
     in_piece: usize,
+    piece_has_sound: bool,
+    empty_audible_piece: bool,
     in_session: usize,
     samples_sent: u64,
     rate: u64,
@@ -55,6 +57,7 @@ impl Pieces<'_> {
     async fn send(&mut self, samples: &[i16]) -> Result<(), Failure> {
         self.session.append(samples).await?;
         self.in_piece += samples.len();
+        self.piece_has_sound |= samples.iter().any(|sample| *sample != 0);
         self.in_session += samples.len();
         self.samples_sent += samples.len() as u64;
         let millis = self.samples_sent.saturating_mul(1000) / self.rate;
@@ -70,9 +73,12 @@ impl Pieces<'_> {
         if self.in_piece != 0 {
             self.phase(RetryPhase::WaitingForText);
             let spoken = self.session.transcript().await?;
-            if !spoken.trim().is_empty() {
+            if spoken.trim().is_empty() {
+                self.empty_audible_piece |= self.piece_has_sound;
+            } else {
                 self.parts.push(spoken);
             }
+            self.piece_has_sound = false;
             self.progress.completed_pieces.0 += 1;
             self.in_piece = 0;
         }
@@ -98,7 +104,7 @@ async fn elapsed(deadline: Option<Instant>) {
 }
 
 impl Hear_Data {
-    pub async fn listened(&self, streaming: &Streaming, key: &str) -> Result<Text, Failure> {
+    pub async fn listened(&self, streaming: &Streaming, key: &str) -> Result<HeardText, Failure> {
         let rate = u64::try_from(streaming.sample_rate.0)
             .ok()
             .filter(|rate| *rate > 0)
@@ -117,6 +123,8 @@ impl Hear_Data {
             session: self.connected(streaming, key).await?,
             parts: Vec::new(),
             in_piece: 0,
+            piece_has_sound: false,
+            empty_audible_piece: false,
             in_session: 0,
             samples_sent: 0,
             rate,
@@ -170,7 +178,14 @@ impl Hear_Data {
             }
         }
         pieces.finish_piece().await?;
-        Ok(Text(pieces.parts.join(" ")))
+        Ok(HeardText {
+            text: Text(pieces.parts.join(" ")),
+            quality_warning_vector: pieces
+                .empty_audible_piece
+                .then_some(QualityWarning::EmptyPiece)
+                .into_iter()
+                .collect(),
+        })
     }
 
     async fn connected(&self, streaming: &Streaming, key: &str) -> Result<Session, Failure> {

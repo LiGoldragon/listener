@@ -37,7 +37,7 @@ impl translator_contract::Emittable for Emission {
         Ok(match self {
             Self::Hear(hear) => Outcome::Hearing(
                 hear.hear()
-                    .map_or_else(Hearing_Data::Failure, Hearing_Data::Text),
+                    .map_or_else(Hearing_Data::Failure, Hearing_Data::HeardText),
             ),
             Self::Paste(paste) => Outcome::Pasting(paste.run()),
             Self::Copy(copy) => Outcome::Copying(copy.run()),

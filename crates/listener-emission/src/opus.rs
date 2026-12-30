@@ -101,10 +101,6 @@ impl Decoding {
                 OggReadError::ReadError(error) if error.kind() == ErrorKind::TimedOut => {
                     Failure::StreamStalled
                 }
-                // A page cut in two is the end of what was written.
-                OggReadError::ReadError(error) if error.kind() == ErrorKind::UnexpectedEof => {
-                    return;
-                }
                 _ => Failure::AudioUnreadable,
             }));
         }
@@ -139,7 +135,17 @@ impl Decoding {
         let mut samples = vec![0; LONGEST_PACKET.samples(self.rate)];
         let mut position = 0;
         let mut chunk = Vec::new();
-        while let Some(packet) = self.packets.read_packet()? {
+        loop {
+            let packet = match self.packets.read_packet() {
+                Ok(Some(packet)) => packet,
+                Ok(None) => break,
+                // A partially written next page contributes no packet, but
+                // the decoded tail of the complete pages must still go out.
+                Err(OggReadError::ReadError(error)) if error.kind() == ErrorKind::UnexpectedEof => {
+                    break;
+                }
+                Err(error) => return Err(error),
+            };
             let decoded = decoder.decode(&packet.data, &mut samples)?;
             let end = position + decoded * step;
             let ended = packet.last_in_stream();

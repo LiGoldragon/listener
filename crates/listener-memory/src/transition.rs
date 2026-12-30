@@ -149,7 +149,11 @@ impl KeepingJobs for Record {
         if !claimed || job.state != State::Waiting {
             return Err(Error::WrongState(id.clone()));
         }
-        job.state = State::Delivered;
+        job.state = if job.quality_warning_vector.is_empty() {
+            State::Delivered
+        } else {
+            State::Failed
+        };
         self.delivery_claim.0 = None;
         Ok(())
     }
@@ -159,6 +163,7 @@ impl KeepingJobs for Record {
                 || job.text().is_some()
                 || matches!(job.audio, Audio::Directory(_))
                 || !job.failed_try_vector.is_empty()
+                || !job.legacy_try_vector.is_empty()
         });
     }
 }
@@ -174,7 +179,10 @@ impl Transitioning for Record {
                 && let Some(ready) = job.ready()
             {
                 self.delivery_claim.0 = Some(job.job_id.clone());
-                return Next::Ready(ready);
+                return Next::Ready(Ready_Data {
+                    ready,
+                    quality_warning_vector: job.quality_warning_vector.clone(),
+                });
             }
             // A job handed as soon as it is ready is not waited for either.
             earlier_unsettled |= job.sequence == Sequence::AsRecorded;
@@ -233,6 +241,8 @@ impl Transitioning for Record {
                     imported_text: ImportedText(None),
                     milliseconds_option: None,
                     failed_try_vector: Vec::new(),
+                    legacy_try_vector: Vec::new(),
+                    quality_warning_vector: Vec::new(),
                 });
                 Ok(Output::Admitting(Admitting::Fresh(Fresh_Data {
                     kilobits: self.configuration.kilobits,
@@ -290,10 +300,19 @@ impl Transitioning for Record {
                 job.state = match &result.hearing {
                     Hearing::Transcript(transcript) => {
                         job.transcript_vector.push(transcript.clone());
+                        job.quality_warning_vector = result.quality_warning_vector.clone();
                         State::Waiting
                     }
                     // A job that has a text keeps it, whatever came of asking again.
-                    Hearing::Exhausted(_) if job.text().is_some() => State::Delivered,
+                    Hearing::Exhausted(_) if !result.quality_warning_vector.is_empty() => {
+                        job.quality_warning_vector = result.quality_warning_vector.clone();
+                        State::Failed
+                    }
+                    Hearing::Exhausted(_)
+                        if job.text().is_some() && job.quality_warning_vector.is_empty() =>
+                    {
+                        State::Delivered
+                    }
                     Hearing::Exhausted(_) => State::Failed,
                 };
                 Ok(Output::Next(self.next()))
@@ -425,6 +444,8 @@ impl Transitioning for Record {
                     imported_text: ImportedText(Some(import.text.clone())),
                     milliseconds_option: None,
                     failed_try_vector: Vec::new(),
+                    legacy_try_vector: Vec::new(),
+                    quality_warning_vector: Vec::new(),
                 });
                 Ok(Output::Imported(id))
             }
@@ -492,6 +513,18 @@ impl Transitioning for Record {
                 self.continuity = settings.clone();
                 Ok(Output::ContinuitySetting(ContinuitySetting::Continuity(
                     settings.clone(),
+                )))
+            }
+            Input::SetRepeatLimit(limit) => {
+                if limit
+                    .as_ref()
+                    .is_some_and(|limit| limit.repeat_count.0 < 2 || limit.max_phrase_words.0 <= 0)
+                {
+                    return Ok(Output::RepeatLimitSetting(RepeatLimitSetting::InvalidValue));
+                }
+                self.repeat_limit_option = limit.clone();
+                Ok(Output::RepeatLimitSetting(RepeatLimitSetting::Accepted(
+                    limit.clone(),
                 )))
             }
             Input::Advance => Ok(Output::Next(self.next())),

@@ -1,6 +1,13 @@
 # Upgrades
 
 
+## 5.2.0 — Audit repair, prototype only
+
+- **Store and audio.** Format 9 opens a format-5 store from 1.6.0 or a format-6 store from 1.9.0 directly, without first starting the old program. Formats 7 and 8 also open directly. Keep a copy before upgrading: older software cannot open the new format. Existing jobs, kept text and Opus references carry over; legacy backend attempts keep their backend and typed cause, without invented timestamps. An unreadable or missing store is not replaced on start. A retry flushes all decoded audio from whole Opus pages before an unfinished tail without rewriting the file.
+- **Settings.** OpenAI file and Realtime backends and their positions in the order are retained. The migration removes unsupported Gemini backend entries and their order entries, preserving the relative order of everything retained. The old shortest-piece field, obsolete segmentation/reopen settings, raw live-file references and old program/notification settings do not become current settings. Old recording files are not moved or removed by migration.
+- **His Home.** The [Home initial Listener setup](https://github.com/LiGoldragon/CriomOS-home/blob/ff6d4276/modules/home/profiles/min/listener-initial.datom) declares order `[ realtime-gpt-transcribe ]`: OpenAI Realtime with model `gpt-transcribe`. The other declarations, `realtime` and `openai-file`, are not in that order. None is a Gemini backend. This is the authored Home configuration, not an inspection of a live store.
+- **Words and contract.** Use the new `words.datom` and matching 6.1.3 contracts. Empty audible pieces and repeated phrases are marked suspect without rewriting what came back. [Suspect text](README.md#suspect-text) describes the notice, the retry, and the configurable phrase limit.
+
 ## 5.1.1 — Explicit continuity contract feature
 
 Enable the meta contract datom feature where the emission crate speaks datoms, including its isolated Nix build. No runtime or stored-format change.
@@ -23,7 +30,7 @@ The build uses Logos Zero 55.0.0 and Listener’s declaration files use `.logos`
 The matched set is listener-library 0.13.1 with signal-listener and meta-signal-listener 6.1.0.
 No Listener public Rust names, contract wire formats, settings or stored format change from 5.0.2.
 
-- **Before upgrading a store older than format 6:** Listener 1.9.0 must open it once before 5.x can open it.
+- **For 5.0.3, before upgrading a store older than format 6:** Listener 1.9.0 had to open it once first. For 5.2.0 see above.
   Stop 1.9.0 and keep a copy of that store before 5.x upgrades it; the copy is needed to go back.
 - **Quiet recordings are uploaded to the live service.** The `Quiet` threshold was removed with
   `Segmenting` in 2.0.0. With the former setting of −50 dBFS, 1.9.0 did not upload a recording that
@@ -50,7 +57,7 @@ No contract, setting, stored format or word changes. To upgrade: stop the two pr
 
 No contract, setting, stored format or word changes.
 
-**A store of Listener 1.6.0 is not opened by 5.x:** `FamilyIdentityMismatch`. Listener 1.9.0 opens it once first, which
+**Listener 5.0.1 cannot open a store of 1.6.0 directly:** `FamilyIdentityMismatch`. Listener 1.9.0 opens it once first, which
 makes it format 6; 5.x then upgrades that at its first open. The same holds for a store of 1.7.
 
 ## 5.0.0 — Less behind the scenes

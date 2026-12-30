@@ -8,6 +8,16 @@
 #[rustfmt::skip]
 extern crate alloc;
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct HeardText {
+    pub text: listener_library::Text,
+    pub quality_warning_vector: alloc::vec::Vec<signal_listener::QualityWarning>,
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -79,6 +89,7 @@ pub enum Notice {
     InterruptionCause(InterruptionCause),
     RecordingLong(listener_library::Seconds),
     AlreadyRecording,
+    QualityWarning(signal_listener::QualityWarning),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -104,6 +115,7 @@ pub struct Hear_Data {
     pub term_vector: alloc::vec::Vec<listener_library::Term>,
     pub continuity: meta_signal_listener::Continuity,
     pub progress_path_option: core::option::Option<ProgressPath>,
+    pub repeat_limit_option: core::option::Option<meta_signal_listener::RepeatLimit>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -124,7 +136,7 @@ pub enum Emission {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub enum Hearing_Data {
-    Text(listener_library::Text),
+    HeardText(HeardText),
     Failure(listener_library::Failure),
 }
 #[rustfmt::skip]

@@ -14,8 +14,15 @@ impl Words {
     /// As the file stands now: read for every notice, so they change while the
     /// Listener runs.
     pub fn of_place() -> io::Result<Self> {
-        Self::read(&fs::read_to_string("words.datom")?)
-            .map_err(|error| io::Error::other(error.word()))
+        let words = Self::read(&fs::read_to_string("words.datom")?)
+            .map_err(|error| io::Error::other(error.word()))?;
+        if !crate::quality::valid_repeat_limit(&words.repeat_limit) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "words.datom: repeat limit needs at least two copies and a positive phrase length",
+            ));
+        }
+        Ok(words)
     }
 
     /// The title and the whole sentence for what happened.
@@ -33,6 +40,7 @@ impl Words {
                 .0
                 .filled("{seconds}", &time.0.to_string()),
             Notice::AlreadyRecording => self.already_recording.0,
+            Notice::QualityWarning(warning) => self.suspect.0.said(warning),
         }
     }
 }

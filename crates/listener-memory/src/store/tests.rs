@@ -18,6 +18,7 @@ fn empty_record() -> state::Record {
         configuration: configuration(),
         delivery_claim: state::DeliveryClaim(None),
         continuity: super::no_continuity_limits(),
+        repeat_limit_option: None,
     }
 }
 
@@ -90,6 +91,23 @@ fn open_of_a_missing_store_is_refused() {
         definition(directory.path()).open(),
         Err(Error::MissingStore)
     ));
+}
+
+#[test]
+fn a_registered_family_with_no_state_is_refused_without_writing() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = definition(directory.path()).path;
+    let engine = Engine::open(
+        EngineOpen::new(&path, SchemaVersion::new(2)).with_family(&super::descriptor()),
+    )
+    .unwrap();
+    drop(engine);
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(matches!(
+        definition(directory.path()).open(),
+        Err(Error::MissingRecord)
+    ));
+    assert!(std::fs::read(&path).unwrap() == bytes);
 }
 
 #[test]
@@ -279,6 +297,13 @@ fn a_store_of_format_6_keeps_its_jobs_and_every_setting_that_is_left() {
         imported_text: state::ImportedText(None),
         milliseconds_option: None,
         failed_try_vector: Vec::new(),
+        legacy_try_vector: vec![signal_listener::LegacyTry {
+            backend_name: library::BackendName("realtime".into()),
+            legacy_reason: signal_listener::LegacyReason::Failure(previous::Failure::Service(
+                library::Detail("quota".into()),
+            )),
+        }],
+        quality_warning_vector: Vec::new(),
     };
     let expected = state::Record {
         job_vector: vec![
@@ -296,6 +321,7 @@ fn a_store_of_format_6_keeps_its_jobs_and_every_setting_that_is_left() {
         configuration: configuration(),
         delivery_claim: state::DeliveryClaim(Some(library::JobId("waiting".into()))),
         continuity: super::no_continuity_limits(),
+        repeat_limit_option: None,
     };
     let mut memory = definition(directory.path()).open().unwrap();
     assert_eq!(memory.inspect().unwrap(), expected);
@@ -324,6 +350,7 @@ fn ended(memory: &mut crate::Memory, id: &str, ending: library::State) {
         operations::Input::Record(operations::Record_Data {
             job_id: job_id(),
             hearing,
+            quality_warning_vector: Vec::new(),
         }),
         302,
         None,

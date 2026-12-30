@@ -3,11 +3,11 @@ Matrix
   :listener_library:Delivery :listener_library:Sequence :listener_library:BackendName
   :listener_library:Transcript :listener_library:Text :listener_library:Directory
   :listener_library:Configuration :listener_library:Milliseconds
-  :signal_listener:FailedTry
-  :meta_signal_listener:Continuity ]
-[ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> Continuity } ]
+  :signal_listener:[ FailedTry LegacyTry QualityWarning ]
+  :meta_signal_listener:[ Continuity RepeatLimit ] ]
+[ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> Continuity Option<RepeatLimit> } ]
 []
 []
 [ Job.{ JobId Moment State Delivery Sequence ⟦BackendName⟧ ⟦Transcript⟧ Audio
-    ImportedText.Option<Text> Option<Milliseconds> ⟦FailedTry⟧ }
+    ImportedText.Option<Text> Option<Milliseconds> ⟦FailedTry⟧ ⟦LegacyTry⟧ ⟦QualityWarning⟧ }
   Audio.[ Directory Erased ] ]

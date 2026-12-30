@@ -78,4 +78,11 @@
   }
   { «Recording still running» «Listener has been recording for {seconds} seconds. End the recording when you are done.» }
   { «Already recording» «Listener is still recording. Beginning again did not start a new job.» }
+  { «Check the transcription»
+    ⦃
+      EmptyPiece.«The service returned no words for a piece with sound. The words it did return are kept; the recording can be tried again while its audio is kept.»
+      RepeatedPhrase.«The transcript repeats a phrase. Check it before using it; the recording can be tried again while its audio is kept.»
+    ⦄ }
+  ; Consecutive copies, and longest phrase in words.
+  { 6 12 }
 }

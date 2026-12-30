@@ -10,7 +10,7 @@ build = "build.rs"
 
 [features]
 default = []
-datom = ["dep:datom-codec", "listener-library/datom", "meta-signal-listener/datom", "translator-contract/datom"]
+datom = ["dep:datom-codec", "listener-library/datom", "meta-signal-listener/datom", "signal-listener/datom", "translator-contract/datom"]
 # How each emission is carried out in the world: the translator's end. The
 # Nexus takes the vocabulary alone and links none of these.
 emitting = [

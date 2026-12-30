@@ -10,7 +10,7 @@ use listener_library::{
     StreamingProtocol, Transcript, Try,
 };
 use nexus::Unobserved;
-use signal_listener::Handed;
+use signal_listener::{Handed, QualityWarning};
 use tokio::sync::{Mutex, watch};
 use translator_contract::{Dialing, TRANSLATOR};
 
@@ -34,6 +34,7 @@ pub struct HearingWork {
     pub end: AudioEnd,
     pub continuity: meta_signal_listener::Continuity,
     pub progress_path: Option<ProgressPath>,
+    pub repeat_limit: Option<meta_signal_listener::RepeatLimit>,
 }
 
 /// The outcome is waited for until it comes, or the translator is gone.
@@ -56,9 +57,24 @@ impl Effects {
         })));
     }
 
+    /// A suspect text is labelled before it is handed.
+    pub async fn warn(&self, warnings: &[QualityWarning], desktop_deadline: DesktopDeadline) {
+        for warning in warnings {
+            let _ = emitted(Emission::Notify(NotifyCall {
+                notice: Notice::QualityWarning(warning.clone()),
+                desktop_deadline,
+            }))
+            .await;
+        }
+    }
+
     /// The backends in their order, until one gives a text. A service that
     /// listens is given the recording as it grows; any other, once it is whole.
-    pub async fn hear(&self, mut work: HearingWork, mut failed: impl FnMut(Try)) -> Hearing {
+    pub async fn hear(
+        &self,
+        mut work: HearingWork,
+        mut failed: impl FnMut(Try),
+    ) -> (Hearing, Vec<QualityWarning>) {
         let settings = work.configuration;
         let mut tries = Vec::new();
         for backend in work.backends {
@@ -76,12 +92,21 @@ impl Effects {
                 term_vector: settings.term_vector.clone(),
                 continuity: work.continuity.clone(),
                 progress_path_option: work.progress_path.clone(),
+                repeat_limit_option: work.repeat_limit.clone(),
             }))
             .await;
             let failing = match heard {
-                Ok(Outcome::Hearing(Hearing_Data::Text(text))) => {
+                Ok(Outcome::Hearing(Hearing_Data::HeardText(heard))) => {
                     work.end.whole().await;
-                    return Hearing::Transcript(Transcript { backend_name, text });
+                    let hearing = if heard.text.0.trim().is_empty() {
+                        Hearing::Exhausted(tries)
+                    } else {
+                        Hearing::Transcript(Transcript {
+                            backend_name,
+                            text: heard.text,
+                        })
+                    };
+                    return (hearing, heard.quality_warning_vector);
                 }
                 Ok(Outcome::Hearing(Hearing_Data::Failure(failure))) => Failing::Failure(failure),
                 Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
@@ -96,7 +121,7 @@ impl Effects {
             tries.push(attempt);
         }
         work.end.whole().await;
-        Hearing::Exhausted(tries)
+        (Hearing::Exhausted(tries), Vec::new())
     }
 
     /// The text handed once: pasted, copied or only kept.

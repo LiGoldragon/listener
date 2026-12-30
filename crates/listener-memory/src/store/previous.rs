@@ -1,11 +1,10 @@
 //! The record of format 6, as Listener 1.8 and 1.9 wrote it, and the record it
-//! becomes. What a job was tried with, how it was handed and its raw file go; so
-//! do the settings for cutting a recording, the three programs and every Gemini
-//! backend.
+//! becomes. Failed attempts keep their original cause and backend. Obsolete
+//! settings are interpreted as in the prior upgrade.
 use crate::state;
 use listener_library::{
     AudioDirectory, AudioKept, BackendName, Chunk, Configuration, Delivery, DesktopDeadline,
-    Detail, HistoryLength, Instruction, JobId, Kilobits, Language, ModelName, Moment, Order,
+    HistoryLength, Instruction, JobId, Kilobits, Language, ModelName, Moment, Order,
     RecordingSettings, RetranscriptionDelivery, SampleRate, SecretEntry, Sequence, ServiceAddress,
     Source, Stall, StartDeadline, State, Term, Text, TextKept, Timeout,
 };
@@ -139,42 +138,7 @@ pub enum Failing {
     Unobserved(Unobserved),
 }
 
-#[derive(Archive, Serialize, Deserialize, Clone)]
-pub enum Failure {
-    ProgramUnstarted(Detail),
-    ProgramWithoutInput,
-    ProgramUnobserved(Detail),
-    TextUnsupplied(Detail),
-    ProgramEnded(Detail),
-    KeyUnsupplied,
-    AudioUnreadable,
-    DeadlineReached,
-    AddressRefused,
-    ModelInvalid,
-    ExchangeIncomplete,
-    ServiceStatus(i64),
-    ResponseMalformed,
-    LiveUnsupported,
-    FormatInvalid,
-    StallInvalid,
-    ReopeningsInvalid,
-    LiveAudioUnreadable,
-    LiveAddressRefused,
-    LiveEventMalformed,
-    StreamStalled,
-    LiveDeadlineReached,
-    ServiceClosedOpening,
-    ServiceClosedSegments,
-    SessionRejected,
-    Network(Detail),
-    Service(Detail),
-    RuntimeUnbuilt(Detail),
-    BusUnreachable(Detail),
-    NotificationFailed(Detail),
-    NotificationUnidentified,
-    Described(Detail),
-    NothingHeard,
-}
+pub use signal_listener::LegacyFailure as Failure;
 
 impl MatrixDefinition for Record {
     fn matrix_version() -> MatrixVersion {
@@ -220,6 +184,7 @@ impl UpgradeFrom<Record> for state::Record {
             },
             delivery_claim: before.delivery_claim,
             continuity: super::no_continuity_limits(),
+            repeat_limit_option: None,
         })
     }
 }
@@ -268,6 +233,30 @@ impl From<Job> for state::Job {
             imported_text: job.imported_text,
             milliseconds_option: None,
             failed_try_vector: Vec::new(),
+            legacy_try_vector: job.tries.into_iter().map(Try::kept).collect(),
+            quality_warning_vector: Vec::new(),
+        }
+    }
+}
+
+impl Try {
+    fn kept(self) -> signal_listener::LegacyTry {
+        use nexus::Rejection;
+        use signal_listener::LegacyReason;
+        let legacy_reason = match self.failing {
+            Failing::Failure(reason) => LegacyReason::Failure(reason),
+            Failing::Unobserved(Unobserved::Unsubmitted) => LegacyReason::Unsubmitted,
+            Failing::Unobserved(Unobserved::Unanswered) => LegacyReason::Unanswered,
+            Failing::Unobserved(Unobserved::Rejection(Rejection::Unadmitted)) => {
+                LegacyReason::Unadmitted
+            }
+            Failing::Unobserved(Unobserved::Rejection(Rejection::Undecodable)) => {
+                LegacyReason::Undecodable
+            }
+        };
+        signal_listener::LegacyTry {
+            backend_name: self.backend_name,
+            legacy_reason,
         }
     }
 }

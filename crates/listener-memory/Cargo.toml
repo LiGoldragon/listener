@@ -14,10 +14,11 @@ listener-library.workspace = true
 signal-listener.workspace = true
 meta-signal-listener.workspace = true
 matrix-engine.workspace = true
+matrix = { git = "https://github.com/LiGoldragon/matrix.git", rev = "403422674d4dfe6e1f5a20a5b1f327dd3ea53535" }
+redb = "=4.1.0"
 nexus.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 
-[dev-dependencies]
 tempfile = "3"
 
 [build-dependencies]

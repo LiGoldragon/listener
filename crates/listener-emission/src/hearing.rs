@@ -1,6 +1,6 @@
 //! What one backend hears of a recording: its text, or why there is none.
 use crate::{
-    Hear_Data, Programs,
+    Hear_Data, HeardText, Programs,
     desktop::Timing,
     emitting::{Bounding, Driving},
 };
@@ -9,7 +9,7 @@ use listener_library::{
 };
 use listener_recording::AudioLocating;
 use serde_json::Value;
-use signal_listener::{CompletedPieces, RetryPhase, RetryProgress, Transferred};
+use signal_listener::{CompletedPieces, QualityWarning, RetryPhase, RetryProgress, Transferred};
 use std::{fmt::Display, io::Write, net::IpAddr};
 use translator::Calling;
 use translator_contract::{Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Resting};
@@ -50,24 +50,44 @@ impl ProcessCallable for KeyCall<'_> {
 }
 
 impl Hear_Data {
-    pub fn hear(&self) -> Result<Text, Failure> {
+    pub fn hear(&self) -> Result<HeardText, Failure> {
         self.progress(RetryPhase::Preparing);
         let key = KeyCall(&self.backend)
             .run()
             .map_err(Failure::KeyUnsupplied)?;
-        let text = match &self.backend.protocol {
+        let mut heard = match &self.backend.protocol {
             Protocol::OpenAiRealtimeTranscription(streaming) => {
                 self.listened(streaming, &key).driven()?
             }
             Protocol::OpenAiTranscription => {
                 self.progress(RetryPhase::WaitingForText);
-                self.answered(&key)?
+                HeardText {
+                    text: self.answered(&key)?,
+                    quality_warning_vector: Vec::new(),
+                }
             }
         };
-        if text.0.trim().is_empty() {
-            return Err(Failure::NothingHeard);
+        if heard.text.0.trim().is_empty() {
+            return if heard.quality_warning_vector.is_empty() {
+                Err(Failure::NothingHeard)
+            } else {
+                Ok(heard)
+            };
         }
-        Ok(text)
+        let limit = match &self.repeat_limit_option {
+            Some(limit) => limit.clone(),
+            None => {
+                crate::Words::of_place()
+                    .map_err(|error| Failure::RuntimeUnbuilt(Detail(error.to_string())))?
+                    .repeat_limit
+            }
+        };
+        if crate::quality::repeated_phrase(&heard.text.0, &limit) {
+            heard
+                .quality_warning_vector
+                .push(QualityWarning::RepeatedPhrase);
+        }
+        Ok(heard)
     }
 
     fn progress(&self, phase: RetryPhase) {

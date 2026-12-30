@@ -1,8 +1,8 @@
 Library
-[]
+[ :meta_signal_listener:RepeatLimit ]
 [ Title.String Sentence.String Cause.String
   Said.{ Title Sentence } Told.{ Title ⦃Cause Sentence⦄ }
   Words.{ BackendFailed.Told Copied.Said
-    NotPasted.Told NotCopied.Told RecordingInterrupted.Told RecordingLong.Said AlreadyRecording.Said } ]
+    NotPasted.Told NotCopied.Told RecordingInterrupted.Told RecordingLong.Said AlreadyRecording.Said Suspect.Told RepeatLimit } ]
 []
 []

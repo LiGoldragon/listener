@@ -24,6 +24,8 @@ mod opus;
 mod programs;
 mod progress;
 #[cfg(feature = "emitting")]
+mod quality;
+#[cfg(feature = "emitting")]
 mod words;
 pub use generated::*;
 #[cfg(feature = "emitting")]
