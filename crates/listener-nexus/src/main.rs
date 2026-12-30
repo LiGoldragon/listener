@@ -8,7 +8,7 @@ mod owner;
 use answering::{Answering, Asked};
 use listener_memory::{MemoryDefinition, OpeningMemory, STORE};
 use owner::{Owner, Running};
-use std::error::Error;
+use std::{error::Error, path, process::ExitCode};
 use tokio::{
     runtime::{Handle, Runtime},
     sync::mpsc,
@@ -16,15 +16,30 @@ use tokio::{
 use translator_contract::{NEXUS, NEXUS_META, Serving};
 
 /// It ends when its store cannot be written, and waits for no outcome then.
-fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
+fn main() -> Result<ExitCode, Box<dyn Error + Send + Sync>> {
     let runtime = Runtime::new()?;
     let ended = runtime.block_on(run());
     runtime.shutdown_background();
     ended
 }
 
-async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let memory = MemoryDefinition { path: STORE.into() }.open()?;
+async fn run() -> Result<ExitCode, Box<dyn Error + Send + Sync>> {
+    let memory = match (MemoryDefinition {
+        path: path::absolute(STORE)?,
+    })
+    .open()
+    {
+        Ok(memory) => memory,
+        Err(ref error @ listener_memory::Error::TruncatedStore { ref path, .. }) => {
+            let store = listener_emission::StorePath(path.display().to_string());
+            eprintln!("{error}");
+            let _ =
+                effects::emitted(listener_emission::Emission::NotifyTruncatedStore(store)).await;
+            // EX_CONFIG: the service must wait for the owner to restore the store.
+            return Ok(ExitCode::from(78));
+        }
+        Err(error) => return Err(error.into()),
+    };
     let (events, inbox) = mpsc::unbounded_channel();
     let asked = Asked {
         events: events.clone(),
@@ -35,5 +50,6 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     NEXUS.serve(move |stream| asked.ordinary(stream))?;
     // It claims the text that is next, so nothing may fail after it.
     let (owner, recovery) = Owner::recover(memory, events)?;
-    Ok(owner.run(recovery, inbox).await?)
+    owner.run(recovery, inbox).await?;
+    Ok(ExitCode::SUCCESS)
 }

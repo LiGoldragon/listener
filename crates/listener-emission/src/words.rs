@@ -5,8 +5,8 @@
 mod generated;
 use crate::Notice;
 use datom_codec::{Datomizable, Form, FormVariant};
-pub use generated::Words;
-use generated::{Cause, Said, Sentence, Title, Told};
+use generated::{Cause, Sentence, Title, Told};
+pub use generated::{Said, Words};
 use std::{fs, io};
 use translator::Worded;
 
@@ -23,6 +23,15 @@ impl Words {
             ));
         }
         Ok(words)
+    }
+
+    pub(crate) fn truncated_store(self, store: &crate::StorePath) -> Said {
+        let path = store
+            .0
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        self.truncated_store.0.filled("{store}", &path)
     }
 
     /// The title and the whole sentence for what happened.

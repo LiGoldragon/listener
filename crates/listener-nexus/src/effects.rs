@@ -38,7 +38,7 @@ pub struct HearingWork {
 }
 
 /// The outcome is waited for until it comes, or the translator is gone.
-async fn emitted(emission: Emission) -> Result<Outcome, Unobserved> {
+pub(crate) async fn emitted(emission: Emission) -> Result<Outcome, Unobserved> {
     tokio::task::spawn_blocking(move || {
         TRANSLATOR
             .ask::<Result<Outcome, Unobserved>>(&emission)

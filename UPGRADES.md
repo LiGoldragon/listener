@@ -1,5 +1,9 @@
 # Upgrades
 
+## 5.2.1 — A store cut short
+
+The Nexus refuses a truncated Matrix before opening it and leaves it intact. It identifies the affected store and asks for a complete backup; with a tuned Translator it also shows this at the desktop. Update the pair and words together. There is no Matrix-format change. Unresolved names in an old backend order, including names that were already dangling, do not carry over.
+
 
 ## 5.2.0 — Audit repair, prototype only
 

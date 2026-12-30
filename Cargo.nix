@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.2.0";
+        version = "5.2.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1371,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.2.0";
+        version = "5.2.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1434,7 +1434,7 @@ rec {
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.2.0";
+        version = "5.2.1";
         edition = "2024";
         crateBin = [
           {
@@ -1502,7 +1502,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.2.0";
+        version = "5.2.1";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1566,7 +1566,7 @@ rec {
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.2.0";
+        version = "5.2.1";
         edition = "2024";
         crateBin = [
           {

@@ -47,6 +47,13 @@ impl translator_contract::Emittable for Emission {
                 }
                 Outcome::Notified
             }
+            Self::NotifyTruncatedStore(store) => match crate::desktop::truncated_store(store) {
+                Ok(()) => Outcome::StartupNotice(crate::StartupNotice_Data::Shown),
+                Err(error) => {
+                    eprintln!("the startup notice was not shown: {error}");
+                    Outcome::StartupNotice(crate::StartupNotice_Data::Unshown)
+                }
+            },
         })
     }
 }

@@ -4,10 +4,11 @@ Emission
   :meta_signal_listener:[ Continuity RepeatLimit ]
   :signal_listener:QualityWarning ]
 [ Hear.{ AudioLocation Sound Backend ⟦Term⟧ Continuity Option<ProgressPath> Option<RepeatLimit> }
-  Paste.PasteCall Copy.CopyCall Notify.NotifyCall ]
+  Paste.PasteCall Copy.CopyCall Notify.NotifyCall NotifyTruncatedStore.StorePath ]
 [ Hearing.[ HeardText Failure ]
-  Pasting.PasteCallEnd Copying.CopyCallEnd Notified ]
-[ HeardText.{ Text ⟦QualityWarning⟧ }
+  Pasting.PasteCallEnd Copying.CopyCallEnd Notified StartupNotice.[ Shown Unshown ] ]
+[ StorePath.String
+  HeardText.{ Text ⟦QualityWarning⟧ }
   ProgressPath.String
   Sound.[ Growing.Stall Whole ]
   PasteCall.{ Text DesktopDeadline } CopyCall.{ Text DesktopDeadline }

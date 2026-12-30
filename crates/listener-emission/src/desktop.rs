@@ -1,5 +1,5 @@
 //! What is done on the desktop: a text given to a program, a notice shown.
-use crate::{CopyCall, NotifyCall, PasteCall, Programs, Words};
+use crate::{CopyCall, NotifyCall, PasteCall, Programs, StorePath, Words, words::Said};
 use listener_library::{
     CopyCallEnd, CopyExit, DesktopDeadline, FailedTool, PasteCallEnd, PasteExit, Seconds,
 };
@@ -96,16 +96,25 @@ impl ProcessCallable for NotifyCall {
     type End = Result<(), Box<dyn Error>>;
 
     fn run(&self) -> Self::End {
-        let said = Words::of_place()?.said(&self.notice);
-        let programs = PROGRAMS.read::<Programs>()?;
-        let program = programs.notify.0.ok_or("no notify program is set")?;
-        let words = [said.title.0, said.sentence.0];
-        match program.call(&words, "", self.desktop_deadline.timeout()) {
-            ProcessCallEnd::ProcessReturn(ProcessReturn {
-                ending: Ending::ExitCode(ExitCode(0)),
-                ..
-            }) => Ok(()),
-            end => Err(format!("{end:?}").into()),
-        }
+        show(Words::of_place()?.said(&self.notice), self.desktop_deadline)
+    }
+}
+
+pub(crate) fn truncated_store(store: &StorePath) -> Result<(), Box<dyn Error>> {
+    let words = Words::of_place()?;
+    let deadline = words.desktop_deadline;
+    show(words.truncated_store(store), deadline)
+}
+
+fn show(said: Said, deadline: DesktopDeadline) -> Result<(), Box<dyn Error>> {
+    let programs = PROGRAMS.read::<Programs>()?;
+    let program = programs.notify.0.ok_or("no notify program is set")?;
+    let words = [said.title.0, said.sentence.0];
+    match program.call(&words, "", deadline.timeout()) {
+        ProcessCallEnd::ProcessReturn(ProcessReturn {
+            ending: Ending::ExitCode(ExitCode(0)),
+            ..
+        }) => Ok(()),
+        end => Err(format!("{end:?}").into()),
     }
 }

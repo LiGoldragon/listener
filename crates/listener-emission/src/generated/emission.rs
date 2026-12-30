@@ -8,6 +8,24 @@
 #[rustfmt::skip]
 extern crate alloc;
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
+pub struct StorePath(pub alloc::string::String);
+#[cfg(feature = "datom")]
+#[rustfmt::skip]
+impl datom_codec::Keying for StorePath {
+    fn as_word(&self) -> &str {
+        datom_codec::Keying::as_word(&self.0)
+    }
+    fn from_word(word: &str) -> Self {
+        Self(datom_codec::Keying::from_word(word))
+    }
+}
+#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
@@ -128,6 +146,7 @@ pub enum Emission {
     Paste(PasteCall),
     Copy(CopyCall),
     Notify(NotifyCall),
+    NotifyTruncatedStore(StorePath),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -145,11 +164,22 @@ pub enum Hearing_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum StartupNotice_Data {
+    Shown,
+    Unshown,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Outcome {
     Hearing(Hearing_Data),
     Pasting(listener_library::PasteCallEnd),
     Copying(listener_library::CopyCallEnd),
     Notified,
+    StartupNotice(StartupNotice_Data),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -170,4 +200,8 @@ impl Emitted for CopyCall {
 #[rustfmt::skip]
 impl Emitted for NotifyCall {
     type Outcome = ();
+}
+#[rustfmt::skip]
+impl Emitted for StorePath {
+    type Outcome = StartupNotice_Data;
 }

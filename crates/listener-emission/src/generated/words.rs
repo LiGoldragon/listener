@@ -143,6 +143,13 @@ pub struct Suspect(pub Told);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct TruncatedStore(pub Said);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Words {
     pub backend_failed: BackendFailed,
     pub copied: Copied,
@@ -153,9 +160,11 @@ pub struct Words {
     pub already_recording: AlreadyRecording,
     pub suspect: Suspect,
     pub repeat_limit: meta_signal_listener::RepeatLimit,
+    pub truncated_store: TruncatedStore,
+    pub desktop_deadline: listener_library::DesktopDeadline,
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(3225266646926317821i64),
-    &[::meta_signal_listener::DIGEST],
+    ::signal::ContractDigest(-1800018539434957637i64),
+    &[::meta_signal_listener::DIGEST, ::listener_library::DIGEST],
 );

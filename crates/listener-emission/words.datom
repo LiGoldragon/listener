@@ -85,4 +85,7 @@
     ⦄ }
   ; Consecutive copies, and longest phrase in words.
   { 6 12 }
+  { «Listener did not start» «The store {store} is truncated. Listener did not change it. Keep this file and restore a complete backup before restarting Listener.» }
+  ; Time allowed for the startup notice, when the store settings cannot be read.
+  5
 }

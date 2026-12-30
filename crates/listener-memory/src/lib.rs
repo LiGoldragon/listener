@@ -28,6 +28,11 @@ pub enum Error {
     File(std::io::Error),
     MissingStore,
     UnrecognizedStore,
+    TruncatedStore {
+        path: std::path::PathBuf,
+        bytes: u64,
+        required: u64,
+    },
     StoreAlreadyExists,
     Poisoned,
     MissingRecord,
@@ -52,7 +57,18 @@ impl From<std::io::Error> for Error {
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(self, formatter)
+        match self {
+            Self::TruncatedStore {
+                path,
+                bytes,
+                required,
+            } => write!(
+                formatter,
+                "Listener store {} is truncated: {bytes} bytes, at least {required} required. It was not changed. Keep this file and restore a complete backup before restarting Listener.",
+                path.display()
+            ),
+            other => std::fmt::Debug::fmt(other, formatter),
+        }
     }
 }
 impl std::error::Error for Error {}

@@ -16,6 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod extent;
 mod previous;
 mod v5;
 mod v7;
@@ -174,6 +175,7 @@ impl Memory {
         if !metadata.is_file() || metadata.len() == 0 {
             return Err(Error::UnrecognizedStore);
         }
+        extent::check(path)?;
         let schema = readable_schema(path)?;
         let mut engine =
             Engine::open(EngineOpen::new(path, SCHEMA_VERSION).with_family(&descriptor()))?;
