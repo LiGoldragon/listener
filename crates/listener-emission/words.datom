@@ -75,6 +75,7 @@
       Unwritable.«The recording could not be written further; what was written is kept.»
       Gap.«The sound had a gap, which ended the recording; what came before it is transcribed.»
       DiskSlow.«The disk took no sound for too long, so the recording was ended. What was said until now is kept, and is transcribed when the disk has taken it; what is said from now on is not recorded.»
+      ListenerStopped.«Listener stopped while it was recording, and has started again. What it had recorded is transcribed; nothing is recorded now. Begin again to go on.»
     ⦄
   }
 
@@ -83,6 +84,19 @@
 
   { «Recording still running» «Listener has been recording for {seconds} seconds. End the recording when you are done.» }
   { «Already recording» «Listener is still recording. Beginning again did not start a new job.» }
+
+  ; he asked for a recording, and none began
+  {
+    «Recording did not start»
+    ⦃
+      NoBackend.«No speech service is chosen, so nothing is recorded.»
+      UnknownBackend.«The speech service {detail} is chosen but not known, so nothing is recorded.»
+      NoMicrophone.«The microphone could not be opened, so nothing is recorded.»
+      StartDeadline.«The recording had not begun after {detail} seconds and was given up, so nothing is recorded.»
+      Unwritable.«The recording could not be written to the disk, so nothing is recorded.»
+    ⦄
+  }
+
   { «Check the transcription»
     ⦃
       EmptyPiece.«The service returned no words for a piece with sound. The words it did return are kept; the recording can be tried again while its audio is kept.»

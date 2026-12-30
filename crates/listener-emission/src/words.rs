@@ -50,6 +50,7 @@ impl Words {
                 .0
                 .filled("{seconds}", &time.0.to_string()),
             Notice::AlreadyRecording => self.already_recording.0,
+            Notice::NotBegun(cause) => self.not_begun.0.said(cause),
             Notice::QualityWarning(warning) => self.suspect.0.said(warning),
         }
     }
@@ -117,10 +118,10 @@ impl Said {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::InterruptionCause;
+    use crate::{InterruptionCause, NotBegun};
     use listener_library::{
         BackendName, CopyCallEnd, CopyExit, Detail, FailedTool, Failing, Failure, KeyUnsupplied,
-        NotCopied, NotPasted, PasteCallEnd, PasteExit, Try,
+        NotCopied, NotPasted, PasteCallEnd, PasteExit, Seconds, StartDeadline, Try, UnknownBackend,
     };
     use nexus::{Rejection, Unobserved};
     use translator_contract::{ExitCode, ProcessSignal, StandardError, Stopped, Unstarted};
@@ -218,8 +219,18 @@ mod tests {
             InterruptionCause::Unwritable,
             InterruptionCause::Gap,
             InterruptionCause::DiskSlow,
+            InterruptionCause::ListenerStopped,
         ] {
             whole(Notice::InterruptionCause(cause));
+        }
+        for cause in [
+            NotBegun::NoBackend,
+            NotBegun::UnknownBackend(UnknownBackend(BackendName("openai".into()))),
+            NotBegun::NoMicrophone,
+            NotBegun::StartDeadline(StartDeadline(Seconds(2))),
+            NotBegun::Unwritable,
+        ] {
+            whole(Notice::NotBegun(cause));
         }
         whole(Notice::Copied);
         whole(Notice::SoundWaiting);

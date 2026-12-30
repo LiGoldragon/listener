@@ -23,7 +23,7 @@ Library
   Execution.{ Input Moment Option<JobId> }
   Changes.{ ⟦JobChange⟧ Option<Set> }
   Committed.{ Output Changes }
-  Recovery.{ Hear.⟦JobId⟧ Next }
+  Recovery.{ Hear.⟦JobId⟧ Interrupted.Option<JobId> Next }
   Admitting.[ Fresh.{ Kilobits Source AudioLocation RecordingSettings StartDeadline WaitingSound } Running NoBackend UnknownBackend ]
   Sealing.[ JobId Idle ]
   Dropping.[ JobId NothingRecording ]

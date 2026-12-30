@@ -452,6 +452,7 @@ impl Transitioning for Record {
             }
             Input::Recover => {
                 let mut hearing = Vec::new();
+                let mut interrupted = None;
                 // The saved claim may already have reached the desktop.
                 if let Some(claim) = self.delivery_claim.0.clone() {
                     self.finish_claim(&claim)?;
@@ -459,6 +460,9 @@ impl Transitioning for Record {
                 for job in self.job_vector.iter_mut().filter(|job| !job.terminal()) {
                     // The window he spoke for is gone by now.
                     job.delivery = self.configuration.retranscription_delivery.0.clone();
+                    if job.state == State::Recording {
+                        interrupted = Some(job.job_id.clone());
+                    }
                     if job.state != State::Waiting {
                         job.state = State::Transcribing;
                         hearing.push(job.job_id.clone());
@@ -466,6 +470,7 @@ impl Transitioning for Record {
                 }
                 Ok(Output::Recovered(Recovery {
                     hear: Hear(hearing),
+                    interrupted: Interrupted(interrupted),
                     next: self.next(),
                 }))
             }

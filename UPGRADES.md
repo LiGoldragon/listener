@@ -1,5 +1,13 @@
 # Upgrades
 
+## 5.3.3 — He is told that a recording was cut, and that none began
+
+- **Words.** `words.datom` has a new title with a sentence for each cause, `NotBegun`, after `AlreadyRecording`; and `RecordingInterrupted` has a new cause, `ListenerStopped`: use the new file. A Translator with an old one does not start.
+- **The Nexus stopped while it was recording.** At its next start a notice says so. Until now nothing was said, and he could speak on into nothing.
+- **A `Begin` that is refused** shows a notice of why: no microphone, not begun within the `StartDeadline`, no room on the disk, or no backend to hear it. The answer is as it was.
+
+No contract, setting or stored format changes.
+
 ## 5.3.2 — 5.3.1 on Translator library 0.1.5
 
 Joins 5.2.4, as written below. Nothing else changes.

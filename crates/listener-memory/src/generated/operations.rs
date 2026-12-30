@@ -154,8 +154,16 @@ pub struct Hear(pub alloc::vec::Vec<listener_library::JobId>);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct Interrupted(pub core::option::Option<listener_library::JobId>);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct Recovery {
     pub hear: Hear,
+    pub interrupted: Interrupted,
     pub next: Next,
 }
 #[rustfmt::skip]
@@ -321,7 +329,7 @@ pub enum WaitingSoundSetting {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(6482609108255215925i64),
+    ::signal::ContractDigest(6470453718742792518i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

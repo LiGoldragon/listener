@@ -1,4 +1,4 @@
-# Listener 5.3.2 — continuity prototype
+# Listener 5.3.3 — continuity prototype
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
@@ -32,7 +32,7 @@ listener-nexus &
 listener translator Begin
 ```
 
-A socket that is there already is an error, whoever left it, so what starts a program removes that program's own sockets first. The Nexus is started when the Translator listens: it takes up its unfinished jobs at once, and an emission that finds no Translator is `Unsubmitted`, which fails the job. Each can be stopped and started without the other: a recording goes on while the Translator is away. A live hearing the Translator had begun is lost with it, and the next backend of the `Order` hears the recording whole.
+A socket that is there already is an error, whoever left it, so what starts a program removes that program's own sockets first. The Nexus is started when the Translator listens: it takes up its unfinished jobs at once, and an emission that finds no Translator is `Unsubmitted`, which fails the job. Each can be stopped and started without the other: a recording goes on while the Translator is away. A recording ends with the Nexus: at its next start a notice says that it was cut, and what was kept of it is heard. A live hearing the Translator had begun is lost with it, and the next backend of the `Order` hears the recording whole.
 
 As units (not tried):
 
@@ -73,7 +73,7 @@ exec /example/bin/listener /example/place/translator "$1"
 
 The Signal contracts are defined in `signal-listener` and `meta-signal-listener`. Another Nexus says its input to `nexus` in Signal, and needs no Translator.
 
-- `Begin` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and shows a notice without changing the recording.
+- `Begin` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and shows a notice without changing the recording. A `Begin` that is refused shows a notice of why, since a key shows no answer.
 - `End` ends the recording at once and answers `Ended.JobId.<job>`, or `Ended.Unchanged` when nothing records.
 - `Levels` is a stream of the microphone's level: `Level.Opened.<n>` is the newest (0 before any recording), `Level.Changed.<n>` follows every level interval while a recording runs, and `Level.Lagged.<n>` stands for those a reader fell behind on. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds.
 - `Subscribe` is a stream of the jobs that are kept and not delivered: `Subscribed.Opened` is all of them, `Subscribed.Changed` is what changed, and `Subscribed.Lagged` is all of them again when a reader fell behind by more than 256 changes. On `translator-meta` it is the same for the settings.
@@ -154,7 +154,7 @@ The recording settings above, in order, are Pulse server and application name, s
 
 ## The words
 
-Every word a notification shows is in one datom file, `words.datom` in the place; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/logos/words.logos` its type. It holds for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed and a recording that was interrupted each have one sentence for each cause. What happened is a row of names, as `KeyUnsupplied.FailedTool`, and is told by the first of them that has a sentence. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
+Every word a notification shows is in one datom file, `words.datom` in the place; the Nexus knows nothing of it. `crates/listener-emission/words.datom` is that file, and `crates/listener-emission/logos/words.logos` its type. It holds for each thing that can happen a title and a whole sentence: a backend that gave no text, a paste and a copy that failed, a recording that did not begin and one that was interrupted each have one sentence for each cause. What happened is a row of names, as `KeyUnsupplied.FailedTool`, and is told by the first of them that has a sentence. `{backend}` stands for the backend's name, and `{detail}` for what the backend, the program or the system said. The file is read again for each notification, so a change to it is said by the next one. A Translator that cannot read it does not start.
 
 Set backends and their order separately with `Configure.Backend.{ ... }` and `Configure.Order.[ ... ]` on `translator-meta`. Terms use `Configure.Term.<term>` and `Configure.RemoveTerm.<term>` with the term in the payload. `Configure.Delivery.Pasted`, `Copied` and `Kept` select delivery. `Configure.Source.SourceName.fixture.monitor` selects a named Pulse source. Configure the companion `RecordingSettings.PulseServer` for the fixture's own daemon.
 

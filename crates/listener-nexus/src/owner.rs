@@ -4,7 +4,7 @@ use crate::{
     effects::{AudioEnd, Effects, HearingWork},
     journal::{ConfigurationChange, Journal, PublishingListener},
 };
-use listener_emission::{InterruptionCause, Notice, ProgressPath};
+use listener_emission::{InterruptionCause, NotBegun, Notice, ProgressPath};
 use listener_library::{
     AudioLocation, Hearing, JobId, Level, Milliseconds, Moment, Ready, Seconds, State, Try,
 };
@@ -46,7 +46,7 @@ pub enum Event {
     Started(
         JobId,
         oneshot::Sender<ordinary::Answer>,
-        Result<(), ordinary::Refused_Data>,
+        Result<(), NotBegun>,
     ),
     CaptureEnded(JobId, End),
     Measured(Level),
@@ -190,6 +190,13 @@ impl Running for Owner {
         recovery: memory::Recovery,
         mut inbox: mpsc::UnboundedReceiver<Event>,
     ) -> Result<(), listener_memory::Error> {
+        if let Some(JobId(job)) = recovery.interrupted.0 {
+            eprintln!("listener stopped while it was recording: job={job}");
+            self.effects.notify(
+                Notice::InterruptionCause(InterruptionCause::ListenerStopped),
+                self.journal.settings().desktop_deadline,
+            );
+        }
         for job_id in recovery.hear.0 {
             self.heard(job_id);
         }
@@ -277,10 +284,10 @@ impl Running for Owner {
                     self.retranscribed(&job_id, reply);
                 }
                 Event::Started(id, answer, started) => match started {
-                    Err(refusal) => {
+                    Err(cause) => {
                         self.recordings.remove(&id);
                         let _ = self.commit(memory::Input::AbortStart(id));
-                        let refused = ordinary::Output::Refused(refusal);
+                        let refused = self.not_begun(cause);
                         let _ = answer.send(ordinary::Answer::Once(refused));
                         self.next(memory::Input::Advance);
                     }
@@ -472,6 +479,8 @@ trait Answering {
     fn meta(&mut self, input: meta::Input) -> meta::Answer;
     fn job_views(&self) -> Result<Vec<ordinary::JobView>, listener_memory::Error>;
     fn begin(&mut self, answer: oneshot::Sender<ordinary::Answer>);
+    /// The refusal of a `Begin`. A key shows no answer, so he is told of it.
+    fn not_begun(&self, cause: NotBegun) -> ordinary::Output;
     fn end(&mut self) -> ordinary::Output;
     fn cancel(&mut self, answer: oneshot::Sender<ordinary::Answer>);
     fn recall(
@@ -770,7 +779,7 @@ impl Answering for Owner {
         }
     }
     fn begin(&mut self, answer: oneshot::Sender<ordinary::Answer>) {
-        use ordinary::{Beginning, Output, Refused_Data};
+        use ordinary::{Beginning, Output};
         let response = match self.commit(memory::Input::Admit) {
             Ok(memory::Output::Admitting(memory::Admitting::Fresh(fresh))) => {
                 let id = fresh.audio_location.job_id.clone();
@@ -803,9 +812,9 @@ impl Answering for Owner {
                 tokio::spawn(async move {
                     let begun = match timeout(deadline, request.begin()).await {
                         Ok(Ok(recording)) => Ok(recording),
-                        Ok(Err(Refusal::NoMicrophone)) => Err(Refused_Data::NoMicrophone),
-                        Ok(Err(Refusal::Unwritable)) => Err(Refused_Data::Unwritable),
-                        Err(_) => Err(Refused_Data::StartDeadline(fresh.start_deadline)),
+                        Ok(Err(Refusal::NoMicrophone)) => Err(NotBegun::NoMicrophone),
+                        Ok(Err(Refusal::Unwritable)) => Err(NotBegun::Unwritable),
+                        Err(_) => Err(NotBegun::StartDeadline(fresh.start_deadline)),
                     };
                     match begun {
                         Ok(mut recording) => {
@@ -871,14 +880,28 @@ impl Answering for Owner {
                 Output::Begun(Beginning::Unchanged)
             }
             Ok(memory::Output::Admitting(memory::Admitting::NoBackend)) => {
-                Output::Refused(Refused_Data::NoBackend)
+                self.not_begun(NotBegun::NoBackend)
             }
             Ok(memory::Output::Admitting(memory::Admitting::UnknownBackend(name))) => {
-                Output::Refused(Refused_Data::UnknownBackend(name))
+                self.not_begun(NotBegun::UnknownBackend(name))
             }
-            _ => Output::Refused(Refused_Data::Unwritable),
+            _ => self.not_begun(NotBegun::Unwritable),
         };
         let _ = answer.send(ordinary::Answer::Once(response));
+    }
+    fn not_begun(&self, cause: NotBegun) -> ordinary::Output {
+        use ordinary::Refused_Data as Refusal;
+        self.effects.notify(
+            Notice::NotBegun(cause.clone()),
+            self.journal.settings().desktop_deadline,
+        );
+        ordinary::Output::Refused(match cause {
+            NotBegun::NoBackend => Refusal::NoBackend,
+            NotBegun::UnknownBackend(name) => Refusal::UnknownBackend(name),
+            NotBegun::NoMicrophone => Refusal::NoMicrophone,
+            NotBegun::StartDeadline(deadline) => Refusal::StartDeadline(deadline),
+            NotBegun::Unwritable => Refusal::Unwritable,
+        })
     }
 }
 

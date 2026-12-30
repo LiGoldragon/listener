@@ -108,6 +108,7 @@ pub enum Notice {
     SoundWaiting,
     RecordingLong(listener_library::Seconds),
     AlreadyRecording,
+    NotBegun(NotBegun),
     QualityWarning(signal_listener::QualityWarning),
 }
 #[rustfmt::skip]
@@ -121,6 +122,20 @@ pub enum InterruptionCause {
     Unwritable,
     Gap,
     DiskSlow,
+    ListenerStopped,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum NotBegun {
+    NoBackend,
+    UnknownBackend(listener_library::UnknownBackend),
+    NoMicrophone,
+    StartDeadline(listener_library::StartDeadline),
+    Unwritable,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
