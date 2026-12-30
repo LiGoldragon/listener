@@ -18,6 +18,7 @@ signal.workspace = true
 rustix.workspace = true
 tokio = { version = "1.53.1", default-features = false, features = ["net", "io-util", "sync", "rt"] }
 listener-library.workspace = true
+ogg = "0.9"
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 datom-codec = { workspace = true, optional = true }
 

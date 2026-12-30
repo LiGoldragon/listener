@@ -1,6 +1,6 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
-    ValidatingConfiguration, ViewingJob, operations, state,
+    ValidatingConfiguration, ViewingJob, operations, state, state_v7,
 };
 use listener_library::Configuration;
 use matrix_engine::{
@@ -12,6 +12,16 @@ use signal_listener::JobChange;
 use std::path::{Path, PathBuf};
 
 mod previous;
+mod v7;
+
+fn no_continuity_limits() -> meta_signal_listener::Continuity {
+    use meta_signal_listener::{Continuity, LongNotice, PieceLimit, SessionLength};
+    Continuity {
+        piece_limit: PieceLimit(None),
+        long_notice: LongNotice(None),
+        session_length: SessionLength(None),
+    }
+}
 
 /// The kernel schema the file has held since 1.1.0. The kernel cannot restamp
 /// it, so it stays 2 for good; the state evolves by its family instead.
@@ -32,11 +42,11 @@ impl EngineRecord for state::Record {
 /// The record since 2.0.0: a job is what is kept of it, and no setting.
 impl MatrixDefinition for state::Record {
     fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(7)
+        MatrixVersion::new(8)
     }
 
     fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v7")
+        SchemaHash::for_label("listener-state-v8")
     }
 }
 
@@ -48,6 +58,7 @@ fn descriptor() -> TableDescriptor<state::Record> {
         state::Record::schema_hash(),
     )
     .with_predecessor::<previous::Record>()
+    .with_predecessor::<state_v7::Record>()
 }
 
 /// The path of the Matrix file. A record of the format before this one is
@@ -70,7 +81,16 @@ impl Opening for Memory {
     fn at(path: &Path) -> Result<Self, Error> {
         let mut engine =
             Engine::open(EngineOpen::new(path, SCHEMA_VERSION).with_family(&descriptor()))?;
-        let table = match engine.upgrade_table::<previous::Record, _>(descriptor()) {
+        let is_v6 = engine.list_tables().iter().any(|table| {
+            table.table_name() == STATE_TABLE.as_str()
+                && table.identity().schema_hash() == previous::Record::schema_hash()
+        });
+        let upgrade = if is_v6 {
+            engine.upgrade_table::<previous::Record, _>(descriptor())
+        } else {
+            engine.upgrade_table::<state_v7::Record, _>(descriptor())
+        };
+        let table = match upgrade {
             UpgradeOutcome::Upgraded(receipt) => receipt.table(),
             UpgradeOutcome::AlreadyCurrent(table) => table,
             UpgradeOutcome::Refused(refusal) => match *refusal.reason() {},
@@ -91,6 +111,7 @@ impl CreatingMemory for MemoryDefinition {
             job_vector: Vec::new(),
             configuration,
             delivery_claim: state::DeliveryClaim(None),
+            continuity: no_continuity_limits(),
         };
         let commit = memory.engine.begin_atomic_commit();
         memory

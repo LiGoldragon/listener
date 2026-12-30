@@ -155,7 +155,10 @@ impl KeepingJobs for Record {
     }
     fn drop_empty(&mut self) {
         self.job_vector.retain(|job| {
-            !job.terminal() || job.text().is_some() || matches!(job.audio, Audio::Directory(_))
+            !job.terminal()
+                || job.text().is_some()
+                || matches!(job.audio, Audio::Directory(_))
+                || !job.failed_try_vector.is_empty()
         });
     }
 }
@@ -228,6 +231,8 @@ impl Transitioning for Record {
                     transcript_vector: Vec::new(),
                     audio: Audio::Directory(location.directory.clone()),
                     imported_text: ImportedText(None),
+                    milliseconds_option: None,
+                    failed_try_vector: Vec::new(),
                 });
                 Ok(Output::Admitting(Admitting::Fresh(Fresh_Data {
                     kilobits: self.configuration.kilobits,
@@ -418,6 +423,8 @@ impl Transitioning for Record {
                     transcript_vector: Vec::new(),
                     audio: Audio::Erased,
                     imported_text: ImportedText(Some(import.text.clone())),
+                    milliseconds_option: None,
+                    failed_try_vector: Vec::new(),
                 });
                 Ok(Output::Imported(id))
             }
@@ -454,6 +461,38 @@ impl Transitioning for Record {
                     .ok_or_else(|| Error::WrongState(id.clone()))?;
                 self.job_vector.remove(index);
                 Ok(Output::StartAborted(id.clone()))
+            }
+            Input::RememberFailure(attempt) => {
+                let job = self.job(&attempt.job_id)?;
+                if !matches!(job.state, State::Recording | State::Transcribing) {
+                    return Err(Error::WrongState(attempt.job_id.clone()));
+                }
+                job.failed_try_vector.push(signal_listener::FailedTry {
+                    moment: execution.moment,
+                    r#try: attempt.r#try.clone(),
+                });
+                Ok(Output::FailureRemembered)
+            }
+            Input::Length(length) => {
+                self.job(&length.job_id)?.milliseconds_option = Some(length.milliseconds);
+                Ok(Output::LengthKept)
+            }
+            Input::SetContinuity(settings) => {
+                let valid = [
+                    settings.piece_limit.0,
+                    settings.long_notice.0,
+                    settings.session_length.0,
+                ]
+                .into_iter()
+                .flatten()
+                .all(|seconds| seconds.0 > 0);
+                if !valid {
+                    return Ok(Output::ContinuitySetting(ContinuitySetting::InvalidValue));
+                }
+                self.continuity = settings.clone();
+                Ok(Output::ContinuitySetting(ContinuitySetting::Continuity(
+                    settings.clone(),
+                )))
             }
             Input::Advance => Ok(Output::Next(self.next())),
         }

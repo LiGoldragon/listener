@@ -219,6 +219,7 @@ impl UpgradeFrom<Record> for state::Record {
                 recording_settings: settings.recording_settings,
             },
             delivery_claim: before.delivery_claim,
+            continuity: super::no_continuity_limits(),
         })
     }
 }
@@ -265,6 +266,8 @@ impl From<Job> for state::Job {
                 .collect(),
             audio: job.audio,
             imported_text: job.imported_text,
+            milliseconds_option: None,
+            failed_try_vector: Vec::new(),
         }
     }
 }

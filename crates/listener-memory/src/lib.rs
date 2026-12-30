@@ -8,6 +8,8 @@
 pub mod operations;
 #[path = "generated/state.rs"]
 pub mod state;
+#[path = "generated/state_v7.rs"]
+mod state_v7;
 mod store;
 mod transition;
 
@@ -78,7 +80,7 @@ pub(crate) trait Transitioning {
     fn next(&mut self) -> operations::Next;
 }
 /// A job's retained text and status, independent of its audio lifetime.
-pub(crate) trait ViewingJob {
+pub trait ViewingJob {
     fn text(&self) -> Option<&listener_library::Text>;
     fn ready(&self) -> Option<listener_library::Ready>;
     fn terminal(&self) -> bool;

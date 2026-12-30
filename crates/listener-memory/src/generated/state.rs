@@ -24,6 +24,7 @@ pub struct Record {
     pub job_vector: alloc::vec::Vec<Job>,
     pub configuration: listener_library::Configuration,
     pub delivery_claim: DeliveryClaim,
+    pub continuity: meta_signal_listener::Continuity,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -48,6 +49,8 @@ pub struct Job {
     pub transcript_vector: alloc::vec::Vec<listener_library::Transcript>,
     pub audio: Audio,
     pub imported_text: ImportedText,
+    pub milliseconds_option: core::option::Option<listener_library::Milliseconds>,
+    pub failed_try_vector: alloc::vec::Vec<signal_listener::FailedTry>,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

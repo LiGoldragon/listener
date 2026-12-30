@@ -1,7 +1,8 @@
 //! What the Nexus has its translator do, each thing an emission, and what it
 //! makes of the outcome. Nothing here reads the Matrix.
 use listener_emission::{
-    CopyCall, Emission, Hear_Data, Hearing_Data, Notice, NotifyCall, Outcome, PasteCall, Sound,
+    CopyCall, Emission, Hear_Data, Hearing_Data, Notice, NotifyCall, Outcome, PasteCall,
+    ProgressPath, Sound,
 };
 use listener_library::{
     AudioLocation, Backend, Configuration, CopyCallEnd, CopyExit, Delivery, DesktopDeadline,
@@ -31,6 +32,8 @@ pub struct HearingWork {
     pub backends: Vec<Backend>,
     pub configuration: Configuration,
     pub end: AudioEnd,
+    pub continuity: meta_signal_listener::Continuity,
+    pub progress_path: Option<ProgressPath>,
 }
 
 /// The outcome is waited for until it comes, or the translator is gone.
@@ -55,7 +58,7 @@ impl Effects {
 
     /// The backends in their order, until one gives a text. A service that
     /// listens is given the recording as it grows; any other, once it is whole.
-    pub async fn hear(&self, mut work: HearingWork) -> Hearing {
+    pub async fn hear(&self, mut work: HearingWork, mut failed: impl FnMut(Try)) -> Hearing {
         let settings = work.configuration;
         let mut tries = Vec::new();
         for backend in work.backends {
@@ -71,6 +74,8 @@ impl Effects {
                 sound,
                 backend,
                 term_vector: settings.term_vector.clone(),
+                continuity: work.continuity.clone(),
+                progress_path_option: work.progress_path.clone(),
             }))
             .await;
             let failing = match heard {
@@ -86,6 +91,7 @@ impl Effects {
                 backend_name,
                 failing,
             };
+            failed(attempt.clone());
             self.notify(Notice::Try(attempt.clone()), settings.desktop_deadline);
             tries.push(attempt);
         }

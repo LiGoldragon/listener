@@ -1,4 +1,4 @@
-# Listener 5.0.3
+# Listener 5.1.0 — continuity prototype
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
@@ -73,14 +73,28 @@ exec /example/bin/listener /example/place/translator "$1"
 
 The Signal contracts are defined in `signal-listener` and `meta-signal-listener`. Another Nexus says its input to `nexus` in Signal, and needs no Translator.
 
-- `Begin` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and changes nothing.
+- `Begin` begins a recording when none is recording, and answers `Begun.JobId.<job>`; while a job records it answers `Begun.Unchanged` and shows a notice without changing the recording.
 - `End` ends the recording at once and answers `Ended.JobId.<job>`, or `Ended.Unchanged` when nothing records.
 - `Levels` is a stream of the microphone's level: `Level.Opened.<n>` is the newest (0 before any recording), `Level.Changed.<n>` follows every level interval while a recording runs, and `Level.Lagged.<n>` stands for those a reader fell behind on. A level is the loudest sample of one interval in thousandths of full scale, 0 to 1000, linear. The interval is `LevelInterval`, the last field of the recording settings, in milliseconds.
 - `Subscribe` is a stream of the jobs that are kept and not delivered: `Subscribed.Opened` is all of them, `Subscribed.Changed` is what changed, and `Subscribed.Lagged` is all of them again when a reader fell behind by more than 256 changes. On `translator-meta` it is the same for the settings.
 
+- `JobViews` returns `JobsViewed`, one row per retained job, newest first: id and state, start time (Unix seconds), optional duration (milliseconds), optional text, whether a retry can be requested, optional retry progress, and the dated reasons for backend failures. An unknown duration is omitted, not reported as zero. Progress for Realtime carries the active backend, phase, audio sent in milliseconds and pieces completed. File hearing reports that it is waiting; it does not count upload bytes.
+
 A streaming backend hears the recording while it is made; a file backend waits for it to end.
 
-The store is a Matrix (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 7 (schema `listener-state-v7`). A record of format 6, which Listener 1.8 and 1.9 wrote, is upgraded when it is opened; UPGRADES.md says what of it goes. An older store is opened once by Listener 1.9 first. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently.
+### Long recordings
+
+On `translator-meta`, `ReadContinuity` reads the three settings and `SetContinuity.{ None Some.1200 Some.3300 }` is one example that sets them (seconds, in the order shown). New stores and migrated stores have `None` for all three. Settings are taken by the next recording or retry; present values must be positive.
+
+| Setting | Effect |
+| --- | --- |
+| Piece limit | `None` leaves Realtime audio uncut inside each session. `Some.600` commits at most ten minutes of audio at a time, in sequence. It does not change shorter takes that fit one session, or edit the Opus file. It can reduce a model's long-context errors, but loses context across seams and can split a word. The file backend still sends one whole file. |
+| Long notice | `Some` shows one notice if that many seconds elapse while capture is running. It does not stop it. |
+| Session length | `Some` opens and waits for a successor before committing and releasing the old connection, then resumes at the next sample. It applies to session age and sent audio duration. Set it below the service's ceiling, with time left for the handshake and final answer. Rotation itself requires a commit even with no optional piece limit; the returned texts are joined in order. |
+
+An unsuccessful Realtime attempt hands no partial text to the desktop. The remaining configured backends can still hear the kept recording in order.
+
+The store is a Matrix (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 8 (schema `listener-state-v8`). Records of format 6 and 7 upgrade when opened; UPGRADES.md describes the change. An older store is opened once by Listener 1.9 first. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently.
 
 ## The programs
 

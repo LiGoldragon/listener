@@ -22,6 +22,7 @@ mod opus;
 #[rustfmt::skip]
 #[path = "generated/programs.rs"]
 mod programs;
+mod progress;
 #[cfg(feature = "emitting")]
 mod words;
 pub use generated::*;

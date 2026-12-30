@@ -15,7 +15,7 @@ datom = ["dep:datom-codec", "listener-library/datom", "translator-contract/datom
 # Nexus takes the vocabulary alone and links none of these.
 emitting = [
   "datom", "dep:base64", "dep:futures-util", "dep:listener-recording", "dep:ogg", "dep:serde_json",
-  "dep:signal", "dep:tokio", "dep:tokio-tungstenite", "dep:translator", "dep:ureq",
+  "dep:tokio", "dep:tokio-tungstenite", "dep:translator", "dep:ureq",
 ]
 
 [dependencies]
@@ -28,7 +28,9 @@ listener-recording = { path = "../listener-recording", optional = true }
 nexus.workspace = true
 ogg = { version = "0.9", optional = true }
 serde_json = { version = "1", optional = true }
-signal = { workspace = true, optional = true }
+signal.workspace = true
+signal-listener.workspace = true
+meta-signal-listener.workspace = true
 tokio = { version = "1.53.1", default-features = false, features = ["macros", "net", "rt", "sync", "time"], optional = true }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
 translator = { workspace = true, optional = true }

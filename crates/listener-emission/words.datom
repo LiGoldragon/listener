@@ -76,4 +76,6 @@
       Gap.«The sound had a gap, which ended the recording; what came before it is transcribed.»
     ⦄
   }
+  { «Recording still running» «Listener has been recording for {seconds} seconds. End the recording when you are done.» }
+  { «Already recording» «Listener is still recording. Beginning again did not start a new job.» }
 }

@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.0.4";
+        version = "5.1.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1218,6 +1218,11 @@ rec {
             optional = true;
           }
           {
+            name = "meta-signal-listener";
+            packageId = "meta-signal-listener";
+            usesDefaultFeatures = false;
+          }
+          {
             name = "nexus";
             packageId = "nexus";
             usesDefaultFeatures = false;
@@ -1241,7 +1246,11 @@ rec {
           {
             name = "signal";
             packageId = "signal";
-            optional = true;
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "signal-listener";
+            packageId = "signal-listener";
             usesDefaultFeatures = false;
           }
           {
@@ -1283,7 +1292,7 @@ rec {
         ];
         features = {
           "datom" = [ "dep:datom-codec" "listener-library/datom" "translator-contract/datom" ];
-          "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-recording" "dep:ogg" "dep:serde_json" "dep:signal" "dep:tokio" "dep:tokio-tungstenite" "dep:translator" "dep:ureq" ];
+          "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-recording" "dep:ogg" "dep:serde_json" "dep:tokio" "dep:tokio-tungstenite" "dep:translator" "dep:ureq" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
       };
@@ -1362,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.0.4";
+        version = "5.1.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1419,7 +1428,7 @@ rec {
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.0.4";
+        version = "5.1.0";
         edition = "2024";
         crateBin = [
           {
@@ -1487,7 +1496,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.0.4";
+        version = "5.1.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1502,6 +1511,10 @@ rec {
             name = "listener-library";
             packageId = "listener-library";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "ogg";
+            packageId = "ogg";
           }
           {
             name = "rkyv";
@@ -1547,7 +1560,7 @@ rec {
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.0.4";
+        version = "5.1.0";
         edition = "2024";
         crateBin = [
           {
@@ -1790,13 +1803,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "6.1.1";
+        version = "6.1.2";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/LiGoldragon/meta-signal-listener";
-          rev = "4b71bddbd9c8de1d45b2d591b7abfdcdffd2370a";
-          sha256 = "01cj7x4kwr2lc7l3gnycknxml4hmczw4y3a3zavfd5b7s24a0jdy";
+          url = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git";
+          rev = "814a8f2607581ae97d70c4c3a5e7a209a14e9957";
+          sha256 = "1lvrrliq5a41gjla5j3zkbc3wc7fyzb60np0ghr8knx8jbxwp9bf";
         };
         libName = "meta_signal_listener";
         dependencies = [
@@ -3116,13 +3129,13 @@ rec {
       };
       "signal-listener" = rec {
         crateName = "signal-listener";
-        version = "6.1.1";
+        version = "6.1.2";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/LiGoldragon/signal-listener";
-          rev = "e96eef9d7e5eaf00c52d63dfba7c7c84b2c2ea4a";
-          sha256 = "0cjmck44fmlvnf69d26mlkrh54scrm4a2m6lqrynvzrmbzsam520";
+          url = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git";
+          rev = "77807f0a5f2a6440eaea2c93c671fccd816967e0";
+          sha256 = "1276jg2pm4nqrq7mk5bjx691zki6kk0pc4a4280hy4k4k2fbrwj5";
         };
         libName = "signal_listener";
         dependencies = [

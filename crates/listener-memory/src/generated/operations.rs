@@ -33,6 +33,26 @@ pub struct Import_Data {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct RememberFailure_Data {
+    pub job_id: listener_library::JobId,
+    pub r#try: listener_library::Try,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Length_Data {
+    pub job_id: listener_library::JobId,
+    pub milliseconds: listener_library::Milliseconds,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Input {
     Admit,
     Seal,
@@ -52,6 +72,9 @@ pub enum Input {
     Recover,
     AbortStart(listener_library::JobId),
     Advance,
+    RememberFailure(RememberFailure_Data),
+    Length(Length_Data),
+    SetContinuity(meta_signal_listener::Continuity),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -76,6 +99,9 @@ pub enum Output {
     Imported(listener_library::JobId),
     Recovered(Recovery),
     StartAborted(listener_library::JobId),
+    FailureRemembered,
+    LengthKept,
+    ContinuitySetting(ContinuitySetting),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -236,8 +262,18 @@ pub enum Applying {
     InvalidValue,
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum ContinuitySetting {
+    Continuity(meta_signal_listener::Continuity),
+    InvalidValue,
+}
+#[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(7794694655378184747i64),
+    ::signal::ContractDigest(-5222147040978386502i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

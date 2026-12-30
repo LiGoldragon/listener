@@ -28,6 +28,11 @@ impl Words {
             Notice::NotPasted(cause) => self.not_pasted.0.said(cause),
             Notice::NotCopied(cause) => self.not_copied.0.said(cause),
             Notice::InterruptionCause(cause) => self.recording_interrupted.0.said(cause),
+            Notice::RecordingLong(time) => self
+                .recording_long
+                .0
+                .filled("{seconds}", &time.0.to_string()),
+            Notice::AlreadyRecording => self.already_recording.0,
         }
     }
 }

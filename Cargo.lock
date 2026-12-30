@@ -369,7 +369,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "5.0.4"
+version = "5.1.0"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -377,11 +377,13 @@ dependencies = [
  "listener-library",
  "listener-recording",
  "logos-zero",
+ "meta-signal-listener",
  "nexus",
  "ogg",
  "rkyv",
  "serde_json",
  "signal",
+ "signal-listener",
  "tokio",
  "tokio-tungstenite",
  "translator",
@@ -408,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "5.0.4"
+version = "5.1.0"
 dependencies = [
  "listener-library",
  "logos-zero",
@@ -423,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus"
-version = "5.0.4"
+version = "5.1.0"
 dependencies = [
  "futures-util",
  "listener-emission",
@@ -440,12 +442,13 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "5.0.4"
+version = "5.1.0"
 dependencies = [
  "cc",
  "datom-codec",
  "listener-library",
  "logos-zero",
+ "ogg",
  "pkg-config",
  "rkyv",
  "rustix",
@@ -455,7 +458,7 @@ dependencies = [
 
 [[package]]
 name = "listener-translator"
-version = "5.0.4"
+version = "5.1.0"
 dependencies = [
  "listener-emission",
  "listener-library",
@@ -520,8 +523,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "meta-signal-listener"
-version = "6.1.1"
-source = "git+https://github.com/LiGoldragon/meta-signal-listener?rev=4b71bddbd9c8de1d45b2d591b7abfdcdffd2370a#4b71bddbd9c8de1d45b2d591b7abfdcdffd2370a"
+version = "6.1.2"
+source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git?rev=814a8f2607581ae97d70c4c3a5e7a209a14e9957#814a8f2607581ae97d70c4c3a5e7a209a14e9957"
 dependencies = [
  "datom-codec",
  "listener-library",
@@ -919,8 +922,8 @@ dependencies = [
 
 [[package]]
 name = "signal-listener"
-version = "6.1.1"
-source = "git+https://github.com/LiGoldragon/signal-listener?rev=e96eef9d7e5eaf00c52d63dfba7c7c84b2c2ea4a#e96eef9d7e5eaf00c52d63dfba7c7c84b2c2ea4a"
+version = "6.1.2"
+source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git?rev=77807f0a5f2a6440eaea2c93c671fccd816967e0#77807f0a5f2a6440eaea2c93c671fccd816967e0"
 dependencies = [
  "datom-codec",
  "listener-library",

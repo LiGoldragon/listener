@@ -4,9 +4,12 @@ use crate::{
     desktop::Timing,
     emitting::{Bounding, Driving},
 };
-use listener_library::{Backend, Detail, FailedTool, Failure, KeyUnsupplied, Protocol, Text};
+use listener_library::{
+    Backend, Detail, FailedTool, Failure, KeyUnsupplied, Milliseconds, Protocol, Text,
+};
 use listener_recording::AudioLocating;
 use serde_json::Value;
+use signal_listener::{CompletedPieces, RetryPhase, RetryProgress, Transferred};
 use std::{fmt::Display, io::Write, net::IpAddr};
 use translator::Calling;
 use translator_contract::{Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Resting};
@@ -48,6 +51,7 @@ impl ProcessCallable for KeyCall<'_> {
 
 impl Hear_Data {
     pub fn hear(&self) -> Result<Text, Failure> {
+        self.progress(RetryPhase::Preparing);
         let key = KeyCall(&self.backend)
             .run()
             .map_err(Failure::KeyUnsupplied)?;
@@ -55,12 +59,26 @@ impl Hear_Data {
             Protocol::OpenAiRealtimeTranscription(streaming) => {
                 self.listened(streaming, &key).driven()?
             }
-            Protocol::OpenAiTranscription => self.answered(&key)?,
+            Protocol::OpenAiTranscription => {
+                self.progress(RetryPhase::WaitingForText);
+                self.answered(&key)?
+            }
         };
         if text.0.trim().is_empty() {
             return Err(Failure::NothingHeard);
         }
         Ok(text)
+    }
+
+    fn progress(&self, phase: RetryPhase) {
+        if let Some(path) = &self.progress_path_option {
+            let _ = path.publish(&RetryProgress {
+                backend_name_option: Some(self.backend.backend_name.clone()),
+                retry_phase: phase,
+                transferred: Transferred(Milliseconds(0)),
+                completed_pieces: CompletedPieces(0),
+            });
+        }
     }
 
     /// The backend's address. The key is sent in the clear to this machine alone.

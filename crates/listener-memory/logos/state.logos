@@ -2,10 +2,12 @@ Matrix
 [ :listener_library:JobId :listener_library:Moment :listener_library:State
   :listener_library:Delivery :listener_library:Sequence :listener_library:BackendName
   :listener_library:Transcript :listener_library:Text :listener_library:Directory
-  :listener_library:Configuration ]
-[ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> } ]
+  :listener_library:Configuration :listener_library:Milliseconds
+  :signal_listener:FailedTry
+  :meta_signal_listener:Continuity ]
+[ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> Continuity } ]
 []
 []
 [ Job.{ JobId Moment State Delivery Sequence ⟦BackendName⟧ ⟦Transcript⟧ Audio
-    ImportedText.Option<Text> }
+    ImportedText.Option<Text> Option<Milliseconds> ⟦FailedTry⟧ }
   Audio.[ Directory Erased ] ]
