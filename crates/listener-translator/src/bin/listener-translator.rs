@@ -73,8 +73,7 @@ impl Carrying for Connection {
         O: Worded + Continuing,
         Signal<O>: Restorable<O>,
     {
-        let text = self.request_text()?;
-        let input = match I::read(&text) {
+        let input = match self.read_request::<I>()? {
             Ok(input) => input,
             Err(error) => return self.write_text(&error.word()),
         };

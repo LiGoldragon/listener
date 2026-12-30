@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.2.2";
+        version = "5.2.3";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1371,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.2.2";
+        version = "5.2.3";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1434,7 +1434,7 @@ rec {
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.2.2";
+        version = "5.2.3";
         edition = "2024";
         crateBin = [
           {
@@ -1502,7 +1502,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.2.2";
+        version = "5.2.3";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1566,7 +1566,7 @@ rec {
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.2.2";
+        version = "5.2.3";
         edition = "2024";
         crateBin = [
           {
@@ -3832,14 +3832,14 @@ rec {
       };
       "translator" = rec {
         crateName = "translator";
-        version = "0.1.3";
+        version = "0.1.4";
         edition = "2024";
         crateBin = [];
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git";
-          rev = "4cd881845927d95ce5ca9d1a115e190f07e2cb35";
-          sha256 = "07vl6p7ssvvn2ysm49r597fpyqmc4l2dbxn3iq0hscz211cpgk6b";
+          rev = "11e1a9ddf20f8a0bd448072f389e94d4136bd920";
+          sha256 = "0kc9qzp4sxl51ck841iyh7n56h2zg3yv68zyps5b1m0nmf688h68";
         };
         dependencies = [
           {
@@ -3875,13 +3875,13 @@ rec {
       };
       "translator-contract" = rec {
         crateName = "translator-contract";
-        version = "0.1.3";
+        version = "0.1.4";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "file:///home/li/prototype-worktrees/bc1a75-gsjb/translator-pickup.git";
-          rev = "4cd881845927d95ce5ca9d1a115e190f07e2cb35";
-          sha256 = "07vl6p7ssvvn2ysm49r597fpyqmc4l2dbxn3iq0hscz211cpgk6b";
+          rev = "11e1a9ddf20f8a0bd448072f389e94d4136bd920";
+          sha256 = "0kc9qzp4sxl51ck841iyh7n56h2zg3yv68zyps5b1m0nmf688h68";
         };
         libName = "translator_contract";
         dependencies = [

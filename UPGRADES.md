@@ -1,5 +1,9 @@
 # Upgrades
 
+## 5.2.3 — align the classic Translator limits
+
+Use `{ { 120000 8388608 } { 8388608 64 } 128 None }` as the stock settings record. The first pair is FrameDeadlineMilliseconds and FrameCapacityBytes; the second pair is TextLimits (NodeLimit and DepthLimit). WorkerCeiling and the optional FirstAnswerDeadlineMilliseconds follow. The wire is unchanged.
+
 ## 5.2.2 — classic Translator socket limits
 
 The Signal and Datom wire formats and kept state are unchanged. Set `CLASSIC_TRANSLATOR_LIMITS` to a file to override transfer milliseconds, worker ceiling, text bytes and the caller’s optional first-answer milliseconds. The defaults are `{ 120000 128 8388608 None }`; long work still has no default first-answer deadline. New connections read the current file.
