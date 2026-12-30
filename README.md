@@ -1,4 +1,4 @@
-# Listener 5.3.3 — continuity prototype
+# Listener 5.3.4 — continuity prototype
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
@@ -60,7 +60,7 @@ ExecStart=/example/bin/listener-nexus
 Restart=always
 ```
 
-A program that cannot start says why on standard error. For a truncated Matrix, the Nexus names the store, leaves it untouched, sends a desktop notice through the already-tuned Translator, and exits 78 so the supervisor can wait for a restored backup.
+When its store can take no write, as on a full disk, the Nexus ends: it first waits until the notices on their way are shown, for the `DesktopDeadline` at most. A program that cannot start says why on standard error. For a truncated Matrix, the Nexus names the store, leaves it untouched, sends a desktop notice through the already-tuned Translator, and exits 78 so the supervisor can wait for a restored backup.
 
 ## What is said to it
 

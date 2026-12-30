@@ -15,7 +15,8 @@ use tokio::{
 };
 use translator_contract::{CLASSIC_STOCK_LIMITS, NEXUS, NEXUS_META, Serving};
 
-/// It ends when its store cannot be written, and waits for no outcome then.
+/// It ends when its store cannot be written, and waits for no outcome then but
+/// that of its notices.
 fn main() -> Result<ExitCode, Box<dyn Error + Send + Sync>> {
     let runtime = Runtime::new()?;
     let ended = runtime.block_on(run());

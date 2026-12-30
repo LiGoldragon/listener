@@ -12,7 +12,11 @@ use listener_library::{
 use meta_signal_listener::AnswerFlaw;
 use nexus::Unobserved;
 use signal_listener::{Handed, QualityWarning};
-use tokio::sync::{Mutex, watch};
+use std::time::Duration;
+use tokio::{
+    sync::{Mutex, watch},
+    time::timeout,
+};
 use translator_contract::{CLASSIC_STOCK_LIMITS, Dialing, TRANSLATOR};
 
 /// Whether a recording has ended, and its file is whole.
@@ -27,6 +31,8 @@ impl AudioEnd {
 pub struct Effects {
     /// One text at a time is given to the desktop.
     desktop: Mutex<()>,
+    /// How many notices are on their way there.
+    notices: watch::Sender<usize>,
 }
 pub struct HearingWork {
     pub location: AudioLocation,
@@ -85,12 +91,30 @@ pub(crate) async fn emitted(emission: Emission) -> Result<Outcome, Unobserved> {
 }
 
 impl Effects {
-    /// Nothing waits for a notice.
+    /// Nothing waits for a notice but the end of the Nexus.
     pub fn notify(&self, notice: Notice, desktop_deadline: DesktopDeadline) {
-        tokio::spawn(emitted(Emission::Notify(NotifyCall {
-            notice,
-            desktop_deadline,
-        })));
+        self.notices.send_modify(|notices| *notices += 1);
+        let notices = self.notices.clone();
+        tokio::spawn(async move {
+            let _ = emitted(Emission::Notify(NotifyCall {
+                notice,
+                desktop_deadline,
+            }))
+            .await;
+            notices.send_modify(|notices| *notices -= 1);
+        });
+    }
+
+    /// Waits until each notice on its way has been shown, for the deadline at
+    /// most.
+    pub async fn notified(&self, desktop_deadline: DesktopDeadline) {
+        let mut notices = self.notices.subscribe();
+        let _ = timeout(
+            // The configuration is validated before it enters the Matrix.
+            Duration::from_secs(desktop_deadline.0.0 as u64),
+            notices.wait_for(|notices| *notices == 0),
+        )
+        .await;
     }
 
     /// A suspect text is labelled before it is handed.

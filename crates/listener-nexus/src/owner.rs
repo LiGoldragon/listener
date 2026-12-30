@@ -149,7 +149,8 @@ pub trait Running {
     ) -> Result<(Self, memory::Recovery), Box<dyn Error + Send + Sync>>
     where
         Self: Sized;
-    /// Runs until the store cannot be written; that error ends the Nexus.
+    /// Runs until the store cannot be written; that error ends the Nexus, once
+    /// the notices on their way are shown.
     async fn run(
         self,
         recovery: memory::Recovery,
@@ -324,7 +325,13 @@ impl Running for Owner {
                     }
                     let _ = self.commit(memory::Input::Interrupt(id));
                 }
-                Event::Unstored(error) => return Err(error),
+                // What starts the two may end the Translator with the Nexus.
+                Event::Unstored(error) => {
+                    self.effects
+                        .notified(self.journal.settings().desktop_deadline)
+                        .await;
+                    return Err(error);
+                }
                 Event::CaptureEnded(id, end) => {
                     self.journal.level_measured(Level(0));
                     if let Some(capture) = self.recordings.remove(&id) {

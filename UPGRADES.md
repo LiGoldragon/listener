@@ -1,5 +1,12 @@
 # Upgrades
 
+## 5.3.4 — He is told on a full disk too
+
+- **The end of the Nexus waits for its notices.** When its store can take no write it ends, as before; now it first waits until the notices on their way are shown, for the `DesktopDeadline` at most. Until now what starts the two could end the Translator before it had shown that no recording began, or that one was interrupted.
+- **Words.** Two sentences say more: `ListenerStopped` begins with what he must know, and `NotBegun`'s `Unwritable` says that the disk may be full. Their type is as in 5.3.3.
+
+No contract, setting or stored format changes.
+
 ## 5.3.3 — He is told that a recording was cut, and that none began
 
 - **Words.** `words.datom` has a new title with a sentence for each cause, `NotBegun`, after `AlreadyRecording`; and `RecordingInterrupted` has a new cause, `ListenerStopped`: use the new file. A Translator with an old one does not start.
