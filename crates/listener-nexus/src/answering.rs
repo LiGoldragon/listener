@@ -3,18 +3,18 @@
 use crate::owner::Event;
 use futures_util::StreamExt;
 use meta_signal_listener as meta;
-use signal::{Frame, FrameError, Signalizable, Stream};
+use signal::{Frame, Signalizable, Stream};
 use signal_listener as ordinary;
 use std::{
     io::{self, ErrorKind},
-    os::{fd::AsFd, unix::net::UnixStream},
+    os::fd::AsFd,
 };
 use tokio::{
     io::{Interest, unix::AsyncFd},
     runtime::Handle,
     sync::{mpsc, oneshot},
 };
-use translator_contract::Speaking;
+use translator_contract::{Connection, Speaking};
 
 #[derive(Clone)]
 pub struct Asked {
@@ -23,11 +23,11 @@ pub struct Asked {
 }
 
 pub trait Answering {
-    fn ordinary(&self, stream: UnixStream) -> io::Result<()>;
-    fn meta(&self, stream: UnixStream) -> io::Result<()>;
+    fn ordinary(&self, stream: Connection) -> io::Result<()>;
+    fn meta(&self, stream: Connection) -> io::Result<()>;
 }
 impl Answering for Asked {
-    fn ordinary(&self, mut stream: UnixStream) -> io::Result<()> {
+    fn ordinary(&self, mut stream: Connection) -> io::Result<()> {
         use ordinary::{Answer, Output};
         let input = stream.hear()?;
         match self.ask(|answer| Event::Ordinary(input, answer))? {
@@ -38,7 +38,7 @@ impl Answering for Asked {
         .or_gone()
     }
 
-    fn meta(&self, mut stream: UnixStream) -> io::Result<()> {
+    fn meta(&self, mut stream: Connection) -> io::Result<()> {
         use meta::{Answer, Output};
         let input = stream.hear()?;
         match self.ask(|answer| Event::Meta(input, answer))? {
@@ -55,19 +55,10 @@ trait Leaving {
 }
 impl Leaving for io::Result<()> {
     fn or_gone(self) -> Self {
-        self.or_else(
-            |error| match error.get_ref().and_then(|error| error.downcast_ref()) {
-                Some(FrameError::Io(cause))
-                    if matches!(
-                        cause.kind(),
-                        ErrorKind::BrokenPipe | ErrorKind::ConnectionReset
-                    ) =>
-                {
-                    Ok(())
-                }
-                _ => Err(error),
-            },
-        )
+        self.or_else(|error| match error.kind() {
+            ErrorKind::BrokenPipe | ErrorKind::ConnectionReset => Ok(()),
+            _ => Err(error),
+        })
     }
 }
 
@@ -80,7 +71,7 @@ trait Asking {
     /// Each frame said as it comes, until the client is gone; its going is waited for with the frame.
     fn follow<State, Change, Output: Signalizable>(
         &self,
-        stream: UnixStream,
+        stream: Connection,
         frames: Stream<State, Change>,
         said: fn(Frame<State, Change>) -> Output,
     ) -> io::Result<()>;
@@ -97,20 +88,20 @@ impl Asking for Asked {
 
     fn follow<State, Change, Output: Signalizable>(
         &self,
-        stream: UnixStream,
+        stream: Connection,
         mut frames: Stream<State, Change>,
         said: fn(Frame<State, Change>) -> Output,
     ) -> io::Result<()> {
         let _runtime = self.runtime.enter();
         // Of this interest, the one event of a socket is a hang-up.
-        let client = AsyncFd::with_interest(stream.as_fd(), Interest::PRIORITY)?;
+        let client = AsyncFd::with_interest(stream.unix().as_fd(), Interest::PRIORITY)?;
         while let Some(frame) = self.runtime.block_on(async {
             tokio::select! {
                 _ = client.ready(Interest::PRIORITY) => None,
                 frame = frames.next() => frame,
             }
         }) {
-            (&stream).say(&said(frame))?;
+            stream.send_signal(&said(frame))?;
         }
         Ok(())
     }

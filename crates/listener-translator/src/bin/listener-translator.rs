@@ -6,13 +6,11 @@ use nexus::Unobserved;
 use rustix::event::{PollFd, PollFlags, poll};
 use signal::{Restorable, Signal, Signalizable};
 use signal_listener as ordinary;
-use std::{
-    io::{self, ErrorKind, Read, Write},
-    os::unix::net::UnixStream,
-};
+use std::io::{self, ErrorKind};
 use translator::{Translating, Worded};
 use translator_contract::{
-    NEXUS, NEXUS_META, Serving, Socket, Speaking, TRANSLATOR, TRANSLATOR_META, TUNING,
+    Connection, FirstAnswer, NEXUS, NEXUS_META, Serving, Socket, Speaking, TRANSLATOR,
+    TRANSLATOR_META, TUNING,
 };
 
 /// Whether another answer can follow this one.
@@ -32,11 +30,11 @@ impl Continuing for meta::Output {
 
 /// Waits until the Nexus has more to say, or the client has gone.
 trait Waiting {
-    fn stays_until(&self, nexus: &UnixStream) -> io::Result<bool>;
+    fn stays_until(&self, nexus: &Connection) -> io::Result<bool>;
 }
-impl Waiting for UnixStream {
+impl Waiting for Connection {
     /// A client that has only said all it had to say is still there: a hang-up is both ways.
-    fn stays_until(&self, nexus: &UnixStream) -> io::Result<bool> {
+    fn stays_until(&self, nexus: &Connection) -> io::Result<bool> {
         let mut ends = [
             PollFd::new(self, PollFlags::empty()),
             PollFd::new(nexus, PollFlags::IN),
@@ -68,38 +66,39 @@ trait Carrying {
         O: Worded + Continuing,
         Signal<O>: Restorable<O>;
 }
-impl Carrying for UnixStream {
-    fn carry_all<I, O>(mut self, nexus: &Socket) -> io::Result<()>
+impl Carrying for Connection {
+    fn carry_all<I, O>(self, nexus: &Socket) -> io::Result<()>
     where
         I: Worded + Signalizable,
         O: Worded + Continuing,
         Signal<O>: Restorable<O>,
     {
-        let mut text = String::new();
-        self.read_to_string(&mut text)?;
+        let text = self.request_text()?;
         let input = match I::read(&text) {
             Ok(input) => input,
-            Err(error) => return self.write_all(error.word().as_bytes()),
+            Err(error) => return self.write_text(&error.word()),
         };
-        let Ok(mut nexus) = UnixStream::connect(nexus.0) else {
-            return self.write_all(Unobserved::Unsubmitted.word().as_bytes());
+        let Ok(mut nexus) = Connection::connect(nexus.0, FirstAnswer::Unbounded) else {
+            return self.write_text(&Unobserved::Unsubmitted.word());
         };
         let mut answer = nexus.say(&input).and_then(|()| nexus.hear::<O>());
-        if answer.is_err() {
-            self.write_all(Unobserved::Unanswered.word().as_bytes())?;
-        }
-        while let Ok(output) = answer {
-            self.write_all(output.word().as_bytes())?;
+        loop {
+            let output = match answer {
+                Ok(output) => output,
+                Err(error) => {
+                    self.write_text(&Unobserved::Unanswered.word())?;
+                    return Err(error);
+                }
+            };
             if !output.goes_on() {
-                break;
+                return self.write_text(&output.word());
             }
-            self.write_all(b"\n")?;
+            self.write_text(&format!("{}\n", output.word()))?;
             if !self.stays_until(&nexus)? {
-                break;
+                return Ok(());
             }
             answer = nexus.hear();
         }
-        Ok(())
     }
 }
 

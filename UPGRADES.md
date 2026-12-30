@@ -1,5 +1,9 @@
 # Upgrades
 
+## 5.2.2 — classic Translator socket limits
+
+The Signal and Datom wire formats and kept state are unchanged. Set `CLASSIC_TRANSLATOR_LIMITS` to a file to override transfer milliseconds, worker ceiling, text bytes and the caller’s optional first-answer milliseconds. The defaults are `{ 120000 128 8388608 None }`; long work still has no default first-answer deadline. New connections read the current file.
+
 ## 5.2.1 — A store cut short
 
 The Nexus refuses a truncated Matrix before opening it and leaves it intact. It identifies the affected store and asks for a complete backup; with a tuned Translator it also shows this at the desktop. Update the pair and words together. There is no Matrix-format change. Unresolved names in an old backend order, including names that were already dangling, do not carry over.
