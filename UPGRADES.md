@@ -1,5 +1,9 @@
 # Upgrades
 
+## 5.3.1 — 5.3.0 on the classic Translator library
+
+Joins 5.3.0 and 5.2.3, each as written below. Nothing else changes.
+
 ## 5.3.0 — Long sound in parts, a slow disk, a broken answer; prototype only
 
 - **Store.** Format 10. A format-9 store of 5.2 opens directly, and so does every format that 5.2 opens. Keep a copy before: older software cannot open the new format. A limit of `SetContinuity` that was `None` becomes that of a new store, a part of 300 seconds and a session of 1500; one that was set is kept.
@@ -9,6 +13,14 @@
 - **A broken answer goes on to the next backend.** Until now an empty or repeating answer of a live service ended the walk. A file service is judged alike: an empty answer to sound with something in it is `EmptyPiece`, where it was `NothingHeard`.
 - **A live hearing the disk held up** for longer than the `Stall` is begun again with the whole recording. Until now it failed.
 - [Long recordings](README.md#long-recordings) and what follows it describe the settings.
+
+## 5.2.3 — align the classic Translator limits
+
+Use `{ { 120000 8388608 } { 8388608 64 } 128 None }` as the stock settings record. The first pair is FrameDeadlineMilliseconds and FrameCapacityBytes; the second pair is TextLimits (NodeLimit and DepthLimit). WorkerCeiling and the optional FirstAnswerDeadlineMilliseconds follow. The wire is unchanged.
+
+## 5.2.2 — classic Translator socket limits
+
+The Signal and Datom wire formats and kept state are unchanged. Set `CLASSIC_TRANSLATOR_LIMITS` to a file to override transfer milliseconds, worker ceiling, text bytes and the caller’s optional first-answer milliseconds. The defaults are `{ 120000 128 8388608 None }`; long work still has no default first-answer deadline. New connections read the current file.
 
 ## 5.2.1 — A store cut short
 
