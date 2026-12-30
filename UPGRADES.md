@@ -1,5 +1,9 @@
 # Upgrades
 
+
+## 5.1.1 — Explicit continuity contract feature
+
+Enable the meta contract datom feature where the emission crate speaks datoms, including its isolated Nix build. No runtime or stored-format change.
 ## 5.1.0 — Continuity prototype, not deployed
 
 - Matrix format 8 upgrades formats 6 and 7 on first open. Preserve a copy for rollback. It keeps duration when known and failed backend attempts, including attempts before a successful retry. It cannot recover an old failure that was not stored.

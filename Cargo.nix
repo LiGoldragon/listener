@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.1.0";
+        version = "5.1.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1291,7 +1291,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "listener-library/datom" "translator-contract/datom" ];
+          "datom" = [ "dep:datom-codec" "listener-library/datom" "meta-signal-listener/datom" "translator-contract/datom" ];
           "emitting" = [ "datom" "dep:base64" "dep:futures-util" "dep:listener-recording" "dep:ogg" "dep:serde_json" "dep:tokio" "dep:tokio-tungstenite" "dep:translator" "dep:ureq" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "emitting" ];
@@ -1371,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.1.0";
+        version = "5.1.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1428,7 +1428,7 @@ rec {
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.1.0";
+        version = "5.1.1";
         edition = "2024";
         crateBin = [
           {
@@ -1496,7 +1496,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.1.0";
+        version = "5.1.1";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1560,7 +1560,7 @@ rec {
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.1.0";
+        version = "5.1.1";
         edition = "2024";
         crateBin = [
           {
