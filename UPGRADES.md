@@ -1,5 +1,9 @@
 # Upgrades
 
+## 5.3.2 — 5.3.1 on Translator library 0.1.5
+
+Joins 5.2.4, as written below. Nothing else changes.
+
 ## 5.3.1 — 5.3.0 on the classic Translator library
 
 Joins 5.3.0 and 5.2.3, each as written below. Nothing else changes.
@@ -13,6 +17,17 @@ Joins 5.3.0 and 5.2.3, each as written below. Nothing else changes.
 - **A broken answer goes on to the next backend.** Until now an empty or repeating answer of a live service ended the walk. A file service is judged alike: an empty answer to sound with something in it is `EmptyPiece`, where it was `NothingHeard`.
 - **A live hearing the disk held up** for longer than the `Stall` is begun again with the whole recording. Until now it failed.
 - [Long recordings](README.md#long-recordings) and what follows it describe the settings.
+
+## 5.2.4 — distinguish refusal, and count readers rather than work
+
+The classic transport takes a typed bootstrap snapshot; the Nexus reads no
+limits Datom and no limits environment variable. A whole incoming request
+releases the admission slot before the work begins. There is no wire or
+Matrix-format change.
+
+When the Nexus ends during a subscription, the translator finishes the
+stream with the Datom `Unanswered` before EOF. Previously the stream only
+ended. A client that closes its own subscription still ends without a notice.
 
 ## 5.2.3 — align the classic Translator limits
 

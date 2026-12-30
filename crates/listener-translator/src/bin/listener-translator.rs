@@ -9,8 +9,8 @@ use signal_listener as ordinary;
 use std::io::{self, ErrorKind};
 use translator::{Translating, Worded};
 use translator_contract::{
-    Connection, FirstAnswer, NEXUS, NEXUS_META, Serving, Socket, Speaking, TRANSLATOR,
-    TRANSLATOR_META, TUNING,
+    CLASSIC_STOCK_LIMITS, Connection, FirstAnswer, NEXUS, NEXUS_META, Serving, Socket, Speaking,
+    TRANSLATOR, TRANSLATOR_META, TUNING,
 };
 
 /// Whether another answer can follow this one.
@@ -77,7 +77,8 @@ impl Carrying for Connection {
             Ok(input) => input,
             Err(error) => return self.write_text(&error.word()),
         };
-        let Ok(mut nexus) = Connection::connect(nexus.0, FirstAnswer::Unbounded) else {
+        let Ok(mut nexus) = Connection::connect(nexus.0, FirstAnswer::Unbounded, self.limits())
+        else {
             return self.write_text(&Unobserved::Unsubmitted.word());
         };
         let mut answer = nexus.say(&input).and_then(|()| nexus.hear::<O>());
@@ -104,12 +105,17 @@ impl Carrying for Connection {
 /// It does not start without its words.
 fn main() -> io::Result<()> {
     Words::of_place()?;
-    TUNING.serve(|stream| stream.tune::<Programs>().or_gone())?;
-    TRANSLATOR_META.serve(|stream| {
-        let carried = stream.carry_all::<meta::Input, meta::Output>(&NEXUS_META);
-        carried.or_gone()
-    })?;
+    TUNING
+        .with_limits(CLASSIC_STOCK_LIMITS)
+        .serve(|stream| stream.tune::<Programs>().or_gone())?;
+    TRANSLATOR_META
+        .with_limits(CLASSIC_STOCK_LIMITS)
+        .serve(|stream| {
+            let carried = stream.carry_all::<meta::Input, meta::Output>(&NEXUS_META);
+            carried.or_gone()
+        })?;
     TRANSLATOR
+        .with_limits(CLASSIC_STOCK_LIMITS)
         .serve(|stream| match stream.brings_signal()? {
             true => stream.emit::<Emission>(),
             false => stream

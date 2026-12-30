@@ -13,7 +13,7 @@ use tokio::{
     runtime::{Handle, Runtime},
     sync::mpsc,
 };
-use translator_contract::{NEXUS, NEXUS_META, Serving};
+use translator_contract::{CLASSIC_STOCK_LIMITS, NEXUS, NEXUS_META, Serving};
 
 /// It ends when its store cannot be written, and waits for no outcome then.
 fn main() -> Result<ExitCode, Box<dyn Error + Send + Sync>> {
@@ -46,8 +46,12 @@ async fn run() -> Result<ExitCode, Box<dyn Error + Send + Sync>> {
         runtime: Handle::current(),
     };
     let by_meta = asked.clone();
-    NEXUS_META.serve(move |stream| by_meta.meta(stream))?;
-    NEXUS.serve(move |stream| asked.ordinary(stream))?;
+    NEXUS_META
+        .with_limits(CLASSIC_STOCK_LIMITS)
+        .serve(move |stream| by_meta.meta(stream))?;
+    NEXUS
+        .with_limits(CLASSIC_STOCK_LIMITS)
+        .serve(move |stream| asked.ordinary(stream))?;
     // It claims the text that is next, so nothing may fail after it.
     let (owner, recovery) = Owner::recover(memory, events)?;
     owner.run(recovery, inbox).await?;

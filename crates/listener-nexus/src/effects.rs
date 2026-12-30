@@ -13,7 +13,7 @@ use meta_signal_listener::AnswerFlaw;
 use nexus::Unobserved;
 use signal_listener::{Handed, QualityWarning};
 use tokio::sync::{Mutex, watch};
-use translator_contract::{Dialing, TRANSLATOR};
+use translator_contract::{CLASSIC_STOCK_LIMITS, Dialing, TRANSLATOR};
 
 /// Whether a recording has ended, and its file is whole.
 pub struct AudioEnd(pub watch::Receiver<bool>);
@@ -76,6 +76,7 @@ impl Answer {
 pub(crate) async fn emitted(emission: Emission) -> Result<Outcome, Unobserved> {
     tokio::task::spawn_blocking(move || {
         TRANSLATOR
+            .with_limits(CLASSIC_STOCK_LIMITS)
             .ask::<Result<Outcome, Unobserved>>(&emission)
             .flatten()
     })
