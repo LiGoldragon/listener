@@ -1,10 +1,15 @@
 //! A recording's sound, read from the Opus file it is kept in: to its end, or,
-//! while it is still recorded, as the file grows.
-use crate::{Hear_Data, Sound, emitting::Bounding};
+//! while it is still recorded, as the file grows. It is read a packet at a
+//! time, and cut into parts as it is read, so no recording is held whole.
+use crate::{
+    Hear_Data, Sound,
+    emitting::Bounding,
+    parts::{Audible, Cutter, Frame, Taking},
+};
 use listener_library::{Failure, Milliseconds, SampleRate, Streaming};
 use listener_recording::AudioLocating;
 use listener_recording::OpusDecoder;
-use ogg::{OggReadError, reading::PacketReader};
+use ogg::{OggReadError, Packet, reading::PacketReader};
 use std::{
     fs::File,
     io::{self, ErrorKind, Read, Seek, SeekFrom},
@@ -13,7 +18,7 @@ use std::{
 use tokio::sync::mpsc;
 
 /// The rate every Ogg Opus position is counted at.
-const POSITION_RATE: usize = 48_000;
+pub const POSITION_RATE: SampleRate = SampleRate(48_000);
 /// The longest an Opus packet can be.
 const LONGEST_PACKET: Milliseconds = Milliseconds(120);
 
@@ -58,122 +63,179 @@ impl Sampling for Milliseconds {
     }
 }
 
-pub type Chunks = mpsc::Receiver<Result<Vec<i16>, Failure>>;
-
-impl Hear_Data {
-    /// The sound in mono at the service's rate, a chunk at a time.
-    pub fn chunks(&self, streaming: &Streaming) -> Result<Chunks, Failure> {
-        let unreadable = |_| Failure::AudioUnreadable;
-        let pause = Duration::from_millis(streaming.chunk.0.0.unsigned_abs());
-        let tail = Tail {
-            file: File::open(self.audio_location.audio_path()).map_err(unreadable)?,
-            growth: match &self.sound {
-                Sound::Growing(stall) => Some(Growth {
-                    stall: stall.0.bound(),
-                    pause,
-                }),
-                Sound::Whole => None,
-            },
-        };
-        let (sender, chunks) = mpsc::channel(1);
-        let decoding = Decoding {
-            packets: PacketReader::new(tail),
-            rate: streaming.sample_rate,
-            length: streaming.chunk.0.samples(streaming.sample_rate).max(1),
-            sender,
-        };
-        std::thread::spawn(move || decoding.run());
-        Ok(chunks)
-    }
+/// What a service that listens is given, in order.
+pub enum Step {
+    /// A chunk in mono at the service's rate.
+    Sound(Vec<i16>),
+    /// The part ends here, and another begins.
+    Part(Audible),
+    /// The last part ends here.
+    End(Audible),
 }
+pub type Steps = mpsc::Receiver<Result<Step, Failure>>;
 
-struct Decoding {
-    packets: PacketReader<Tail>,
-    rate: SampleRate,
+/// Gives what is read to a session, a chunk at a time.
+struct Stepping {
+    sender: mpsc::Sender<Result<Step, Failure>>,
     /// The samples of one chunk.
     length: usize,
-    sender: mpsc::Sender<Result<Vec<i16>, Failure>>,
+    chunk: Vec<i16>,
 }
-impl Decoding {
-    fn run(mut self) {
-        if let Err(error) = self.decode() {
-            let _ = self.sender.blocking_send(Err(match error {
-                OggReadError::ReadError(error) if error.kind() == ErrorKind::TimedOut => {
-                    Failure::StreamStalled
-                }
-                _ => Failure::AudioUnreadable,
-            }));
-        }
+impl Stepping {
+    /// One who no longer listens ends the reading.
+    fn step(&self, step: Result<Step, Failure>) -> Result<(), Failure> {
+        (self.sender.blocking_send(step)).map_err(|_| Failure::AudioUnreadable)
     }
 
-    /// Reads to the page that ends the recording, or to the end of the file.
-    fn decode(&mut self) -> Result<(), OggReadError> {
-        let head = self.packets.read_packet_expected()?.data;
-        let [
-            b'O',
-            b'p',
-            b'u',
-            b's',
-            b'H',
-            b'e',
-            b'a',
-            b'd',
-            _,
-            _,
-            low,
-            high,
-            ..,
-        ] = head[..]
-        else {
-            return Err(OggReadError::InvalidData);
+    fn rest(&mut self) -> Result<(), Failure> {
+        match std::mem::take(&mut self.chunk) {
+            rest if rest.is_empty() => Ok(()),
+            rest => self.step(Ok(Step::Sound(rest))),
+        }
+    }
+}
+impl Taking for Stepping {
+    fn sound(&mut self, frame: Frame) -> Result<(), Failure> {
+        self.chunk.extend(frame.samples);
+        while self.chunk.len() >= self.length {
+            let rest = self.chunk.split_off(self.length);
+            let chunk = std::mem::replace(&mut self.chunk, rest);
+            self.step(Ok(Step::Sound(chunk)))?;
+        }
+        Ok(())
+    }
+    fn part(&mut self, audible: Audible) -> Result<(), Failure> {
+        self.rest()?;
+        self.step(Ok(Step::Part(audible)))
+    }
+    fn end(&mut self, audible: Audible) -> Result<(), Failure> {
+        self.rest()?;
+        self.step(Ok(Step::End(audible)))
+    }
+}
+
+impl Hear_Data {
+    /// The sound at the service's rate, read on a thread of its own.
+    pub fn steps(&self, streaming: &Streaming) -> Result<Steps, Failure> {
+        let pause = Duration::from_millis(streaming.chunk.0.0.unsigned_abs());
+        let mut decoding = self.decoding(streaming.sample_rate, pause)?;
+        let (sender, steps) = mpsc::channel(1);
+        let mut stepping = Stepping {
+            sender,
+            length: streaming.chunk.0.samples(streaming.sample_rate).max(1),
+            chunk: Vec::new(),
         };
-        let start = usize::from(u16::from_le_bytes([low, high]));
-        let _tags = self.packets.read_packet_expected()?;
-        let mut decoder = OpusDecoder::new(self.rate)?;
+        std::thread::spawn(move || {
+            if let Err(failure) = decoding.run(&mut stepping) {
+                let _ = stepping.step(Err(failure));
+            }
+        });
+        Ok(steps)
+    }
+
+    /// The recording, to be read at a rate; one that grows is looked at again
+    /// after each pause.
+    pub fn decoding(&self, rate: SampleRate, pause: Duration) -> Result<Decoding, Failure> {
+        let file =
+            File::open(self.audio_location.audio_path()).map_err(|_| Failure::AudioUnreadable)?;
+        let growth = match &self.sound {
+            Sound::Growing(stall) => Some(Growth {
+                stall: stall.0.bound(),
+                pause,
+            }),
+            Sound::Whole => None,
+        };
+        let samples = u64::try_from(rate.0).unwrap_or_default();
+        Ok(Decoding {
+            packets: PacketReader::new(Tail { file, growth }),
+            cutter: Cutter::new(&self.continuity, &self.hearing_rules, samples),
+            rate,
+        })
+    }
+}
+
+pub struct Decoding {
+    packets: PacketReader<Tail>,
+    cutter: Cutter,
+    rate: SampleRate,
+}
+impl Decoding {
+    /// Reads to the page that ends the recording, or to the end of the file.
+    pub fn run(&mut self, taking: &mut impl Taking) -> Result<(), Failure> {
+        let start = self.start(taking).map_err(unreadable)?;
+        let mut decoder = OpusDecoder::new(self.rate).map_err(|_| Failure::AudioUnreadable)?;
         // The positions one sample takes.
-        let step = POSITION_RATE / Milliseconds(1000).samples(self.rate);
+        let step =
+            Milliseconds(1000).samples(POSITION_RATE) / Milliseconds(1000).samples(self.rate);
         let mut samples = vec![0; LONGEST_PACKET.samples(self.rate)];
         let mut position = 0;
-        let mut chunk = Vec::new();
-        loop {
-            let packet = match self.packets.read_packet() {
-                Ok(Some(packet)) => packet,
-                Ok(None) => break,
-                // A partially written next page contributes no packet, but
-                // the decoded tail of the complete pages must still go out.
-                Err(OggReadError::ReadError(error)) if error.kind() == ErrorKind::UnexpectedEof => {
-                    break;
-                }
-                Err(error) => return Err(error),
-            };
-            let decoded = decoder.decode(&packet.data, &mut samples)?;
+        while let Some(packet) = self.packet().map_err(unreadable)? {
+            let decoded = (decoder.decode(&packet.data, &mut samples))
+                .map_err(|_| Failure::AudioUnreadable)?;
             let end = position + decoded * step;
             let ended = packet.last_in_stream();
             let kept = match usize::try_from(packet.absgp_page()) {
-                Ok(last) if ended => end.min(last),
+                Ok(last) if ended => last.clamp(position, end),
                 _ => end,
             };
-            let first = start.clamp(position, end);
-            if kept > first {
-                chunk.extend_from_slice(
-                    &samples[(first - position) / step..(kept - position) / step],
-                );
-            }
-            while chunk.len() >= self.length {
-                let rest = chunk.split_off(self.length);
-                if self.sender.blocking_send(Ok(chunk)).is_err() {
-                    return Ok(());
-                }
-                chunk = rest;
-            }
+            let first = start.clamp(position, kept);
+            let frame = Frame {
+                samples: samples[(first - position) / step..(kept - position) / step].to_vec(),
+                positions: (end - position) as u64,
+                beyond: (end - kept) as u64,
+                packet: packet.data,
+            };
+            self.cutter.sound(frame, taking)?;
             position = end;
             if ended {
                 break;
             }
         }
-        if !chunk.is_empty() {
-            let _ = self.sender.blocking_send(Ok(chunk));
+        self.cutter.end(taking)
+    }
+
+    /// The next packet, until the last that is whole. A partially written next
+    /// page contributes no packet, but the pages before it still go out.
+    fn packet(&mut self) -> Result<Option<Packet>, OggReadError> {
+        match self.packets.read_packet() {
+            Err(OggReadError::ReadError(error)) if error.kind() == ErrorKind::UnexpectedEof => {
+                Ok(None)
+            }
+            packet => packet,
         }
-        Ok(())
+    }
+
+    /// The positions that stand before the sound, from the first header.
+    fn start(&mut self, taking: &mut impl Taking) -> Result<usize, OggReadError> {
+        let head = self.packets.read_packet_expected()?.data;
+        let tags = self.packets.read_packet_expected()?.data;
+        taking.headers(&head, &tags);
+        match head[..] {
+            [
+                b'O',
+                b'p',
+                b'u',
+                b's',
+                b'H',
+                b'e',
+                b'a',
+                b'd',
+                _,
+                _,
+                low,
+                high,
+                ..,
+            ] => Ok(usize::from(u16::from_le_bytes([low, high]))),
+            _ => Err(OggReadError::InvalidData),
+        }
+    }
+}
+
+fn unreadable(error: OggReadError) -> Failure {
+    match error {
+        OggReadError::ReadError(error) if error.kind() == ErrorKind::TimedOut => {
+            Failure::StreamStalled
+        }
+        _ => Failure::AudioUnreadable,
     }
 }

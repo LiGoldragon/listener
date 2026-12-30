@@ -44,6 +44,7 @@ impl Words {
             Notice::NotPasted(cause) => self.not_pasted.0.said(cause),
             Notice::NotCopied(cause) => self.not_copied.0.said(cause),
             Notice::InterruptionCause(cause) => self.recording_interrupted.0.said(cause),
+            Notice::SoundWaiting => self.sound_waiting.0,
             Notice::RecordingLong(time) => self
                 .recording_long
                 .0
@@ -216,10 +217,12 @@ mod tests {
             InterruptionCause::MicrophoneLost,
             InterruptionCause::Unwritable,
             InterruptionCause::Gap,
+            InterruptionCause::DiskSlow,
         ] {
             whole(Notice::InterruptionCause(cause));
         }
         whole(Notice::Copied);
+        whole(Notice::SoundWaiting);
     }
 
     #[test]

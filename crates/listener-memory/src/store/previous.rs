@@ -183,8 +183,10 @@ impl UpgradeFrom<Record> for state::Record {
                 recording_settings: settings.recording_settings,
             },
             delivery_claim: before.delivery_claim,
-            continuity: super::no_continuity_limits(),
+            continuity: super::defaults::continuity(),
             repeat_limit_option: None,
+            hearing_rules: super::defaults::hearing_rules(),
+            waiting_sound: super::defaults::waiting_sound(),
         })
     }
 }

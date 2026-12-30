@@ -250,6 +250,7 @@ impl Transitioning for Record {
                     audio_location: location,
                     recording_settings: self.configuration.recording_settings.clone(),
                     start_deadline: self.configuration.start_deadline,
+                    waiting_sound: self.waiting_sound.clone(),
                 })))
             }
             Input::Drop => Ok(Output::Dropping(match self.recording() {
@@ -526,6 +527,32 @@ impl Transitioning for Record {
                 Ok(Output::RepeatLimitSetting(RepeatLimitSetting::Accepted(
                     limit.clone(),
                 )))
+            }
+            Input::SetHearingRules(rules) => {
+                let valid = rules.pause_search.0.0 >= 0
+                    && rules.pause_length.0.0 > 0
+                    && rules.loudness.0 <= 0
+                    && rules.audible_time.0.0 >= 0;
+                if !valid {
+                    return Ok(Output::HearingRulesSetting(
+                        HearingRulesSetting::InvalidValue,
+                    ));
+                }
+                self.hearing_rules = rules.clone();
+                Ok(Output::HearingRulesSetting(
+                    HearingRulesSetting::HearingRules(rules.clone()),
+                ))
+            }
+            Input::SetWaitingSound(waiting) => {
+                if waiting.notice_bytes.0 <= 0 || waiting.held_bytes.0 < waiting.notice_bytes.0 {
+                    return Ok(Output::WaitingSoundSetting(
+                        WaitingSoundSetting::InvalidValue,
+                    ));
+                }
+                self.waiting_sound = waiting.clone();
+                Ok(Output::WaitingSoundSetting(
+                    WaitingSoundSetting::WaitingSound(waiting.clone()),
+                ))
             }
             Input::Advance => Ok(Output::Next(self.next())),
         }

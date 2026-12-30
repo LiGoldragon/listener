@@ -1,6 +1,6 @@
 use crate::{
     CreatingMemory, Error, ExecutingMemory, InspectingMemory, OpeningMemory, Transitioning,
-    ValidatingConfiguration, ViewingJob, operations, state, state_v7, state_v8,
+    ValidatingConfiguration, ViewingJob, operations, state, state_v7, state_v8, state_v9,
 };
 use listener_library::Configuration;
 use matrix_engine::{
@@ -16,20 +16,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod defaults;
 mod extent;
 mod previous;
 mod v5;
 mod v7;
 mod v8;
-
-fn no_continuity_limits() -> meta_signal_listener::Continuity {
-    use meta_signal_listener::{Continuity, LongNotice, PieceLimit, SessionLength};
-    Continuity {
-        piece_limit: PieceLimit(None),
-        long_notice: LongNotice(None),
-        session_length: SessionLength(None),
-    }
-}
+mod v9;
 
 /// The kernel schema the file has held since 1.1.0. The kernel cannot restamp
 /// it, so it stays 2 for good; the state evolves by its family instead.
@@ -50,11 +43,11 @@ impl EngineRecord for state::Record {
 /// The record since 2.0.0: a job is what is kept of it, and no setting.
 impl MatrixDefinition for state::Record {
     fn matrix_version() -> MatrixVersion {
-        MatrixVersion::new(9)
+        MatrixVersion::new(10)
     }
 
     fn schema_hash() -> SchemaHash {
-        SchemaHash::for_label("listener-state-v9")
+        SchemaHash::for_label("listener-state-v10")
     }
 }
 
@@ -69,6 +62,7 @@ fn descriptor() -> TableDescriptor<state::Record> {
     .with_predecessor::<previous::Record>()
     .with_predecessor::<state_v7::Record>()
     .with_predecessor::<state_v8::Record>()
+    .with_predecessor::<state_v9::Record>()
 }
 
 /// The path of the Matrix file. A record of the format before this one is
@@ -153,6 +147,8 @@ fn read_state(store: &ReadOnlyDatabase) -> Result<SchemaHash, Error> {
         matches_row!(state_v7::Record)
     } else if schema == state_v8::Record::schema_hash() {
         matches_row!(state_v8::Record)
+    } else if schema == state_v9::Record::schema_hash() {
+        matches_row!(state_v9::Record)
     } else if schema == state::Record::schema_hash() {
         matches_row!(state::Record)
     } else {
@@ -197,6 +193,8 @@ impl Memory {
             upgrade!(state_v7::Record)
         } else if schema == state_v8::Record::schema_hash() {
             upgrade!(state_v8::Record)
+        } else if schema == state_v9::Record::schema_hash() {
+            upgrade!(state_v9::Record)
         } else if schema == state::Record::schema_hash() {
             TableReference::new(STATE_TABLE)
         } else {
@@ -222,8 +220,10 @@ impl CreatingMemory for MemoryDefinition {
             job_vector: Vec::new(),
             configuration,
             delivery_claim: state::DeliveryClaim(None),
-            continuity: no_continuity_limits(),
+            continuity: defaults::continuity(),
             repeat_limit_option: None,
+            hearing_rules: defaults::hearing_rules(),
+            waiting_sound: defaults::waiting_sound(),
         };
         let commit = memory.engine.begin_atomic_commit();
         memory

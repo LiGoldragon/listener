@@ -105,6 +105,7 @@ pub enum Notice {
     NotPasted(listener_library::NotPasted),
     NotCopied(listener_library::NotCopied),
     InterruptionCause(InterruptionCause),
+    SoundWaiting,
     RecordingLong(listener_library::Seconds),
     AlreadyRecording,
     QualityWarning(signal_listener::QualityWarning),
@@ -119,6 +120,7 @@ pub enum InterruptionCause {
     MicrophoneLost,
     Unwritable,
     Gap,
+    DiskSlow,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -132,6 +134,7 @@ pub struct Hear_Data {
     pub backend: listener_library::Backend,
     pub term_vector: alloc::vec::Vec<listener_library::Term>,
     pub continuity: meta_signal_listener::Continuity,
+    pub hearing_rules: meta_signal_listener::HearingRules,
     pub progress_path_option: core::option::Option<ProgressPath>,
     pub repeat_limit_option: core::option::Option<meta_signal_listener::RepeatLimit>,
 }

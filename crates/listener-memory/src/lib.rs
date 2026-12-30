@@ -12,6 +12,8 @@ pub mod state;
 mod state_v7;
 #[path = "generated/state_v8.rs"]
 mod state_v8;
+#[path = "generated/state_v9.rs"]
+mod state_v9;
 mod store;
 mod transition;
 

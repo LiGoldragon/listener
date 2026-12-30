@@ -4,6 +4,8 @@
 //! link.
 #![forbid(unsafe_code)]
 #[cfg(feature = "emitting")]
+mod asking;
+#[cfg(feature = "emitting")]
 mod desktop;
 #[cfg(feature = "emitting")]
 mod emitting;
@@ -18,6 +20,8 @@ mod hearing;
 mod live;
 #[cfg(feature = "emitting")]
 mod opus;
+#[cfg(feature = "emitting")]
+mod parts;
 #[cfg(feature = "emitting")]
 #[rustfmt::skip]
 #[path = "generated/programs.rs"]

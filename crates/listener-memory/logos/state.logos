@@ -4,8 +4,9 @@ Matrix
   :listener_library:Transcript :listener_library:Text :listener_library:Directory
   :listener_library:Configuration :listener_library:Milliseconds
   :signal_listener:[ FailedTry LegacyTry QualityWarning ]
-  :meta_signal_listener:[ Continuity RepeatLimit ] ]
-[ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> Continuity Option<RepeatLimit> } ]
+  :meta_signal_listener:[ Continuity RepeatLimit HearingRules WaitingSound ] ]
+[ Record.{ ⟦Job⟧ Configuration DeliveryClaim.Option<JobId> Continuity Option<RepeatLimit>
+    HearingRules WaitingSound } ]
 []
 []
 [ Job.{ JobId Moment State Delivery Sequence ⟦BackendName⟧ ⟦Transcript⟧ Audio

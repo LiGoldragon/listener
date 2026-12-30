@@ -1,4 +1,4 @@
-# Listener 5.2.1 — continuity prototype
+# Listener 5.3.0 — continuity prototype
 
 Listener records a microphone to its own Ogg Opus job file, tries the configured speech services in order, then hands the verbatim transcript to the desktop. The Nexus owns capture, durable job state and scheduling, and says typed what happened. What it wants done in the world is an emission: the Translator hears a sound, pastes, copies and notifies for it, and gives back the outcome. The Translator owns text, credentials, HTTP and desktop calls, and every word a person reads. What it keeps itself is which program it calls for each; every other setting is the Nexus's and reaches the Translator inside the emission that needs it. A client says one datom to the Translator, which carries it as Signal to the Nexus and answers with a datom. The audio stays on disk.
 
@@ -84,23 +84,41 @@ A streaming backend hears the recording while it is made; a file backend waits f
 
 ### Long recordings
 
-On `translator-meta`, `ReadContinuity` reads the three settings and `SetContinuity.{ None Some.1200 Some.3300 }` is one example that sets them (seconds, in the order shown). New stores and migrated stores have `None` for all three. Settings are taken by the next recording or retry; present values must be positive.
+A recording is heard in parts, each no longer than the settings say, and the texts of the parts are joined in order. A part ends in the quietest moment near its longest, between two words, so no word is cut, none is lost and none is said twice. The Opus file is never cut or changed.
+
+On `translator-meta`, `ReadContinuity` reads the three limits and `SetContinuity.{ Some.300 None Some.1500 }` sets them (seconds, in the order shown). A new store has these, and so has an older one where it had none; a limit that was set is kept. Settings are taken by the next recording or retry; present values must be positive, and `None` takes a limit away.
 
 | Setting | Effect |
 | --- | --- |
-| Piece limit | `None` leaves Realtime audio uncut inside each session. `Some.600` commits at most ten minutes of audio at a time, in sequence. It does not change shorter takes that fit one session, or edit the Opus file. It can reduce a model's long-context errors, but loses context across seams and can split a word. The file backend still sends one whole file. |
+| Piece limit | The longest part. A live service is given one commit for each part; a file service one file for each, one after the other, each within the backend's timeout. A shorter part stays clear of what a service refuses and of a model's errors over a long context, and loses the context across its ends. |
 | Long notice | `Some` shows one notice if that many seconds elapse while capture is running. It does not stop it. |
-| Session length | `Some` opens and waits for a successor before committing and releasing the old connection, then resumes at the next sample. It applies to session age and sent audio duration. Set it below the service's ceiling, with time left for the handshake and final answer. Rotation itself requires a commit even with no optional piece limit; the returned texts are joined in order. |
+| Session length | A live session is followed by another at the end of a part, before it is older than this or has been sent more sound than this. The successor is open before the old one is committed and released. Set it below the service's ceiling, with time left for the handshake and the last answer. No part is longer than it, for a file service too. |
+
+`ReadHearingRules` and `SetHearingRules.{ 30 300 -55 1000 [ EmptyPiece RepeatedPhrase ] }` hold how a part ends and which answer is broken:
+
+| Value | What it is |
+| --- | --- |
+| `30` | the last seconds of the longest part, in which the quietest moment is looked for; `0` cuts at the longest |
+| `300` | how many milliseconds that moment lasts |
+| `-55` | the loudness, in dBFS, above which there is something to hear |
+| `1000` | how many milliseconds of a part are that loud before an empty answer to it is an `EmptyPiece` |
+| `[ EmptyPiece RepeatedPhrase ]` | the flaws with which an answer is broken, and the next backend of the `Order` is asked |
 
 An unsuccessful Realtime attempt hands no partial text to the desktop. The remaining configured backends can still hear the kept recording in order.
 
-### Suspect text
+What a new store holds of these, and of the sound that waits, is in `crates/listener-memory/defaults.datom`.
 
-A matched empty Realtime piece containing nonzero PCM produces an `EmptyPiece` notice. A run of repeated adjacent phrases produces `RepeatedPhrase`. The original words still go to the chosen destination; the job remains Failed and retryable instead of counting as Delivered. If there are no words, there is nothing to paste or copy. A successful clean retry clears the current warning; it does not clear the history of backend failures.
+### Sound that waits for the disk
 
-`SetRepeatLimit.Some.{ 6 12 }` on `translator-meta` is an example override: at least six consecutive copies of a phrase of at most twelve words, compared without case or punctuation. These are two settings, not a speech-quality guarantee. `ReadRepeatLimit` reads the override. `SetRepeatLimit.None` restores the policy in the last field of `words.datom`, read on the next hearing. The default is in that file, not in the detection code.
+The recorder writes each page of the file and has the disk keep it. Where the disk is slow, the sound waits in memory. `ReadWaitingSound` and `SetWaitingSound.{ 65536 16777216 }` hold, in bytes of Opus, how much may wait before the desktop is told, `SoundWaiting`, and how much may wait at all. It is told once, and again only after nothing waited. When as much waits as may, the recording ends there and the desktop is told so, `RecordingInterrupted` by `DiskSlow`; what waited is written when the disk takes it, the text follows, and a new recording can begin at once. At 24 kbit/s, 65536 bytes are some 20 seconds and 16777216 some 90 minutes.
 
-The store is a Matrix (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 9 (schema `listener-state-v9`). Formats 5 (1.6.0), 6 (1.9.0), 7 and 8 upgrade directly on open. An unreadable store is refused, not initialized. [Upgrades](UPGRADES.md) describes what carries over. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently.
+### Broken answers and suspect text
+
+An empty answer to a part with something to hear is an `EmptyPiece`; a run of repeated adjacent phrases is a `RepeatedPhrase`. With one of these the next backend of the `Order` is asked, and the answer passed over is a line on the Nexus's standard error. Where no backend gives a better one, the first answer that has words is the job's, with its notice: the original words still go to the chosen destination; the job remains Failed and retryable instead of counting as Delivered. If there are no words, there is nothing to paste or copy. A successful clean retry clears the current warning; it does not clear the history of backend failures. A flaw that is not in the hearing rules only warns. An empty answer to sound in which nothing is to be heard is `NothingHeard`, and the next backend is asked too.
+
+`SetRepeatLimit.Some.{ 6 1000 }` on `translator-meta` is an example override: at least six consecutive copies of a phrase of at most a thousand words, compared without case or punctuation. These are two settings, not a speech-quality guarantee. `ReadRepeatLimit` reads the override. `SetRepeatLimit.None` restores the policy in the last field of `words.datom`, read on the next hearing. The default is in that file, not in the detection code.
+
+The store is a Matrix (matrix-engine, kernel schema 2): one record, `Record`, under the key `state`, in format 10 (schema `listener-state-v10`). Formats 5 (1.6.0), 6 (1.9.0), 7, 8 and 9 (5.2) upgrade directly on open. An unreadable store is refused, not initialized. [Upgrades](UPGRADES.md) describes what carries over. Kept audio is `<AudioDirectory>/<JobId>.opus`. Audio and text age out independently.
 
 ## The programs
 
@@ -132,7 +150,7 @@ The initial configuration is the `Configuration` from `listener-library` at the 
 }
 ```
 
-The recording settings above, in order, are Pulse server and application name, sample rate and channels, capture fragment and buffer bytes, pending PCM frames, Opus frame duration, application, bitrate control, complexity, signal, bandwidth, discontinuous transmission, forward error correction, expected loss percentage, packets per page, durability, and gap handling, and the level interval in milliseconds. A level interval that is not positive is refused as an invalid value. The three numbers before them are, in seconds, the `Stall` (how long a recording may stand still before a streaming backend gives it up), the `StartDeadline` (in which the microphone begins) and the `DesktopDeadline`. A relative `AudioDirectory` is taken from the place.
+The recording settings above, in order, are Pulse server and application name, sample rate and channels, capture fragment and buffer bytes, pending PCM frames, Opus frame duration, application, bitrate control, complexity, signal, bandwidth, discontinuous transmission, forward error correction, expected loss percentage, packets per page, durability, and gap handling, and the level interval in milliseconds. A level interval that is not positive is refused as an invalid value. The three numbers before them are, in seconds, the `Stall` (how long a recording may stand still before a live hearing of it is given up, and begun again when it is whole), the `StartDeadline` (in which the microphone begins) and the `DesktopDeadline`. A relative `AudioDirectory` is taken from the place.
 
 ## The words
 
@@ -163,9 +181,9 @@ Configure.Order.[ realtime fixture ]
 
 The two protocol values are the service's sample rate in Hz and the length of a chunk in milliseconds. A recording that is shorter than the service takes is refused by it, and the next backend hears it. The rate is one that Opus decodes to: 8000, 12000, 16000, 24000 or 48000.
 
-The translator reads the kept Opus file while the recorder writes it, decodes it at the service's rate and sends it over one connection, as one piece: one commit when the recording has ended, and one text. A recording is not cut, no connection is opened again, and no partial text is shown. A backend that fails, fails for the whole recording: the next backend of the `Order` hears it whole.
+The translator reads the kept Opus file while the recorder writes it, decodes it at the service's rate and sends it in the parts described under [Long recordings](#long-recordings): one commit when a part ends, and one text for each. No partial text is shown. A backend that fails, fails for the whole recording: the next backend of the `Order` hears it whole.
 
-A recording that has not ended and does not grow for the `Stall` fails its try with `StreamStalled`. A service that has not given the text within the backend's timeout, counted from the end of the recording, fails it with `DeadlineReached`.
+A recording that has not ended and does not grow for the `Stall` ends its live hearing: a slow disk keeps the sound back. The same backend then hears it whole when it has ended. A service that has not given the text within the backend's timeout, counted from the end of the recording, fails it with `DeadlineReached`.
 
 `Cancel` ends the recording and keeps it; what a streaming service still answers is not used. `Retranscribe.<job>` hears a settled job again from its kept audio, by the `Order` as it is now, and hands the text by the configured `RetranscriptionDelivery`, not by the delivery it was recorded with. It answers when the job settles: `Retranscribed.Handed.{ text Copied }`, or `Retranscribed.Untranscribed.[ { backend Failure.… } ]` with each backend's failure, `Failure.NothingHeard` when a backend answered with no words.
 

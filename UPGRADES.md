@@ -1,5 +1,15 @@
 # Upgrades
 
+## 5.3.0 — Long sound in parts, a slow disk, a broken answer; prototype only
+
+- **Store.** Format 10. A format-9 store of 5.2 opens directly, and so does every format that 5.2 opens. Keep a copy before: older software cannot open the new format. A limit of `SetContinuity` that was `None` becomes that of a new store, a part of 300 seconds and a session of 1500; one that was set is kept.
+- **Contract and words.** meta-signal-listener 6.2.0 has the two new settings, `HearingRules` and `WaitingSound`. `words.datom` has a new title and sentence, `SoundWaiting`, after `RecordingInterrupted`, which has a new cause, `DiskSlow`; and its last limit is a phrase of a thousand words, no longer of twelve: use the new file. A Translator with an old one does not start.
+- **A recording is heard in parts** by a live service and by a file service, cut between two words. Until now a file service was sent the whole file, held twice in memory, and a live one was cut at a sample.
+- **What waits for the disk is bounded, and is told.** Until now it had no limit and nothing was said.
+- **A broken answer goes on to the next backend.** Until now an empty or repeating answer of a live service ended the walk. A file service is judged alike: an empty answer to sound with something in it is `EmptyPiece`, where it was `NothingHeard`.
+- **A live hearing the disk held up** for longer than the `Stall` is begun again with the whole recording. Until now it failed.
+- [Long recordings](README.md#long-recordings) and what follows it describe the settings.
+
 ## 5.2.1 — A store cut short
 
 The Nexus refuses a truncated Matrix before opening it and leaves it intact. It identifies the affected store and asks for a complete backup; with a tuned Translator it also shows this at the desktop. Update the pair and words together. There is no Matrix-format change. Unresolved names in an old backend order, including names that were already dangling, do not carry over.

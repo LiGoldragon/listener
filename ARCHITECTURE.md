@@ -10,7 +10,7 @@ press need not wait for its audio to finish syncing or for text to arrive.
 | --- | --- |
 | `listener-library`, `signal-listener`, `meta-signal-listener` | Shared values, ordinary operations, and runtime settings; the typed `Failure`. |
 | `listener-memory` | Durable job state in a Matrix, backend selection, delivery order, retention, the Matrix operations `Admit` and `Seal`, and the upgrade of a record of the format before this one. |
-| `listener-recording` | Capture from the configured Pulse server and source. Write Ogg Opus. The native recorder measures the loudest sample of each level interval in its `append` and sends each level as one datagram, a little-endian 32-bit integer, on its own socketpair, never blocking the Pulse loop; a reader that falls behind loses levels. |
+| `listener-recording` | Capture from the configured Pulse server and source. Write Ogg Opus, by a thread of its own. What it has not yet written waits in memory, up to `HeldBytes`; the recorder says on its control socket when `NoticeBytes` wait and when it stops at the bound. The native recorder measures the loudest sample of each level interval in its `append` and sends each level as one datagram, a little-endian 32-bit integer, on its own socketpair, never blocking the Pulse loop; a reader that falls behind loses levels. |
 | `listener-nexus` | Serve the two sockets of the Nexus, in Signal. Dispatch recording tasks, independent backend walks and ordered desktop delivery. Recover unfinished work. Read the levels while a capture runs and publish each to a third journal, beside the jobs and the settings, which serves `Levels`. The Nexus links the emission vocabulary alone, reads no datom and holds no word a person reads. |
 | `listener-emission` | The emissions Hear, Paste, Copy and Notify, and their outcomes. Its `emitting` feature holds how each is carried out, which the translator alone links: the service protocols, Opus decoding, live sessions, the programs and the call of each, and the words of a notice, read from `words.datom`. |
 | `listener-translator` | The translator: it serves datoms to clients and emissions to the Nexus, with the `emitting` bodies, and its `tuning`. Beside it, `listener-create`, which makes the store, and `listener`, which says one datom to a socket. |
@@ -28,15 +28,21 @@ An emission is asked on a connection of its own, and its outcome read back. One 
 
 `Hear` is one emission for each backend: the kept Opus file, whether it is `Whole` or `Growing`, and the
 backend. Its outcome is the text or the failure. The Nexus asks the backends of the `Order` one after the other
-until one gives a text; a backend that answers with no words has failed, `Failure.NothingHeard`.
+until one gives a text that is not broken by the `HearingRules`; where none does, the first answer that has words is
+taken, with its warnings. A backend that answers with no words to sound that holds none has failed, `Failure.NothingHeard`.
 
 The walk starts at Begun. A streaming backend follows the file while the recorder writes it, a file backend is
 asked when the recording has ended; both hear the same file, and so does Recovery and Retranscribe. The end mark
-of the Opus stream says that the recording has ended. A file that has none and has not grown for the `Stall` fails
-the try, `StreamStalled`.
+of the Opus stream says that the recording has ended. A file that has none and has not grown for the `Stall` ends
+the hearing with `StreamStalled`; the Nexus then asks the same backend again when the recording is whole.
 
-The sound is decoded by Opus at the rate of the service and sent over one connection, with one commit at its end.
-Opening, each message and the wait for the text after the commit are each bounded by the backend's timeout.
+One reader serves both kinds of service. It decodes the file frame by frame and hands each frame on with its Opus
+packet; `Cutter` ends a part in the quietest moment before its longest and holds back only what follows that moment,
+at most the length of the search. A live service is sent the decoded samples, with a commit for each part, and its
+session is replaced at the end of a part. A file service is sent the packets of each part, not encoded again, in an
+Ogg Opus file of their own; one that is not the first begins with the last packets before it, which its pre-skip
+leaves out, so that the decoder has settled. Neither the file nor its sound is ever whole in memory.
+Opening, each message, each file sent and the wait for the text after a commit are each bounded by the backend's timeout.
 
 Each page of the Opus file can request a sync, which does not stop the microphone callback; several requests may
 become durable together. Begun waits for capture and durable Opus headers, not for the hearing.

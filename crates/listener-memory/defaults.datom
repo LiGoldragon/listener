@@ -1,0 +1,19 @@
+; What a store begins with, and what one of an older format is given where it
+; held nothing. Each is a setting: it is read and changed while Listener runs.
+{
+  ; SetContinuity, in seconds: the longest part of a recording that one backend
+  ; is asked for at once; when he is told that a recording still runs; and the
+  ; longest one session of a Realtime backend is used.
+  { Some.300 None Some.1500 }
+
+  ; SetHearingRules: how many seconds before the end of a part its cut is looked
+  ; for; how many milliseconds the quietest moment is that it is cut in; how loud
+  ; sound is that can be heard, in decibels of which full scale is 0; how many
+  ; milliseconds of a part are louder than that when there is something to hear;
+  ; and what makes an answer broken, so that the next backend is asked.
+  { 30 300 -55 1000 [ EmptyPiece RepeatedPhrase ] }
+
+  ; SetWaitingSound, in bytes of encoded sound that waits for the disk: when he
+  ; is told, and when the recording is ended with all of it kept.
+  { 65536 16777216 }
+}

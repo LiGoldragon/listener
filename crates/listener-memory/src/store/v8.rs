@@ -21,7 +21,9 @@ impl UpgradeFrom<state_v8::Record> for state::Record {
             configuration: old.configuration,
             delivery_claim: state::DeliveryClaim(old.delivery_claim.0),
             repeat_limit_option: None,
-            continuity: old.continuity,
+            continuity: super::defaults::completed(old.continuity),
+            hearing_rules: super::defaults::hearing_rules(),
+            waiting_sound: super::defaults::waiting_sound(),
             job_vector: old
                 .job_vector
                 .into_iter()

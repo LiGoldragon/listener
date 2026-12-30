@@ -29,6 +29,8 @@ struct NativeCapture {
     interrupt_on_gap: i32,
     serial: i32,
     level_frames: u32,
+    notice_bytes: u64,
+    held_bytes: u64,
 }
 unsafe extern "C" {
     fn listener_record(settings: *const NativeCapture, control: i32, audio: i32, level: i32)
@@ -55,6 +57,7 @@ impl NativeRecording for Capture {
             Ok(0) => End::Stopped,
             Ok(1) | Err(Refusal::NoMicrophone) => End::MicrophoneLost,
             Ok(4) => End::Gap,
+            Ok(6) => End::DiskSlow,
             Ok(_) | Err(Refusal::Unwritable) => End::Unwritable,
         }
     }
@@ -174,6 +177,10 @@ impl PreparingRecording for Capture {
             interrupt_on_gap: i32::from(setting.gap_handling == GapHandling::Interrupt),
             serial: i32::from_ne_bytes(crate::random_bytes().map_err(|_| Refusal::Unwritable)?),
             level_frames: positive(level_frames)?,
+            notice_bytes: u64::try_from(self.waiting_sound.notice_bytes.0)
+                .map_err(|_| Refusal::Unwritable)?,
+            held_bytes: u64::try_from(self.waiting_sound.held_bytes.0)
+                .map_err(|_| Refusal::Unwritable)?,
         };
         // The worker owns the descriptors and the C strings until the call returns.
         Ok(unsafe {

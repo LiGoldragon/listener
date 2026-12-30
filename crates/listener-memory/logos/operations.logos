@@ -4,7 +4,7 @@ Library
   :listener_library:JobState :listener_library:Past :listener_library:Ready
   :listener_library:RecordingSettings :listener_library:Kilobits :listener_library:Source
   :listener_library:StartDeadline
-  :meta_signal_listener:[ Set Continuity RepeatLimit ] :listener_library:UnknownBackend
+  :meta_signal_listener:[ Set Continuity RepeatLimit HearingRules WaitingSound ] :listener_library:UnknownBackend
   :listener_library:[ Milliseconds Try ]
   :signal_listener:NoSuchJob :signal_listener:NoAudio :signal_listener:[ JobChange QualityWarning ] ]
 [ Input.[ Admit Seal Drop Interrupt.JobId Requeue.JobId
@@ -12,17 +12,19 @@ Library
     Forget.⟦AudioLocation⟧ Last Find.JobId Pending Recollect Apply.Set
     Import.{ Moment Text } Recover AbortStart.JobId Advance
     RememberFailure.{ JobId Try } Length.{ JobId Milliseconds } SetContinuity.Continuity
-    SetRepeatLimit.Option<RepeatLimit> ]
+    SetRepeatLimit.Option<RepeatLimit>
+    SetHearingRules.HearingRules SetWaitingSound.WaitingSound ]
   Output.[ Admitting Sealing Dropping Interrupting Requeueing
     Next Pruned.⟦AudioLocation⟧
     Forgotten Lasting Finding Standing.⟦JobState⟧ Recollected.⟦Past⟧
     Applying Imported.JobId Recovered.Recovery StartAborted.JobId
-    FailureRemembered LengthKept ContinuitySetting RepeatLimitSetting ]
+    FailureRemembered LengthKept ContinuitySetting RepeatLimitSetting
+    HearingRulesSetting WaitingSoundSetting ]
   Execution.{ Input Moment Option<JobId> }
   Changes.{ ⟦JobChange⟧ Option<Set> }
   Committed.{ Output Changes }
   Recovery.{ Hear.⟦JobId⟧ Next }
-  Admitting.[ Fresh.{ Kilobits Source AudioLocation RecordingSettings StartDeadline } Running NoBackend UnknownBackend ]
+  Admitting.[ Fresh.{ Kilobits Source AudioLocation RecordingSettings StartDeadline WaitingSound } Running NoBackend UnknownBackend ]
   Sealing.[ JobId Idle ]
   Dropping.[ JobId NothingRecording ]
   Interrupting.[ JobId NothingRecording ]
@@ -31,6 +33,8 @@ Library
   Lasting.[ Ready NothingKept ] Finding.[ Ready NoSuchJob NothingKept ]
   Applying.[ Set UnknownBackend InvalidValue ]
   ContinuitySetting.[ Continuity InvalidValue ]
-  RepeatLimitSetting.[ Accepted.Option<RepeatLimit> InvalidValue ] ]
+  RepeatLimitSetting.[ Accepted.Option<RepeatLimit> InvalidValue ]
+  HearingRulesSetting.[ HearingRules InvalidValue ]
+  WaitingSoundSetting.[ WaitingSound InvalidValue ] ]
 []
 []

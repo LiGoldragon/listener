@@ -6,7 +6,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "5.2.1"
+version = "5.3.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -16,7 +16,7 @@ publish = false
 [workspace.dependencies]
 listener-library = { git = "https://github.com/LiGoldragon/listener-library", rev = "ffb31e11fe071f03555d10821dbbd9e9ab3aab55", default-features = false }
 signal-listener = { git = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git", rev = "035b9f0a294d8779bda974839bafce90c7146277", default-features = false }
-meta-signal-listener = { git = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git", rev = "b64851853695e37ecda30aca5965ea22282dcabd", default-features = false }
+meta-signal-listener = { git = "file:///home/li/prototype-worktrees/d6a105-88zj/meta.git", rev = "53bef9ccd455c04641c790b8aeae4ac058362672", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "96e32521f36ea84992d21f12369a21605502f339", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "268ca5fff1772e24c367be65074f848d4f9c5206", default-features = false }
 translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "9c95fb4da3b70ff0a601187263fbf82d5410ebbd" }

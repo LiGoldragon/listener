@@ -77,6 +77,8 @@ pub enum Input {
     Length(Length_Data),
     SetContinuity(meta_signal_listener::Continuity),
     SetRepeatLimit(core::option::Option<meta_signal_listener::RepeatLimit>),
+    SetHearingRules(meta_signal_listener::HearingRules),
+    SetWaitingSound(meta_signal_listener::WaitingSound),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -105,6 +107,8 @@ pub enum Output {
     LengthKept,
     ContinuitySetting(ContinuitySetting),
     RepeatLimitSetting(RepeatLimitSetting),
+    HearingRulesSetting(HearingRulesSetting),
+    WaitingSoundSetting(WaitingSoundSetting),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -166,6 +170,7 @@ pub struct Fresh_Data {
     pub audio_location: listener_library::AudioLocation,
     pub recording_settings: listener_library::RecordingSettings,
     pub start_deadline: listener_library::StartDeadline,
+    pub waiting_sound: meta_signal_listener::WaitingSound,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -295,8 +300,28 @@ pub enum RepeatLimitSetting {
     InvalidValue,
 }
 #[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum HearingRulesSetting {
+    HearingRules(meta_signal_listener::HearingRules),
+    InvalidValue,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum WaitingSoundSetting {
+    WaitingSound(meta_signal_listener::WaitingSound),
+    InvalidValue,
+}
+#[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-1920470469776508957i64),
+    ::signal::ContractDigest(6482609108255215925i64),
     &[
         ::listener_library::DIGEST,
         ::meta_signal_listener::DIGEST,

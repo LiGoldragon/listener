@@ -1,19 +1,14 @@
 //! What one backend hears of a recording: its text, or why there is none.
-use crate::{
-    Hear_Data, HeardText, Programs,
-    desktop::Timing,
-    emitting::{Bounding, Driving},
-};
+use crate::{Hear_Data, HeardText, Programs, desktop::Timing, emitting::Driving};
 use listener_library::{
-    Backend, Detail, FailedTool, Failure, KeyUnsupplied, Milliseconds, Protocol, Text,
+    Backend, Detail, FailedTool, Failure, KeyUnsupplied, Milliseconds, Protocol,
 };
-use listener_recording::AudioLocating;
 use serde_json::Value;
 use signal_listener::{CompletedPieces, QualityWarning, RetryPhase, RetryProgress, Transferred};
-use std::{fmt::Display, io::Write, net::IpAddr};
+use std::{fmt::Display, net::IpAddr};
 use translator::Calling;
 use translator_contract::{Ending, ExitCode, PROGRAMS, ProcessCallEnd, ProcessCallable, Resting};
-use ureq::{Agent, http::Uri};
+use ureq::http::Uri;
 
 /// The key of a backend: what the key program prints for its entry.
 struct KeyCall<'hearing>(&'hearing Backend);
@@ -51,7 +46,12 @@ impl ProcessCallable for KeyCall<'_> {
 
 impl Hear_Data {
     pub fn hear(&self) -> Result<HeardText, Failure> {
-        self.progress(RetryPhase::Preparing);
+        self.progress(RetryProgress {
+            backend_name_option: Some(self.backend.backend_name.clone()),
+            retry_phase: RetryPhase::Preparing,
+            transferred: Transferred(Milliseconds(0)),
+            completed_pieces: CompletedPieces(0),
+        });
         let key = KeyCall(&self.backend)
             .run()
             .map_err(Failure::KeyUnsupplied)?;
@@ -59,13 +59,7 @@ impl Hear_Data {
             Protocol::OpenAiRealtimeTranscription(streaming) => {
                 self.listened(streaming, &key).driven()?
             }
-            Protocol::OpenAiTranscription => {
-                self.progress(RetryPhase::WaitingForText);
-                HeardText {
-                    text: self.answered(&key)?,
-                    quality_warning_vector: Vec::new(),
-                }
-            }
+            Protocol::OpenAiTranscription => self.answered(&key)?,
         };
         if heard.text.0.trim().is_empty() {
             return if heard.quality_warning_vector.is_empty() {
@@ -90,14 +84,9 @@ impl Hear_Data {
         Ok(heard)
     }
 
-    fn progress(&self, phase: RetryPhase) {
+    pub fn progress(&self, progress: RetryProgress) {
         if let Some(path) = &self.progress_path_option {
-            let _ = path.publish(&RetryProgress {
-                backend_name_option: Some(self.backend.backend_name.clone()),
-                retry_phase: phase,
-                transferred: Transferred(Milliseconds(0)),
-                completed_pieces: CompletedPieces(0),
-            });
+            let _ = path.publish(&progress);
         }
     }
 
@@ -113,64 +102,6 @@ impl Hear_Data {
             _ => Err(Failure::AddressRefused),
         }
     }
-
-    /// The whole recording sent as the file it is kept in, and its text
-    /// answered, within the backend's time.
-    fn answered(&self, key: &str) -> Result<Text, Failure> {
-        self.address("https", "http")?;
-        let endpoint = format!(
-            "{}/v1/audio/transcriptions",
-            self.backend.service_address.0.trim_end_matches('/')
-        );
-        let audio = std::fs::read(self.audio_location.audio_path())
-            .map_err(|_| Failure::AudioUnreadable)?;
-        let boundary = &self.audio_location.job_id.0;
-        let mut body = Vec::new();
-        for (name, value) in [
-            ("model", self.backend.model_name.0.as_str()),
-            ("language", self.backend.language.0.as_str()),
-            ("prompt", self.backend.instruction.0.as_str()),
-            ("response_format", "json"),
-        ] {
-            if !value.is_empty() {
-                write!(body, "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
-                    .map_err(unconnected)?;
-            }
-        }
-        write!(body, "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.ogg\"\r\nContent-Type: audio/ogg\r\n\r\n")
-            .map_err(unconnected)?;
-        body.extend(audio);
-        write!(body, "\r\n--{boundary}--\r\n").map_err(unconnected)?;
-        let agent = Agent::new_with_config(
-            Agent::config_builder()
-                .timeout_global(Some(self.backend.timeout.0.bound()))
-                .max_redirects(0)
-                .http_status_as_error(false)
-                .proxy(None)
-                .build(),
-        );
-        let mut response = agent
-            .post(endpoint)
-            .header("authorization", format!("Bearer {key}"))
-            .header(
-                "content-type",
-                format!("multipart/form-data; boundary={boundary}"),
-            )
-            .send(body.as_slice())
-            .map_err(unanswered)?;
-        let said = response.body_mut().read_to_string().map_err(unanswered)?;
-        if !response.status().is_success() {
-            let Detail(refusal) = refusal(&said);
-            return Err(Failure::Service(Detail(format!(
-                "{}: {refusal}",
-                response.status()
-            ))));
-        }
-        serde_json::from_str::<Value>(&said)
-            .ok()
-            .and_then(|answer| Some(Text(answer["text"].as_str()?.to_owned())))
-            .ok_or(Failure::ResponseMalformed)
-    }
 }
 
 /// The service's own message, in what it said.
@@ -184,11 +115,4 @@ pub fn refusal(said: &str) -> Detail {
 /// What the system or the network said.
 pub fn unconnected(error: impl Display) -> Failure {
     Failure::Network(Detail(error.to_string()))
-}
-
-fn unanswered(error: ureq::Error) -> Failure {
-    match error {
-        ureq::Error::Timeout(_) => Failure::DeadlineReached,
-        error => unconnected(error),
-    }
 }

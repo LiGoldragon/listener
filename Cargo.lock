@@ -369,7 +369,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listener-emission"
-version = "5.2.1"
+version = "5.3.0"
 dependencies = [
  "base64 0.22.1",
  "datom-codec",
@@ -410,14 +410,16 @@ dependencies = [
 
 [[package]]
 name = "listener-memory"
-version = "5.2.1"
+version = "5.3.0"
 dependencies = [
+ "datom-codec",
  "listener-library",
  "logos-zero",
  "matrix",
  "matrix-engine",
  "meta-signal-listener",
  "nexus",
+ "protos",
  "redb",
  "rkyv",
  "signal",
@@ -427,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "listener-nexus"
-version = "5.2.1"
+version = "5.3.0"
 dependencies = [
  "futures-util",
  "listener-emission",
@@ -444,12 +446,13 @@ dependencies = [
 
 [[package]]
 name = "listener-recording"
-version = "5.2.1"
+version = "5.3.0"
 dependencies = [
  "cc",
  "datom-codec",
  "listener-library",
  "logos-zero",
+ "meta-signal-listener",
  "ogg",
  "pkg-config",
  "rkyv",
@@ -460,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "listener-translator"
-version = "5.2.1"
+version = "5.3.0"
 dependencies = [
  "listener-emission",
  "listener-library",
@@ -525,8 +528,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "meta-signal-listener"
-version = "6.1.3"
-source = "git+file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git?rev=b64851853695e37ecda30aca5965ea22282dcabd#b64851853695e37ecda30aca5965ea22282dcabd"
+version = "6.2.0"
+source = "git+file:///home/li/prototype-worktrees/d6a105-88zj/meta.git?rev=53bef9ccd455c04641c790b8aeae4ac058362672#53bef9ccd455c04641c790b8aeae4ac058362672"
 dependencies = [
  "datom-codec",
  "listener-library",

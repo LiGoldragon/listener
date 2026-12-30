@@ -25,6 +25,17 @@ pub enum End {
     MicrophoneLost,
     Unwritable,
     Gap,
+    /// The disk was behind for longer than is allowed to wait for it.
+    DiskSlow,
+}
+/// What the recorder says while it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Level(Level),
+    /// The disk is behind; nothing is lost.
+    Waiting,
+    /// It has stopped listening, and writes what it still holds.
+    DiskSlow,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -118,22 +129,30 @@ impl StartingRecording for Capture {
 }
 pub trait ControllingRecording {
     fn ending(&self) -> watch::Receiver<Option<End>>;
-    /// The next level the recorder measured; it never resolves once the
-    /// recorder can send no more.
-    fn level(&mut self) -> impl std::future::Future<Output = Level> + Send;
+    /// The next thing the recorder says; it never resolves once the recorder
+    /// can say no more.
+    fn sign(&mut self) -> impl std::future::Future<Output = Sign> + Send;
     fn stop(self) -> impl std::future::Future<Output = End> + Send;
 }
 impl ControllingRecording for Recording {
     fn ending(&self) -> watch::Receiver<Option<End>> {
         self.end.clone()
     }
-    async fn level(&mut self) -> Level {
+    async fn sign(&mut self) -> Sign {
         let mut bytes = [0u8; 4];
         loop {
-            match self.levels.recv(&mut bytes).await {
-                Ok(4) => return Level(i64::from(i32::from_le_bytes(bytes))),
-                Ok(_) => continue,
-                Err(_) => std::future::pending::<()>().await,
+            tokio::select! {
+                level = self.levels.recv(&mut bytes) => match level {
+                    Ok(4) => return Sign::Level(Level(i64::from(i32::from_le_bytes(bytes)))),
+                    Ok(_) => {}
+                    Err(_) => std::future::pending::<()>().await,
+                },
+                said = self.control.read_u8() => match said {
+                    Ok(5) => return Sign::Waiting,
+                    Ok(6) => return Sign::DiskSlow,
+                    Ok(_) => {}
+                    Err(_) => std::future::pending::<()>().await,
+                },
             }
         }
     }

@@ -26,6 +26,8 @@ pub struct Record {
     pub delivery_claim: DeliveryClaim,
     pub continuity: meta_signal_listener::Continuity,
     pub repeat_limit_option: core::option::Option<meta_signal_listener::RepeatLimit>,
+    pub hearing_rules: meta_signal_listener::HearingRules,
+    pub waiting_sound: meta_signal_listener::WaitingSound,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

@@ -13,7 +13,8 @@ use listener_memory::{
     state::{Audio, Job},
 };
 use listener_recording::{
-    AudioLocating, Capture, ControllingRecording, End, Refusal, StartingRecording, random_bytes,
+    AudioLocating, Capture, ControllingRecording, End, Refusal, Sign, StartingRecording,
+    random_bytes,
 };
 use meta_signal_listener as meta;
 use signal_listener as ordinary;
@@ -49,6 +50,10 @@ pub enum Event {
     ),
     CaptureEnded(JobId, End),
     Measured(Level),
+    /// The disk is behind, and nothing of the recording is lost.
+    SoundWaiting,
+    /// The disk was behind for too long: the recorder has stopped listening.
+    DiskSlow(JobId),
     /// The store refused a write; it takes no other until it is opened again.
     Unstored(listener_memory::Error),
 }
@@ -292,6 +297,26 @@ impl Running for Owner {
                     }
                 },
                 Event::Measured(level) => self.journal.level_measured(level),
+                Event::SoundWaiting => {
+                    eprintln!("listener disk is slow: the recording waits for it");
+                    self.effects.notify(
+                        Notice::SoundWaiting,
+                        self.journal.settings().desktop_deadline,
+                    );
+                }
+                // He is told at once, and can record again: the end of this one
+                // comes when the disk has it all.
+                Event::DiskSlow(id) => {
+                    eprintln!("listener disk is too slow: the recording was ended");
+                    self.effects.notify(
+                        Notice::InterruptionCause(InterruptionCause::DiskSlow),
+                        self.journal.settings().desktop_deadline,
+                    );
+                    if let Some(capture) = self.recordings.get_mut(&id) {
+                        capture.stop.take();
+                    }
+                    let _ = self.commit(memory::Input::Interrupt(id));
+                }
                 Event::Unstored(error) => return Err(error),
                 Event::CaptureEnded(id, end) => {
                     self.journal.level_measured(Level(0));
@@ -389,6 +414,7 @@ impl Dispatching for Owner {
             configuration,
             end,
             continuity: record.continuity,
+            hearing_rules: record.hearing_rules,
             repeat_limit: record.repeat_limit_option,
             progress_path: self
                 .retranscriptions
@@ -428,7 +454,8 @@ impl Dispatching for Owner {
     }
     fn interrupted(&self, end: End) {
         let cause = match end {
-            End::Stopped => return,
+            // It was told when the recorder stopped listening.
+            End::Stopped | End::DiskSlow => return,
             End::MicrophoneLost => InterruptionCause::MicrophoneLost,
             End::Unwritable => InterruptionCause::Unwritable,
             End::Gap => InterruptionCause::Gap,
@@ -561,6 +588,36 @@ impl Answering for Owner {
                 )) => Output::Refused(Refusal::InvalidValue),
                 _ => Output::Refused(Refusal::Unwritable),
             },
+            Input::ReadHearingRules => match self.memory.inspect() {
+                Ok(record) => Output::HearingRulesRead(record.hearing_rules),
+                Err(_) => Output::Refused(Refusal::Unwritable),
+            },
+            Input::SetHearingRules(rules) => {
+                match self.commit(memory::Input::SetHearingRules(rules)) {
+                    Ok(memory::Output::HearingRulesSetting(
+                        memory::HearingRulesSetting::HearingRules(rules),
+                    )) => Output::HearingRulesSet(rules),
+                    Ok(memory::Output::HearingRulesSetting(
+                        memory::HearingRulesSetting::InvalidValue,
+                    )) => Output::Refused(Refusal::InvalidValue),
+                    _ => Output::Refused(Refusal::Unwritable),
+                }
+            }
+            Input::ReadWaitingSound => match self.memory.inspect() {
+                Ok(record) => Output::WaitingSoundRead(record.waiting_sound),
+                Err(_) => Output::Refused(Refusal::Unwritable),
+            },
+            Input::SetWaitingSound(waiting) => {
+                match self.commit(memory::Input::SetWaitingSound(waiting)) {
+                    Ok(memory::Output::WaitingSoundSetting(
+                        memory::WaitingSoundSetting::WaitingSound(waiting),
+                    )) => Output::WaitingSoundSet(waiting),
+                    Ok(memory::Output::WaitingSoundSetting(
+                        memory::WaitingSoundSetting::InvalidValue,
+                    )) => Output::Refused(Refusal::InvalidValue),
+                    _ => Output::Refused(Refusal::Unwritable),
+                }
+            }
             Input::Remember(remember) => {
                 match self.commit(memory::Input::Import(memory::Import_Data {
                     moment: remember.moment,
@@ -733,6 +790,7 @@ impl Answering for Owner {
                     kilobits: fresh.kilobits,
                     source: fresh.source,
                     recording_settings: fresh.recording_settings,
+                    waiting_sound: fresh.waiting_sound,
                 };
                 // The configuration is validated before it enters the Matrix.
                 let deadline = Duration::from_secs(fresh.start_deadline.0.0 as u64);
@@ -783,8 +841,12 @@ impl Answering for Owner {
                                         break Some(end.ok().and_then(|end| *end)
                                             .unwrap_or(End::Unwritable));
                                     }
-                                    level = recording.level() => {
-                                        let _ = events.send(Event::Measured(level));
+                                    sign = recording.sign() => {
+                                        let _ = events.send(match sign {
+                                            Sign::Level(level) => Event::Measured(level),
+                                            Sign::Waiting => Event::SoundWaiting,
+                                            Sign::DiskSlow => Event::DiskSlow(id.clone()),
+                                        });
                                     }
                                 }
                             };

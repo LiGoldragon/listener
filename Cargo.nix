@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.2.1";
+        version = "5.3.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1371,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.2.1";
+        version = "5.3.0";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1426,15 +1426,23 @@ rec {
         ];
         buildDependencies = [
           {
+            name = "datom-codec";
+            packageId = "datom-codec";
+          }
+          {
             name = "logos-zero";
             packageId = "logos-zero";
+          }
+          {
+            name = "protos";
+            packageId = "protos";
           }
         ];
 
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.2.1";
+        version = "5.3.0";
         edition = "2024";
         crateBin = [
           {
@@ -1502,7 +1510,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.2.1";
+        version = "5.3.0";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1516,6 +1524,11 @@ rec {
           {
             name = "listener-library";
             packageId = "listener-library";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "meta-signal-listener";
+            packageId = "meta-signal-listener";
             usesDefaultFeatures = false;
           }
           {
@@ -1542,7 +1555,7 @@ rec {
             name = "tokio";
             packageId = "tokio";
             usesDefaultFeatures = false;
-            features = [ "net" "io-util" "sync" "rt" ];
+            features = [ "net" "io-util" "macros" "sync" "rt" ];
           }
         ];
         buildDependencies = [
@@ -1560,13 +1573,13 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "listener-library/datom" ];
+          "datom" = [ "dep:datom-codec" "listener-library/datom" "meta-signal-listener/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.2.1";
+        version = "5.3.0";
         edition = "2024";
         crateBin = [
           {
@@ -1809,13 +1822,13 @@ rec {
       };
       "meta-signal-listener" = rec {
         crateName = "meta-signal-listener";
-        version = "6.1.3";
+        version = "6.2.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/meta.git";
-          rev = "b64851853695e37ecda30aca5965ea22282dcabd";
-          sha256 = "06dnlkh1jx9bhkvbj2q1q2if0pdrm13mamjralxcv9fcnx8iq6a1";
+          url = "file:///home/li/prototype-worktrees/d6a105-88zj/meta.git";
+          rev = "53bef9ccd455c04641c790b8aeae4ac058362672";
+          sha256 = "1kw5h6qck508gk04ymilszna3h862bsjrml636iq6hx7zrsm7wg0";
         };
         libName = "meta_signal_listener";
         dependencies = [

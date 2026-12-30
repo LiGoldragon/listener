@@ -27,11 +27,16 @@ typedef struct {
     int32_t interrupt_on_gap;
     int32_t serial;
     uint32_t level_frames;
+    uint64_t notice_bytes;
+    uint64_t held_bytes;
 } listener_capture;
 
-/* Zero is a successful handshake or stop. Codes 1–4 name the edge that refused. */
+/* Zero is a successful handshake or stop. Codes 1–4 name the edge that refused.
+ * The last two are also said on the control socket while the recorder runs:
+ * the disk is behind, and the disk was behind for too long. */
 enum listener_recording_result {
-    LISTENER_STOPPED, LISTENER_MICROPHONE, LISTENER_FILE, LISTENER_ENCODER, LISTENER_GAP
+    LISTENER_STOPPED, LISTENER_MICROPHONE, LISTENER_FILE, LISTENER_ENCODER, LISTENER_GAP,
+    LISTENER_WAITING, LISTENER_SLOW
 };
 
 int listener_record(const listener_capture *, int control, int audio, int level);

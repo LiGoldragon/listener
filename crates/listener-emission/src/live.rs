@@ -1,19 +1,21 @@
 //! One ordered recording across one or several Realtime sessions. Capture
-//! continues into the kept file while a successor opens or a piece settles.
+//! continues into the kept file while a successor opens or a part settles.
 use crate::{
     Hear_Data, HeardText, ProgressPath,
     emitting::Bounding,
     hearing::{refusal, unconnected},
+    opus::Step,
+    parts::{Audible, Parting, samples},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
-use listener_library::{Detail, Failure, KeyUnsupplied, Milliseconds, Seconds, Streaming, Text};
+use listener_library::{Detail, Failure, KeyUnsupplied, Milliseconds, Streaming, Text};
 use serde_json::{Value, json};
 use signal_listener::{CompletedPieces, QualityWarning, RetryPhase, RetryProgress, Transferred};
-use std::{future::pending, time::Duration};
+use std::time::Duration;
 use tokio::{
     net::TcpStream,
-    time::{Instant, sleep_until, timeout},
+    time::{Instant, timeout},
 };
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
@@ -37,7 +39,6 @@ struct Pieces<'hear> {
     session: Session,
     parts: Vec<String>,
     in_piece: usize,
-    piece_has_sound: bool,
     empty_audible_piece: bool,
     in_session: usize,
     samples_sent: u64,
@@ -57,7 +58,6 @@ impl Pieces<'_> {
     async fn send(&mut self, samples: &[i16]) -> Result<(), Failure> {
         self.session.append(samples).await?;
         self.in_piece += samples.len();
-        self.piece_has_sound |= samples.iter().any(|sample| *sample != 0);
         self.in_session += samples.len();
         self.samples_sent += samples.len() as u64;
         let millis = self.samples_sent.saturating_mul(1000) / self.rate;
@@ -69,37 +69,25 @@ impl Pieces<'_> {
         Ok(())
     }
 
-    async fn finish_piece(&mut self) -> Result<(), Failure> {
+    async fn finish_piece(&mut self, Audible(audible): Audible) -> Result<(), Failure> {
         if self.in_piece != 0 {
             self.phase(RetryPhase::WaitingForText);
             let spoken = self.session.transcript().await?;
             if spoken.trim().is_empty() {
-                self.empty_audible_piece |= self.piece_has_sound;
+                self.empty_audible_piece |= audible;
             } else {
                 self.parts.push(spoken);
             }
-            self.piece_has_sound = false;
             self.progress.completed_pieces.0 += 1;
             self.in_piece = 0;
         }
         Ok(())
     }
 
-    async fn replace(&mut self, successor: Session) -> Result<(), Failure> {
-        // The new session is ready before we commit or close the old one. The
-        // decoder retains its place, and no chunk is replayed at the seam.
-        self.finish_piece().await?;
-        self.session = successor;
-        self.in_session = 0;
-        self.phase(RetryPhase::Sending);
-        Ok(())
-    }
-}
-
-async fn elapsed(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => sleep_until(deadline).await,
-        None => pending().await,
+    /// Whether a part of this length may outlast the session.
+    fn outlasts(&self, part: Duration, session: Duration) -> bool {
+        self.in_session + samples(part, self.rate) > samples(session, self.rate)
+            || self.session.opened.elapsed() + part > session
     }
 }
 
@@ -109,21 +97,14 @@ impl Hear_Data {
             .ok()
             .filter(|rate| *rate > 0)
             .ok_or(Failure::AudioUnreadable)?;
-        let samples = |limit: Option<Seconds>| {
-            limit.map_or(usize::MAX, |seconds| {
-                usize::try_from(seconds.bound().as_secs().saturating_mul(rate))
-                    .unwrap_or(usize::MAX)
-                    .max(1)
-            })
-        };
-        let session_max = samples(self.continuity.session_length.0);
-        let piece_max = samples(self.continuity.piece_limit.0);
-        let time_max = self.continuity.session_length.0.map(Bounding::bound);
+        // A session limit is a limit of a part too, so there is a longest part.
+        let limits = (self.continuity.longest())
+            .zip(self.continuity.session_length.0)
+            .map(|(part, session)| (part.bound(), session.bound()));
         let mut pieces = Pieces {
             session: self.connected(streaming, key).await?,
             parts: Vec::new(),
             in_piece: 0,
-            piece_has_sound: false,
             empty_audible_piece: false,
             in_session: 0,
             samples_sent: 0,
@@ -137,47 +118,39 @@ impl Hear_Data {
             },
         };
         pieces.phase(RetryPhase::Sending);
-        let mut chunks = self.chunks(streaming)?;
+        let mut steps = self.steps(streaming)?;
         loop {
-            let deadline = time_max.and_then(|length| pieces.session.opened.checked_add(length));
-            let chunk = tokio::select! {
-                chunk = chunks.recv() => chunk,
-                _ = elapsed(deadline) => {
-                    pieces.replace(self.connected(streaming, key).await?).await?;
-                    continue;
-                }
+            let step = tokio::select! {
+                step = steps.recv() => step.unwrap_or(Err(Failure::AudioUnreadable))?,
                 event = pieces.session.event() => {
                     event?;
                     continue;
                 }
             };
-            let Some(chunk) = chunk else {
-                break;
-            };
-            let chunk = chunk?;
-            let mut remaining = chunk.as_slice();
-            while !remaining.is_empty() {
-                let timed_out =
-                    time_max.is_some_and(|limit| pieces.session.opened.elapsed() >= limit);
-                if pieces.in_session == session_max || timed_out {
-                    pieces
-                        .replace(self.connected(streaming, key).await?)
-                        .await?;
-                } else if pieces.in_piece == piece_max {
-                    pieces.finish_piece().await?;
+            match step {
+                Step::Sound(chunk) => pieces.send(&chunk).await?,
+                Step::Part(audible) => {
+                    // The new session is ready before the part is committed
+                    // and the old one closed; the reader keeps its place.
+                    let successor = match limits {
+                        Some((part, session)) if pieces.outlasts(part, session) => {
+                            Some(self.connected(streaming, key).await?)
+                        }
+                        _ => None,
+                    };
+                    pieces.finish_piece(audible).await?;
+                    if let Some(successor) = successor {
+                        pieces.session = successor;
+                        pieces.in_session = 0;
+                    }
                     pieces.phase(RetryPhase::Sending);
-                } else {
-                    let count = remaining
-                        .len()
-                        .min(session_max - pieces.in_session)
-                        .min(piece_max - pieces.in_piece);
-                    let (send, rest) = remaining.split_at(count);
-                    pieces.send(send).await?;
-                    remaining = rest;
+                }
+                Step::End(audible) => {
+                    pieces.finish_piece(audible).await?;
+                    break;
                 }
             }
         }
-        pieces.finish_piece().await?;
         Ok(HeardText {
             text: Text(pieces.parts.join(" ")),
             quality_warning_vector: pieces

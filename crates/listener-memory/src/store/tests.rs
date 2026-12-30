@@ -17,8 +17,10 @@ fn empty_record() -> state::Record {
         job_vector: Vec::new(),
         configuration: configuration(),
         delivery_claim: state::DeliveryClaim(None),
-        continuity: super::no_continuity_limits(),
+        continuity: super::defaults::continuity(),
         repeat_limit_option: None,
+        hearing_rules: super::defaults::hearing_rules(),
+        waiting_sound: super::defaults::waiting_sound(),
     }
 }
 
@@ -320,8 +322,10 @@ fn a_store_of_format_6_keeps_its_jobs_and_every_setting_that_is_left() {
         ],
         configuration: configuration(),
         delivery_claim: state::DeliveryClaim(Some(library::JobId("waiting".into()))),
-        continuity: super::no_continuity_limits(),
+        continuity: super::defaults::continuity(),
         repeat_limit_option: None,
+        hearing_rules: super::defaults::hearing_rules(),
+        waiting_sound: super::defaults::waiting_sound(),
     };
     let mut memory = definition(directory.path()).open().unwrap();
     assert_eq!(memory.inspect().unwrap(), expected);

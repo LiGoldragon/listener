@@ -18,9 +18,10 @@ pub struct Capture {
     pub source: listener_library::Source,
     pub audio_location: listener_library::AudioLocation,
     pub recording_settings: listener_library::RecordingSettings,
+    pub waiting_sound: meta_signal_listener::WaitingSound,
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(496603134444809392i64),
-    &[::listener_library::DIGEST],
+    ::signal::ContractDigest(-1982902910312969779i64),
+    &[::listener_library::DIGEST, ::meta_signal_listener::DIGEST],
 );

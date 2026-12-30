@@ -53,6 +53,7 @@ typedef struct {
     bool began;
     uint64_t headers_end;
     int failure;
+    bool waiting_said;
     int lookahead;
     float *queue;
     size_t samples;
@@ -173,6 +174,14 @@ static uint64_t spool_durable(spool *file) {
     uint64_t durable = file->durable;
     pthread_mutex_unlock(&file->lock);
     return durable;
+}
+
+/* The bytes handed in that the disk has not yet taken. */
+static uint64_t spool_waiting(spool *file) {
+    pthread_mutex_lock(&file->lock);
+    uint64_t waiting = file->handed - file->written;
+    pthread_mutex_unlock(&file->lock);
+    return waiting;
 }
 
 static bool spool_whole(spool *file) {
@@ -424,6 +433,27 @@ static void stopping(pa_mainloop_api *api, pa_io_event *event, int fd, pa_io_eve
     ((capture *)data)->stopped = true;
 }
 
+/* Tells while the recorder runs; one who does not listen is not waited for. */
+static void say(capture *recording, enum listener_recording_result what) {
+    unsigned char said = (unsigned char)what;
+    (void)send(recording->control, &said, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
+}
+
+/* What waits for the disk is bounded: he is told while nothing is lost yet, and
+ * at the bound the recording is ended, with all that waits still to be written. */
+static void bound_waiting(capture *recording) {
+    uint64_t waiting = spool_waiting(&recording->audio);
+    if (waiting == 0) recording->waiting_said = false;
+    if (waiting >= recording->setting->notice_bytes && !recording->waiting_said) {
+        recording->waiting_said = true;
+        say(recording, LISTENER_WAITING);
+    }
+    if (waiting >= recording->setting->held_bytes) {
+        recording->failure = LISTENER_SLOW;
+        say(recording, LISTENER_SLOW);
+    }
+}
+
 static bool encoder(capture *recording) {
     static const int application[] = {OPUS_APPLICATION_VOIP, OPUS_APPLICATION_AUDIO, OPUS_APPLICATION_RESTRICTED_LOWDELAY};
     static const int signal[] = {OPUS_AUTO, OPUS_SIGNAL_VOICE, OPUS_SIGNAL_MUSIC};
@@ -507,6 +537,7 @@ static int serve(capture *recording) {
             recording->began = true;
         }
         if (recording->ready && !encode_ready(recording)) break;
+        if (recording->began) bound_waiting(recording);
     }
     int interruption = recording->failure;
     if (recording->ready && interruption != LISTENER_FILE && interruption != LISTENER_ENCODER) {

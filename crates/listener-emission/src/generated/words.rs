@@ -122,6 +122,13 @@ pub struct RecordingInterrupted(pub Told);
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct SoundWaiting(pub Said);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub struct RecordingLong(pub Said);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -156,6 +163,7 @@ pub struct Words {
     pub not_pasted: NotPasted,
     pub not_copied: NotCopied,
     pub recording_interrupted: RecordingInterrupted,
+    pub sound_waiting: SoundWaiting,
     pub recording_long: RecordingLong,
     pub already_recording: AlreadyRecording,
     pub suspect: Suspect,
@@ -165,6 +173,6 @@ pub struct Words {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-1800018539434957637i64),
+    ::signal::ContractDigest(-3568273990072563230i64),
     &[::meta_signal_listener::DIGEST, ::listener_library::DIGEST],
 );

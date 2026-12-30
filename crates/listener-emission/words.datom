@@ -74,8 +74,13 @@
       MicrophoneLost.«The microphone went away; what it had recorded is transcribed.»
       Unwritable.«The recording could not be written further; what was written is kept.»
       Gap.«The sound had a gap, which ended the recording; what came before it is transcribed.»
+      DiskSlow.«The disk took no sound for too long, so the recording was ended. What was said until now is kept, and is transcribed when the disk has taken it; what is said from now on is not recorded.»
     ⦄
   }
+
+  ; the disk is behind, and the recording goes on
+  { «The disk is slow» «The recording goes on and nothing is lost, but it waits in memory for the disk. If the disk stays slow, the recording will be ended.» }
+
   { «Recording still running» «Listener has been recording for {seconds} seconds. End the recording when you are done.» }
   { «Already recording» «Listener is still recording. Beginning again did not start a new job.» }
   { «Check the transcription»
@@ -83,8 +88,9 @@
       EmptyPiece.«The service returned no words for a piece with sound. The words it did return are kept; the recording can be tried again while its audio is kept.»
       RepeatedPhrase.«The transcript repeats a phrase. Check it before using it; the recording can be tried again while its audio is kept.»
     ⦄ }
-  ; Consecutive copies, and longest phrase in words.
-  { 6 12 }
+  ; Consecutive copies, and longest phrase in words. A service that loops can
+  ; say a passage of many hundred words again and again.
+  { 6 1000 }
   { «Listener did not start» «The store {store} is truncated. Listener did not change it. Keep this file and restore a complete backup before restarting Listener.» }
   ; Time allowed for the startup notice, when the store settings cannot be read.
   5

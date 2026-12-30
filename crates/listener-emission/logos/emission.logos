@@ -1,9 +1,9 @@
 Emission
 [ :listener_library:[ AudioLocation Backend Term Text Failure Try Stall DesktopDeadline Seconds
     PasteCallEnd CopyCallEnd NotPasted NotCopied ]
-  :meta_signal_listener:[ Continuity RepeatLimit ]
+  :meta_signal_listener:[ Continuity HearingRules RepeatLimit ]
   :signal_listener:QualityWarning ]
-[ Hear.{ AudioLocation Sound Backend ⟦Term⟧ Continuity Option<ProgressPath> Option<RepeatLimit> }
+[ Hear.{ AudioLocation Sound Backend ⟦Term⟧ Continuity HearingRules Option<ProgressPath> Option<RepeatLimit> }
   Paste.PasteCall Copy.CopyCall Notify.NotifyCall NotifyTruncatedStore.StorePath ]
 [ Hearing.[ HeardText Failure ]
   Pasting.PasteCallEnd Copying.CopyCallEnd Notified StartupNotice.[ Shown Unshown ] ]
@@ -13,5 +13,5 @@ Emission
   Sound.[ Growing.Stall Whole ]
   PasteCall.{ Text DesktopDeadline } CopyCall.{ Text DesktopDeadline }
   NotifyCall.{ Notice DesktopDeadline }
-  Notice.[ Try Copied NotPasted NotCopied InterruptionCause RecordingLong.Seconds AlreadyRecording QualityWarning ]
-  InterruptionCause.[ MicrophoneLost Unwritable Gap ] ]
+  Notice.[ Try Copied NotPasted NotCopied InterruptionCause SoundWaiting RecordingLong.Seconds AlreadyRecording QualityWarning ]
+  InterruptionCause.[ MicrophoneLost Unwritable Gap DiskSlow ] ]

@@ -22,7 +22,10 @@ rkyv = { version = "0.8", default-features = false, features = ["std", "bytechec
 tempfile = "3"
 
 [build-dependencies]
+# The starting values are read when this is built; the Nexus reads no datom.
+datom-codec.workspace = true
 logos-zero.workspace = true
+protos.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

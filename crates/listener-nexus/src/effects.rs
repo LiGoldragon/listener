@@ -1,14 +1,15 @@
 //! What the Nexus has its translator do, each thing an emission, and what it
 //! makes of the outcome. Nothing here reads the Matrix.
 use listener_emission::{
-    CopyCall, Emission, Hear_Data, Hearing_Data, Notice, NotifyCall, Outcome, PasteCall,
+    CopyCall, Emission, Hear_Data, HeardText, Hearing_Data, Notice, NotifyCall, Outcome, PasteCall,
     ProgressPath, Sound,
 };
 use listener_library::{
-    AudioLocation, Backend, Configuration, CopyCallEnd, CopyExit, Delivery, DesktopDeadline,
-    Failing, Handing, Hearing, NotCopied, NotPasted, PasteCallEnd, PasteExit, Ready,
-    StreamingProtocol, Transcript, Try,
+    AudioLocation, Backend, BackendName, Configuration, CopyCallEnd, CopyExit, Delivery,
+    DesktopDeadline, Failing, Failure, Handing, Hearing, NotCopied, NotPasted, PasteCallEnd,
+    PasteExit, Ready, StreamingProtocol, Transcript, Try,
 };
+use meta_signal_listener::AnswerFlaw;
 use nexus::Unobserved;
 use signal_listener::{Handed, QualityWarning};
 use tokio::sync::{Mutex, watch};
@@ -33,8 +34,42 @@ pub struct HearingWork {
     pub configuration: Configuration,
     pub end: AudioEnd,
     pub continuity: meta_signal_listener::Continuity,
+    pub hearing_rules: meta_signal_listener::HearingRules,
     pub progress_path: Option<ProgressPath>,
     pub repeat_limit: Option<meta_signal_listener::RepeatLimit>,
+}
+
+/// An answer that came, and the backend that gave it.
+struct Answer {
+    backend_name: BackendName,
+    heard: HeardText,
+}
+impl Answer {
+    fn blank(&self) -> bool {
+        self.heard.text.0.trim().is_empty()
+    }
+
+    /// Whether it has a flaw that the settings call broken.
+    fn broken(&self, flaws: &[AnswerFlaw]) -> bool {
+        (self.heard.quality_warning_vector.iter()).any(|warning| {
+            flaws.contains(&match warning {
+                QualityWarning::EmptyPiece => AnswerFlaw::EmptyPiece,
+                QualityWarning::RepeatedPhrase => AnswerFlaw::RepeatedPhrase,
+            })
+        })
+    }
+
+    fn settled(self, tries: Vec<Try>) -> (Hearing, Vec<QualityWarning>) {
+        let hearing = if self.blank() {
+            Hearing::Exhausted(tries)
+        } else {
+            Hearing::Transcript(Transcript {
+                backend_name: self.backend_name,
+                text: self.heard.text,
+            })
+        };
+        (hearing, self.heard.quality_warning_vector)
+    }
 }
 
 /// The outcome is waited for until it comes, or the translator is gone.
@@ -68,8 +103,10 @@ impl Effects {
         }
     }
 
-    /// The backends in their order, until one gives a text. A service that
-    /// listens is given the recording as it grows; any other, once it is whole.
+    /// The backends in their order, until one gives a text that is not broken;
+    /// where none does, the first broken text is given, with what is wrong with
+    /// it. A service that listens is given the recording as it grows; any
+    /// other, once it is whole.
     pub async fn hear(
         &self,
         mut work: HearingWork,
@@ -77,36 +114,60 @@ impl Effects {
     ) -> (Hearing, Vec<QualityWarning>) {
         let settings = work.configuration;
         let mut tries = Vec::new();
+        let mut suspect: Option<Answer> = None;
         for backend in work.backends {
             let backend_name = backend.backend_name.clone();
-            let sound = if backend.protocol.streaming().is_some() && !*work.end.0.borrow() {
+            let mut sound = if backend.protocol.streaming().is_some() && !*work.end.0.borrow() {
                 Sound::Growing(settings.stall)
             } else {
                 work.end.whole().await;
                 Sound::Whole
             };
-            let heard = emitted(Emission::Hear(Hear_Data {
-                audio_location: work.location.clone(),
-                sound,
-                backend,
-                term_vector: settings.term_vector.clone(),
-                continuity: work.continuity.clone(),
-                progress_path_option: work.progress_path.clone(),
-                repeat_limit_option: work.repeat_limit.clone(),
-            }))
-            .await;
+            let heard = loop {
+                let heard = emitted(Emission::Hear(Hear_Data {
+                    audio_location: work.location.clone(),
+                    sound,
+                    backend: backend.clone(),
+                    term_vector: settings.term_vector.clone(),
+                    continuity: work.continuity.clone(),
+                    hearing_rules: work.hearing_rules.clone(),
+                    progress_path_option: work.progress_path.clone(),
+                    repeat_limit_option: work.repeat_limit.clone(),
+                }))
+                .await;
+                // The disk kept the sound back for longer than the service was
+                // let wait. It has not failed: it is given the whole.
+                let Ok(Outcome::Hearing(Hearing_Data::Failure(Failure::StreamStalled))) = heard
+                else {
+                    break heard;
+                };
+                eprintln!(
+                    "listener hearing stalled: job={} backend={}; it hears the whole recording",
+                    work.location.job_id.0, backend_name.0
+                );
+                work.end.whole().await;
+                sound = Sound::Whole;
+            };
             let failing = match heard {
                 Ok(Outcome::Hearing(Hearing_Data::HeardText(heard))) => {
-                    work.end.whole().await;
-                    let hearing = if heard.text.0.trim().is_empty() {
-                        Hearing::Exhausted(tries)
-                    } else {
-                        Hearing::Transcript(Transcript {
-                            backend_name,
-                            text: heard.text,
-                        })
+                    let answer = Answer {
+                        backend_name,
+                        heard,
                     };
-                    return (hearing, heard.quality_warning_vector);
+                    if !answer.broken(&work.hearing_rules.broken_answer.0) {
+                        work.end.whole().await;
+                        return answer.settled(tries);
+                    }
+                    eprintln!(
+                        "listener broken answer: job={} backend={} flaws={:?}",
+                        work.location.job_id.0,
+                        answer.backend_name.0,
+                        answer.heard.quality_warning_vector
+                    );
+                    if (suspect.as_ref()).is_none_or(|first| first.blank() && !answer.blank()) {
+                        suspect = Some(answer);
+                    }
+                    continue;
                 }
                 Ok(Outcome::Hearing(Hearing_Data::Failure(failure))) => Failing::Failure(failure),
                 Ok(_) => Failing::Unobserved(Unobserved::Unanswered),
@@ -121,7 +182,10 @@ impl Effects {
             tries.push(attempt);
         }
         work.end.whole().await;
-        (Hearing::Exhausted(tries), Vec::new())
+        match suspect {
+            Some(answer) => answer.settled(tries),
+            None => (Hearing::Exhausted(tries), Vec::new()),
+        }
     }
 
     /// The text handed once: pasted, copied or only kept.

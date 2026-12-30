@@ -11,13 +11,14 @@ links = "listener_recording"
 
 [features]
 default = []
-datom = ["dep:datom-codec", "listener-library/datom"]
+datom = ["dep:datom-codec", "listener-library/datom", "meta-signal-listener/datom"]
 
 [dependencies]
 signal.workspace = true
 rustix.workspace = true
-tokio = { version = "1.53.1", default-features = false, features = ["net", "io-util", "sync", "rt"] }
+tokio = { version = "1.53.1", default-features = false, features = ["net", "io-util", "macros", "sync", "rt"] }
 listener-library.workspace = true
+meta-signal-listener.workspace = true
 ogg = "0.9"
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 datom-codec = { workspace = true, optional = true }
