@@ -1,5 +1,11 @@
 # Upgrades
 
+## 5.3.5 — 5.3.4 on public pins
+
+`Cargo.toml` and the lock files name signal-listener 6.1.3 and meta-signal-listener 6.2.0 on GitHub, at the same commits. Before the number was changed, Nix gave this tree the same store path as 5.3.4.
+
+No code, words, contract, setting or stored format changes.
+
 ## 5.3.4 — He is told on a full disk too
 
 - **The end of the Nexus waits for its notices.** When its store can take no write it ends, as before; now it first waits until the notices on their way are shown, for the `DesktopDeadline` at most. Until now what starts the two could end the Translator before it had shown that no recording began, or that one was interrupted.

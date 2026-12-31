@@ -1185,7 +1185,7 @@ rec {
       };
       "listener-emission" = rec {
         crateName = "listener-emission";
-        version = "5.3.4";
+        version = "5.3.5";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-emission; };
         libName = "listener_emission";
@@ -1371,7 +1371,7 @@ rec {
       };
       "listener-memory" = rec {
         crateName = "listener-memory";
-        version = "5.3.4";
+        version = "5.3.5";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-memory; };
         libName = "listener_memory";
@@ -1442,7 +1442,7 @@ rec {
       };
       "listener-nexus" = rec {
         crateName = "listener-nexus";
-        version = "5.3.4";
+        version = "5.3.5";
         edition = "2024";
         crateBin = [
           {
@@ -1510,7 +1510,7 @@ rec {
       };
       "listener-recording" = rec {
         crateName = "listener-recording";
-        version = "5.3.4";
+        version = "5.3.5";
         edition = "2024";
         links = "listener_recording";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/listener-recording; };
@@ -1579,7 +1579,7 @@ rec {
       };
       "listener-translator" = rec {
         crateName = "listener-translator";
-        version = "5.3.4";
+        version = "5.3.5";
         edition = "2024";
         crateBin = [
           {
@@ -1826,7 +1826,7 @@ rec {
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "file:///home/li/prototype-worktrees/d6a105-88zj/meta.git";
+          url = "https://github.com/LiGoldragon/meta-signal-listener";
           rev = "53bef9ccd455c04641c790b8aeae4ac058362672";
           sha256 = "1kw5h6qck508gk04ymilszna3h862bsjrml636iq6hx7zrsm7wg0";
         };
@@ -3143,7 +3143,7 @@ rec {
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "file:///home/li/prototype-worktrees/971911-listener-continuity/contracts/ordinary.git";
+          url = "https://github.com/LiGoldragon/signal-listener";
           rev = "035b9f0a294d8779bda974839bafce90c7146277";
           sha256 = "0gcw204bigqmg17bmi3phy1jal6hj1b2zi17lwp9fgarpl5ypsfk";
         };
